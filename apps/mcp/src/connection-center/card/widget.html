@@ -24,9 +24,9 @@
   <p class="sr-only" id="announce" role="status"></p>
 
   <section id="account-alert" class="account-alert hidden" aria-labelledby="account-alert-title">
-    <h2 class="account-alert-title" id="account-alert-title">Sign in to GrantTap</h2>
+    <h2 class="account-alert-title" id="account-alert-title">GrantTap account</h2>
     <p class="small" id="account-alert-detail"></p>
-    <div class="actions"><button class="primary" id="sign-in">Sign in again</button><a id="passkey-link" class="button-link primary-link hidden" target="_blank" rel="noopener noreferrer">Continue on granttap.com</a><a id="managed-computers" class="button-link hidden" target="_blank" rel="noopener noreferrer">Managed computers</a></div>
+    <div class="actions"><button class="primary" id="account-action">Show a QR</button><a id="passkey-link" class="button-link primary-link hidden" target="_blank" rel="noopener noreferrer">Continue on granttap.com</a><a id="managed-computers" class="button-link hidden" target="_blank" rel="noopener noreferrer">Managed computers</a></div>
   </section>
 
   <section id="pairing" class="pairing hidden" aria-labelledby="heading">
@@ -52,6 +52,7 @@
     </div>
     <div class="setting">
       <div class="setting-text"><span class="setting-label" id="account-label">GrantTap account</span><span id="account-status" class="small muted">Checking the sign-in…</span></div>
+      <button id="add-passkey" class="hidden" aria-describedby="account-status">Add a passkey or login</button>
     </div>
   </section>
 
@@ -67,7 +68,7 @@
     <p class="empty muted" id="phones-empty">No phone is paired with this computer yet.</p>
     <button id="phones-toggle" class="link hidden" aria-controls="phones" aria-expanded="false">Show all</button>
     <p class="note" id="phones-message" role="status"></p>
-    <p class="small muted" id="phones-note">You confirm every removal on your phone. The phone you answer on, and the last phone, always stay. A removed phone comes back by signing in with your GrantTap account again, or with a new QR.</p>
+    <p class="small muted" id="phones-note">You confirm every removal on your phone. The phone you answer on, and the last phone, always stay. A removed phone comes back with a new QR scan, or by itself while it is signed in to this computer's GrantTap account (sign it out under Devices to stop that).</p>
   </section>
 
   <section id="actions-section" class="section hidden" aria-labelledby="actions-title">
@@ -89,7 +90,7 @@
       <div><dt>Last message from a phone</dt><dd id="phone">Not observed</dd></div>
     </dl>
     <h3>Coding apps</h3><ul id="providers" class="providers"></ul>
-    <p class="small muted">Sign this computer in to your GrantTap account once: a phone signed in to the same account then links it by itself, without a QR. A one-time QR is the fallback for a phone that cannot. On GrantTap's relay this computer must stay signed in; with your own relay a QR alone is enough.</p>
+    <p class="small muted">Scan this computer's QR with GrantTap on your phone (Devices → Add a device (Scan QR)). On GrantTap's relay the scan pairs the phone and, with a GrantTap app that has QR sign-in, signs in with no passkey: this computer joins the phone's GrantTap account, the phone joins this computer's, or both share the automatic account this computer made for itself. With an older GrantTap app the scan only pairs; then sign this computer in with <code>granttap sign-in</code> in Terminal. A passkey or login is optional: Add a passkey or login gives the automatic account its first one, or moves this computer into an account you already have. With your own relay a QR alone is enough. Show the QR only to the person at this computer.</p>
     <p class="small muted">Missing hooks or background sync? Run <code>npm install -g granttap-mcp</code> and <code>granttap setup</code> in Terminal. A saved pairing alone does not prove your phone or the background helper is online.</p>
     <p class="small"><a href="https://granttap.com" target="_blank" rel="noopener noreferrer">Website</a> · <a href="https://granttap.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="mailto:support@granttap.com">Support</a></p>
   </details>

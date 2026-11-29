@@ -31,7 +31,7 @@ seen or added within 24 hours, and a key whose QR is still open are never taken.
 new phone is refused (`PhoneLimitReached`, carrying how many phones the computer accepts) with a message
 pointing to Devices → this computer → Phones. Each eviction writes one helper-log line with the evicted
 phone's label and when it was last seen. The same rule applies to a QR from `reconnect mode=add_device`,
-`granttap phone add`, the phone app's "add a device" request and an account sign-in with a passkey, which
+`granttap phone add`, the phone app's "add a device" request and a phone signing in with this computer's GrantTap account, which
 tells the phone it was refused (see `../account-recovery`).
 
 After the first pairing is removed, the phone half saved for `reconnect` belongs to a key the computer no

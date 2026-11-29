@@ -1,10 +1,14 @@
-import { failedRequest, pollAnswer, recordAccountCheck } from "../account-link-state";
+import {
+  bodyOf, failedRequest, followServerIdentity, identityFrom, pollAnswer, recordAccountCheck, verifyAccountIdentity,
+} from "../account-link-state";
 import { AccountPollLease, type PollerRole } from "./lease";
-import { loadAccountLink } from "./link";
+import { loadAccountLink, type AccountLink } from "./link";
 import { createRecoveryOffer, type RecoveryRequest } from "./offer";
 import { refusalFor, sealRefusal, type RefusalReason } from "./refusal";
 
-type PendingResponse = { requests?: RecoveryRequest[] };
+type PendingResponse = { requests?: RecoveryRequest[]; accountId?: unknown; automatic?: unknown };
+/** With an account service whose requests answer names no account, every this many polls ask for the identity. */
+export const IDENTITY_EVERY = 6;
 type Answer = { sealed: string; refusal: boolean };
 type Poll = { origin: string; request: typeof fetch; headers: Record<string, string>; machineId: string;
   pairingChanged: () => void };
@@ -52,9 +56,22 @@ async function answer(item: RecoveryRequest, poll: Poll): Promise<void> {
   else poll.pairingChanged();
 }
 
+/**
+ * Follow a move of this computer's machine into another account (a phone scan, a merge). The requests body
+ * names the account; an account service from before that change does not, so the poller asks
+ * `GET /machine/identity` on every `IDENTITY_EVERY`th poll (`identityDue`) instead.
+ */
+async function followAccount(origin: string, request: typeof fetch, link: AccountLink, body: unknown,
+  identityDue: boolean): Promise<void> {
+  const identity = identityFrom(body);
+  if (identity.accountId) followServerIdentity(identity, link);
+  else if (identityDue) await verifyAccountIdentity(origin, request);
+}
+
 /** Poll the account bridge; the server receives only an encrypted phone half or refusal. */
 export async function pollAccountRecoveryOnce(origin: string, request: typeof fetch = fetch,
-  pairingChanged: () => void = () => {}, stillAnswering: () => boolean = () => true): Promise<void> {
+  pairingChanged: () => void = () => {}, stillAnswering: () => boolean = () => true,
+  identityDue = false): Promise<void> {
   const link = loadAccountLink();
   if (!link) return;
   if (new URL(origin).protocol !== "https:") throw new Error("Account recovery requires HTTPS.");
@@ -65,14 +82,18 @@ export async function pollAccountRecoveryOnce(origin: string, request: typeof fe
       headers, signal: AbortSignal.timeout(8_000), redirect: "error",
     });
   } catch (error) {
-    recordAccountCheck("poll", failedRequest(error));
+    recordAccountCheck("poll", failedRequest(error), Date.now(), link);
     throw error;
   }
-  // 200 confirms the sign-in, 401 is a revoked one; the answer is this computer's account-link state.
-  recordAccountCheck("poll", await pollAnswer(response));
+  // 200 confirms the sign-in, 401 is a revoked one; the answer is this computer's account-link state. A move
+  // is followed first, so the answer belongs to the sign-in as it is saved afterwards; a sign-in that replaced
+  // this one while the poll ran (another token) is not answered for.
+  const check = await pollAnswer(response);
+  const body = response.ok ? await bodyOf(response) as PendingResponse : null;
+  if (body) await followAccount(origin, request, link, body, identityDue);
+  recordAccountCheck("poll", check, Date.now(), link);
   if (!response.ok) throw new Error(`Account recovery poll failed (${response.status}).`);
-  const body = await response.json() as PendingResponse;
-  if (!Array.isArray(body.requests)) throw new Error("Invalid account recovery response.");
+  if (!body || !Array.isArray(body.requests)) throw new Error("Invalid account recovery response.");
   const live = new Set(body.requests.map(item => item.id));
   for (const store of [answers, refused, reported]) {
     for (const id of store.keys()) if (!live.has(id)) store.delete(id);
@@ -103,11 +124,15 @@ export function startAccountRecoveryPoller(origin: string, pairingChanged: () =>
   const lease = options.lease ?? new AccountPollLease(options.role ?? "service");
   let busy = false;
   let stopped = false;
+  let polls = 0;
   const tick = async () => {
     if (busy || stopped || !loadAccountLink() || !lease.claim()) return;
     busy = true;
-    try { await pollAccountRecoveryOnce(origin, options.request ?? fetch, pairingChanged, () => !stopped && lease.claim()); }
-    catch { /* retry on next tick */ }
+    polls += 1;
+    try {
+      await pollAccountRecoveryOnce(origin, options.request ?? fetch, pairingChanged, () => !stopped && lease.claim(),
+        polls % IDENTITY_EVERY === 0);
+    } catch { /* retry on next tick */ }
     finally { busy = false; }
   };
   void tick();

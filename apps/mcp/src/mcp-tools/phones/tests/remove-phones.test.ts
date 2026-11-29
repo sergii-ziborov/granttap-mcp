@@ -33,6 +33,7 @@ test("an agent's removal waits for a yes on a phone and never takes the phone th
   assert.equal(result.remaining, 2);
   assert.deepEqual([live().peerPublicKey, ...live().extraPeerPublicKeys ?? []], [f.primary, f.extras[0]]);
   assert.match(questions[0]!, /^Remove 4 phones from QA MacBook\?/);
+  assert.match(questions[0]!, /A removed phone stops receiving from this computer at once and comes back with a new QR scan, or by itself while signed in to this computer's GrantTap account\./);
   assert.match(questions[0]!, /Old iPad · [a-f0-9]{6} · last seen 60 days ago/);
   assert.match(questions[0]!, /never seen/);
   assert.equal(questions[0]!.includes(f.extras[1]!), false, "the question names phones, never their keys");

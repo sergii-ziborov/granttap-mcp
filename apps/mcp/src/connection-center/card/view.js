@@ -71,12 +71,15 @@ function render(value) {
   clearCode();
   const meta = result._meta?.granttap ?? {};
   renderAccount(state, meta);
-  const account = accountOf(state);
+  // On GrantTap's relay a QR with an account grant also signs in (the phone's account, this computer's, or a new
+  // automatic one) once the GrantTap app redeems it; a QR the account service gave no grant only pairs.
+  const signsIn = !grantTapRelay(state) ? "" : qrOnlyPairs(state)
+    ? " This QR only pairs: GrantTap's account service gave it no sign-in. A new QR later can sign in."
+    : " With a GrantTap app that has QR sign-in, the scan also signs in, with no passkey.";
   const pairingText = {
-    disconnected: signedIn(account)
-      ? ["Open GrantTap on your iPhone", "When the iPhone is signed in to the same GrantTap account, it links this computer by itself. A QR is only needed if it doesn't."]
-      : ["Connect a phone", "Sign this computer in with your GrantTap passkey, then open GrantTap on your iPhone signed in to the same account. A one-time QR is the fallback."],
-    pairing: ["Scan this QR", "Open GrantTap on the phone and scan it. Keep this card open; the QR is only here, never in chat."],
+    disconnected: ["Connect a phone", `Tap Add a phone and scan the QR with GrantTap on your phone (Devices → Add a device (Scan QR)).${signsIn}`],
+    pairing: ["Scan this QR", `Open GrantTap on the phone and scan it.${signsIn} Keep this card open: the QR is only `
+      + "here, never in chat. Show it only to the person at this computer."],
     expired: ["QR expired", "Create a new QR when you are ready. The saved pairing stays."],
   }[state.status];
   const paired = state.status !== "disconnected";
@@ -86,9 +89,6 @@ function render(value) {
   $("status").textContent = statusText(state);
   show("pairing", Boolean(pairingText));
   if (pairingText) [$("heading").textContent, $("detail").textContent] = pairingText;
-  // Signed in, connect would only say to open the phone: the button offers the QR fallback itself.
-  $("connect").textContent = signedIn(account) ? "Show a QR instead" : "Add a phone";
-  $("connect").dataset.qr = signedIn(account) ? "1" : "";
   show("connect", state.status === "disconnected");
   show("new-qr", state.status === "expired");
   show("actions-section", paired);
@@ -152,8 +152,7 @@ async function call(name, args = {}) {
     setBusy(false);
   }
 }
-$("connect").addEventListener("click", () => $("connect").dataset.qr
-  ? call("reconnect", { confirmed: true, mode: "reconnect" }) : call("connect"));
+$("connect").addEventListener("click", () => call("connect"));
 $("add-device").addEventListener("click", () => askToConfirm("add_device",
   "Show a one-time QR for another phone or iPad. It gets its own key; phones already paired keep working.", "Show QR",
   $("pairing-tools")));
@@ -180,7 +179,8 @@ $("copy-reset").dataset.local = "1";
 $("copy-reset").addEventListener("click", () => copyText("granttap reset", "Command copied. Paste it in Terminal on this computer."));
 $("refresh").addEventListener("click", () => call("connection_status"));
 $("automatic-updates").addEventListener("click", () => call("set_runtime_auto_update", { enabled: !current.runtimeUpdates.enabled }));
-$("sign-in").addEventListener("click", () => call("sign_in"));
+$("account-action").addEventListener("click", () => { if (accountAction) call(accountAction.tool, accountAction.args); });
+$("add-passkey").addEventListener("click", () => call("sign_in"));
 $("copy").addEventListener("click", () => {
   updateExpiry();
   if (pairingUri) void copyText(pairingUri, "Pairing link copied.");

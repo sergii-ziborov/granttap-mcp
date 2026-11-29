@@ -13,7 +13,8 @@ GrantTap links local coding agents to an Account Mesh that can hold many
 computers and Project Meshes. Each Task uses its selected computer route while
 you approve requests, answer questions, inspect work, and steer tasks from
 iPhone, iPad, Mac, or Apple Watch. An account can exist before any computer is
-connected.
+connected. The first QR scan creates or joins it; a passkey or login is
+optional and can come later.
 
 ## Install from the GrantTap marketplace
 
@@ -35,27 +36,38 @@ codex plugin add granttap@granttap
 
 Codex **Connected accounts** does not list GrantTap phones. On the plugin page, click **Try now →
 Connect GrantTap to this computer** to open its connection card in a conversation.
-On a new computer, the card offers **Sign in**: confirm with your GrantTap
-passkey on granttap.com, then open GrantTap on your iPhone signed in to the same
-account, and it links this computer by itself, without a QR. If GrantTap later
-signs this computer out, the card says so and offers **Sign in again**. The
-passkey check keeps the existing QR room unchanged; repeating it reuses the
-computer's machine identity and updates its user-assigned display name. The QR
-is the fallback: the card shows one under **Add a device** (in the GrantTap
-iPhone app, **Devices → Add a device → Scan QR**); for another iPhone or iPad,
-choose **Add another device**; for the same phone after reinstall, **Reconnect**.
-A saved computer pairing does not automatically put a phone in Codex's account
-list. If a coding app cannot operate the card, run `granttap sign-in` in your
-own terminal; for the QR, `granttap phone add`, or `granttap phone reconnect`
-for the same phone. These commands refuse to print a private QR into redirected
-output or agent logs.
+On a new computer the card's **Add a phone** shows a one-time QR; scan it in
+the GrantTap iPhone app (**Devices → Add a device (Scan QR)**). On GrantTap's
+relay the scan pairs the phone and, with a GrantTap app that has QR sign-in,
+signs in with no passkey: this computer joins the phone's GrantTap account, the
+phone joins this computer's, or both share the automatic account this computer
+created. With an older GrantTap app the scan only pairs; `granttap sign-in`
+then signs this computer in with your account's passkey or login. GrantTap's
+relay needs a subscription for that account; an automatic account has none
+until the phone subscribes or a scan with a phone in a subscribed account moves
+this computer there. With your own relay the scan only pairs. For another
+iPhone or iPad, choose **Add another phone**; for the same phone after
+reinstall, **Reconnect a phone**. If GrantTap later signs this computer out,
+the card says so and offers **Show a QR**. An automatic account reads "Signed
+in automatically · no passkey or login yet." with an **Add a passkey or login**
+button: that optional step gives the automatic account its first passkey or
+login on granttap.com, or moves this computer into an account you already have,
+keeping the existing QR room; repeating it reuses the computer's machine
+identity and updates its user-assigned display name. A saved computer pairing
+does not automatically put a phone in Codex's account list. If a coding app
+cannot operate the card, run `granttap phone add` in your own terminal, or
+`granttap phone reconnect` for the same phone; it waits for the scan, says when
+the phone scanned it, and says whether this computer moved into the phone's
+account (what the phone did with the grant shows in GrantTap on the phone).
+These commands refuse to print a private QR into redirected output or agent
+logs. `granttap sign-in` opens the optional passkey or login page.
 
 `codex mcp login granttap` authorizes Codex as an MCP client. Its browser page
 at `granttap.com/connect` offers approval through a fresh GrantTap account
 passkey on the Mac, or through the existing phone/QR flow. Passkey approval
 authorizes this coding app to use this computer's local MCP and also signs this
-computer in to that GrantTap account, so a phone signed in to it links this
-computer without a QR.
+computer in to that GrantTap account (an automatic account is merged into it),
+so a phone signed in to it links this computer without a QR.
 The page also shows phone observations;
 the connection card shows the pairing QR. The website does not receive pairing
 keys or task content. Provider sign-in remains separate. Never paste a pairing
@@ -63,9 +75,13 @@ token or QR into chat. A Git marketplace plugin does not acquire the native
 Connect modal of a registered remote OpenAI app merely by installing it.
 
 After one iPhone is linked, its GrantTap Settings can show an expiring QR to
-add another iPhone or iPad as a controller of the same Live computers. That
-device pairing is separate from inviting a person into Project Mesh. Offline
-computers are listed as omitted and need a fresh QR when they reconnect.
+add another iPhone or iPad as a controller of the same Live computers. On
+GrantTap's relay that QR also carries each computer's one-time account grant:
+the new phone signs in to that computer's account, or, when that account is
+automatic and the new phone is signed in to another account, the computer moves
+there. Show it only to your own device. That device pairing is separate from
+inviting a person into Project Mesh. Offline computers are listed as omitted and
+need a fresh QR when they reconnect.
 
 The `connection_status` tool opens GrantTap's connection panel in the
 conversation. It shows connection
@@ -93,8 +109,9 @@ keeps a link to its Node in `~/.granttap/bin`. Then run
 
 ### Cursor
 
-After installing the helper, pair on `granttap.com/connect` and in the
-GrantTap app. Do not add GrantTap in Cursor Customize → MCPs. Cloud **Error
+After installing the helper, pair with the QR on the connection card (or
+`granttap phone add`) and the GrantTap app; `granttap.com/connect` approves the
+coding app. Do not add GrantTap in Cursor Customize → MCPs. Cloud **Error
 · fetch failed** is leftover HTTP at `http://127.0.0.1:17342/mcp` — a user
 MCP row or an old plugin `mcp.json`. The Cursor plugin is stdio (`node -e`).
 Cloud Agents start that process. They cannot fetch `http://127.0.0.1`.
@@ -111,22 +128,22 @@ grok plugin install granttap --trust
 Open `/mcps` and authenticate GrantTap, then run `/granttap-connect` or ask
 Grok for connection status.
 
-The `connect` tool is account first. A computer not signed in to GrantTap gets
-the `sign_in` passkey page as its first step (and, when unpaired, a one-time QR
-on the card as the fallback); a signed-in computer is linked by the phone signed
-in to the same account, with no QR. It reuses a healthy pairing and never rotates
-one merely to display a new QR.
+The `connect` tool is QR first. An unpaired computer gets a one-time QR on the
+card whose scan pairs the phone and signs in; a paired computer with no
+account, or one GrantTap signed out, gets an automatic account and a reconnect
+QR on the card; a paired, signed-in computer shows its status. It reuses a
+healthy pairing and never rotates one merely to display a new QR.
 
 ## Included tools
 
 - `connection_status` opens read-only connection controls and diagnostics.
 - `set_runtime_auto_update` saves this computer's automatic runtime update setting.
-- `sign_in` signs this computer in to your GrantTap account with your passkey on granttap.com.
-- `connect` connects this computer account first, or reuses its current pairing.
-- `reconnect` is the QR fallback; it creates a fresh pairing only after explicit confirmation.
+- `sign_in` optionally gives this computer's automatic GrantTap account its first passkey or login, or signs it in to an account you already have (an automatic account is merged into it).
+- `connect` shows the one-time QR that pairs a phone and signs in, or reuses the current pairing.
+- `reconnect` shows a new QR to restore the same phone or add another; it creates a fresh pairing only after explicit confirmation.
 - `remove_phones` asks the person on a phone to remove paired phones that are no longer used.
 - `computer_load` reads this computer's load and where its disk space went; it deletes nothing.
-- `connect_with_passkey` is the deprecated name of `sign_in`.
+- `connect_with_passkey` is the deprecated name of `sign_in`, kept one more release.
 - `notify` sends a task update to GrantTap.
 - `ask_yes_no` asks for an explicit yes or no decision.
 - `ask` asks for typed or spoken input.

@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { readFileSync } from "node:fs";
 
 /** The version in the name makes hosts that cache a card by its URI load the new one. */
-export const CONNECTION_WIDGET_URI = "ui://granttap/connection/v7.html";
+export const CONNECTION_WIDGET_URI = "ui://granttap/connection/v8.html";
 
 /** The card's scripts, in the order they share one module: helpers first, view.js last starts it. */
 export const CARD_SCRIPTS = ["bridge.js", "phones.js", "phones-view.js", "account.js", "view.js"] as const;
@@ -25,8 +25,9 @@ export function registerConnectionWidget(server: McpServer): void {
     CONNECTION_WIDGET_URI,
     {
       title: "GrantTap connection center",
-      description: "GrantTap card: this computer's GrantTap account sign-in with Sign in again, phones paired with this "
-        + "computer and their removal, the QR fallback, automatic updates, and connection status.",
+      description: "GrantTap card: the one-time pairing QR whose scan pairs a phone and signs in, this computer's "
+        + "GrantTap account (Show a QR when it has none or was signed out; Signed in automatically with Add a passkey or "
+        + "login), phones paired with this computer and their removal, automatic updates, and connection status.",
       mimeType: "text/html;profile=mcp-app",
     },
     async (uri) => ({
@@ -36,7 +37,7 @@ export function registerConnectionWidget(server: McpServer): void {
         text: html,
         _meta: {
           ui: { prefersBorder: true, permissions: { clipboardWrite: {} }, csp: { connectDomains: [], resourceDomains: [] } },
-          "openai/widgetDescription": "Manage the phones paired with this computer, pair a device by QR, sign this computer in to your GrantTap account with a passkey.",
+          "openai/widgetDescription": "Manage the phones paired with this computer and pair a device by QR; the scan also signs this computer in to GrantTap. A passkey or login is optional.",
           "openai/widgetPrefersBorder": true,
         },
       }],

@@ -40,6 +40,7 @@ import { publishHistoryPage } from "../history/pages";
 import { requestProjectGraphRefresh } from "../graph-refresh";
 import { handleControllerPairRequest, handleInboundKnowledgeWrite } from "../controller-knowledge";
 import { acceptPhoneAccountLink } from "../../account-recovery/phone-link";
+import { accountServiceOrigin } from "../../account-link-state/origin";
 import { approvalsStatus } from '../../approvals/state';
 import { handleDeliveryReceiptQuery } from '../message-delivery/status-query';
 import { handleCodexQuestionReply, publishCodexQuestions, replayCodexQuestion } from '../../codex-questions';
@@ -181,8 +182,8 @@ function handleDeviceEnrollment(
   if (payload.type === "controller.pair.request") {
     return handleControllerPairRequest(client, payload, peerPublicKey);
   }
-  if (!peerPublicKey) return Promise.resolve(false);
-  const origin = process.env.GRANTTAP_WEBSITE_ORIGIN || "https://granttap.com";
+  const origin = accountServiceOrigin();
+  if (!peerPublicKey || !origin) return Promise.resolve(false);
   return acceptPhoneAccountLink(payload, origin).catch(() => false);
 }
 

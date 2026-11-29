@@ -9,11 +9,12 @@ import { PENDING_TTL_MS } from "./pending";
 import type { ConnectSnapshot } from "../session/connect-snapshot";
 import { loadAccountLink, saveAccountLink } from "../../../../bridge/src/account-recovery/link";
 import { accountServiceOrigin } from "../../../../bridge/src/account-link-state/origin";
+import { followAccountMove } from "../../../../bridge/src/account-pairing";
 
 export type ConnectDecision = "approve" | "deny" | "passkey";
 export type ConsentMethod = "phone" | "passkey";
 
-type ConnectRow = ConnectSnapshot & {
+export type ConnectRow = ConnectSnapshot & {
   decision?: ConnectDecision;
   redirectUrl?: string;
   error?: string;
@@ -27,24 +28,48 @@ function headers(secret?: string, json = false): Record<string, string> {
     ...(secret ? { authorization: `Bearer ${secret}` } : {}) };
 }
 
-function acceptAccountLink(row: ConnectRow): void {
+/**
+ * A passkey decision from granttap.com/connect. With a machine token the page registered this computer: the
+ * token is saved. Without one the page kept this computer's machine and token, and either added the
+ * passkey to its account or merged or moved it into the passkey's account: that is accepted only when the
+ * machine is the saved one and an identity check with the saved token (which follows a move) names the
+ * row's account.
+ */
+export async function acceptAccountLink(row: ConnectRow, origin: string, request: typeof fetch = fetch): Promise<void> {
   if (row.decision !== "passkey" || !row.accountId || !row.machineId) {
     throw new Error("The passkey did not sign this computer in to an account.");
   }
-  const existing = loadAccountLink();
   if (row.machineToken) {
     if (!saveAccountLink({ accountId: row.accountId, machineId: row.machineId,
       machineToken: row.machineToken })) throw new Error("Account link could not be saved.");
-  } else if (!existing || existing.accountId !== row.accountId
-      || existing.machineId !== row.machineId) {
+    return;
+  }
+  const existing = loadAccountLink();
+  if (!existing || existing.machineId !== row.machineId) {
     throw new Error("This computer is not signed in to that account.");
   }
+  const followed = await followAccountMove({ origin, request });
+  if (followed.accountId !== row.accountId) throw new Error("This computer is not signed in to that account.");
 }
 
 const watchers = new Map<string, AbortController>();
 
 /** The same account-service origin every GrantTap process uses (`account-link-state/origin.ts`). */
 export const websiteOrigin = accountServiceOrigin;
+
+/**
+ * granttap.com/connect acts on the computer a request names (merge, move, add a first passkey or login) only when
+ * the request proves that computer: its own machine token in `X-GrantTap-Machine`, sent only over https and only
+ * for the machine this computer is signed in as.
+ */
+export function machineProof(origin: string, snapshot: ConnectSnapshot): Record<string, string> {
+  const link = loadAccountLink();
+  if (!link || !snapshot.machineId || snapshot.machineId !== link.machineId) return {};
+  try {
+    if (new URL(origin).protocol !== "https:") return {};
+  } catch { return {}; }
+  return { "x-granttap-machine": link.machineToken };
+}
 
 export async function publishConnectRequest(
   origin: string,
@@ -54,7 +79,7 @@ export async function publishConnectRequest(
 ): Promise<void> {
   const response = await fetch(`${origin}/api/connect/requests/${requestId}`, {
     method: "PUT",
-    headers: headers(requestSecret, true),
+    headers: { ...headers(requestSecret, true), ...machineProof(origin, snapshot) },
     body: JSON.stringify(snapshot),
     signal: AbortSignal.timeout(4_000),
   });
@@ -151,7 +176,7 @@ export function watchConnectDecision(
         const row = await readConnectRequest(origin, requestId, options.requestSecret);
         if (row?.decision === "approve" || row?.decision === "deny" || row?.decision === "passkey") {
           try {
-            if (row.decision === "passkey") acceptAccountLink(row);
+            if (row.decision === "passkey") await acceptAccountLink(row, origin);
             const { redirectUrl } = complete(row.decision !== "deny",
               row.decision === "passkey" ? "passkey" : "phone");
             await publishConnectRedirect(origin, requestId, redirectUrl);

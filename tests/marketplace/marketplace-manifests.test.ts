@@ -107,6 +107,97 @@ test("each host directs the person to the actual connection card", () => {
   assert.equal(face.websiteURL, "https://granttap.com/connect");
 });
 
+function readText(relativePath: string): string {
+  return readFileSync(join(repositoryRoot, relativePath), "utf8");
+}
+
+const CONNECT_DOCS = [
+  "README.md",
+  "plugins/granttap/README.md",
+  "plugins/granttap/skills/granttap-connect/SKILL.md",
+  "cursor-plugin/README.md",
+  "cursor-plugin/skills/connect/SKILL.md",
+  "cursor-plugin/commands/connect.md",
+  "docs/cursor-authorize.md",
+];
+
+test("connect docs and listings say the QR scan signs in, not that the QR is a fallback", () => {
+  const codex = readJson("plugins/granttap/.codex-plugin/plugin.json");
+  const longDescription = ((codex.interface ?? {}) as { longDescription?: string }).longDescription ?? "";
+  const texts: Array<[string, string]> = [
+    ...CONNECT_DOCS.map((file): [string, string] => [file, readText(file)]),
+    ["codex listing", longDescription],
+  ];
+  for (const [name, text] of texts) {
+    assert.match(text, /scan/i, `${name} tells the person to scan the QR`);
+    assert.match(text, /signs (?:this computer )?in/, `${name} says the scan signs in`);
+    assert.doesNotMatch(text, /QR fallback|is the fallback|as the fallback/i, `${name} no longer calls the QR a fallback`);
+    assert.doesNotMatch(text, /admits only a signed-in computer/, `${name} drops the passkey-first relay rule`);
+  }
+  for (const file of ["README.md", "plugins/granttap/README.md", "plugins/granttap/skills/granttap-connect/SKILL.md",
+    "cursor-plugin/skills/connect/SKILL.md"]) {
+    assert.match(readText(file), /passkey or login is\s+optional/i, `${file} makes the passkey optional`);
+  }
+  assert.match(longDescription, /passkey or login is optional/i);
+  for (const listing of [readJson("plugins/granttap/.claude-plugin/plugin.json"), readJson("cursor-plugin/.cursor-plugin/plugin.json")]) {
+    assert.match(String(listing.description), /signs (?:this computer|it) in/);
+  }
+});
+
+test("docs name one phone-app path for scanning a computer's QR, and the card's own labels", () => {
+  // The shipped app has one button, "Add a device (Scan QR)", and its support text says Devices → Add a device (Scan QR).
+  for (const file of CONNECT_DOCS) {
+    const text = readText(file);
+    assert.doesNotMatch(text, /Settings → Connections/, `${file} uses Devices → Add a device (Scan QR)`);
+    assert.doesNotMatch(text, /Add a\s+device\s+→\s+Scan QR/, `${file} names the app's one button`);
+    // The phone app's own label ("… add a passkey or login to keep it") is not the card's.
+    assert.doesNotMatch(text, /Add another device|Signed in\s+automatically\s+·\s+add a passkey or\s+login(?!\s+to\s+keep it)/,
+      `${file} quotes the card's buttons as they are`);
+  }
+  for (const file of ["README.md", "plugins/granttap/README.md", "plugins/granttap/skills/granttap-connect/SKILL.md",
+    "cursor-plugin/README.md", "cursor-plugin/skills/connect/SKILL.md", "docs/cursor-authorize.md"]) {
+    assert.match(readText(file), /Devices\s+→\s+Add a\s+device\s+\(Scan QR\)/, `${file} names the scan path`);
+  }
+  for (const file of ["README.md", "plugins/granttap/README.md", "plugins/granttap/skills/granttap-connect/SKILL.md"]) {
+    assert.match(readText(file), /Add a passkey or\s+login/, `${file} names the card's button`);
+  }
+});
+
+test("README does not offer QR sign-in as available in the released runtime or app", () => {
+  const readme = readText("README.md");
+  const availableNow = readme.slice(readme.indexOf("Available now,"), readme.indexOf("Coming with the next GrantTap MCP release"));
+  assert.ok(availableNow.length > 0, "both sections exist");
+  assert.doesNotMatch(availableNow, /QR scan signs in/);
+  assert.match(readme, /With an older GrantTap app the scan only pairs: then run `granttap sign-in`/);
+  assert.doesNotMatch(readme, /Coming in the next iPhone and iPad update \(1\.0\.3\)/, "1.0.3 is on the App Store");
+});
+
+test("README describes QR sign-in, relay coverage and the MCP contract rows", () => {
+  const readme = readText("README.md");
+  assert.match(readme, /computer signed in, phone not: the phone joins this computer's account/);
+  assert.match(readme, /GrantTap's relay needs a subscription for the account this\s+computer\s+is\s+in/);
+  assert.match(readme, /With your own relay a QR alone is enough/);
+  assert.match(readme, /granttap phone add\|reconnect/);
+  assert.match(readme, /`granttap sign-in` is optional/);
+  assert.match(readme, /\| `sign_in` \| Optional: give this computer's automatic GrantTap account its first passkey or login/);
+  assert.doesNotMatch(readme, /add a passkey or a login (?:and password )?to this computer's GrantTap\s+account/,
+    "a passkey or login is added only to an automatic account");
+  assert.match(readme, /\| `connect` \| QR first:/);
+  assert.match(readme, /\| `connect_with_passkey` \| Deprecated alias of `sign_in`/);
+  assert.doesNotMatch(readme, /\| `reconnect` \| The QR fallback/);
+  assert.match(readme, /sealed mailbox also carries a\s+one-time account grant/);
+});
+
+test("SECURITY.md describes the QR's account grant, automatic accounts and merges", () => {
+  const security = readText("SECURITY.md");
+  assert.match(security, /POST \/api\/account\/machines\/automatic/);
+  assert.match(security, /one-time account grant inside the sealed mailbox payload/);
+  assert.match(security, /stores only its hash; it lives 15\s+minutes, like the QR, works once/);
+  assert.match(security, /is delegated: it cannot add or replace credentials/);
+  assert.match(security, /A merge only ever folds an automatic account away/);
+  assert.match(security, /Show the QR only to the person at this computer/);
+});
+
 test("public install docs distinguish Git plugins from approved listings", () => {
   const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
   const pluginReadme = readFileSync(join(repositoryRoot, "plugins/granttap/README.md"), "utf8");

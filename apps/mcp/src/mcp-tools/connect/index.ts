@@ -22,12 +22,15 @@ const changes = {
   openWorldHint: false,
 };
 
-const SIGN_IN = "Sign this computer in to the person's GrantTap account with their passkey: the one sign-in a computer "
-  + "needs. Use it when connection_status shows accountLink.state none or revoked, or a tool says this computer is "
-  + "signed out. Returns passkeyUrl, a granttap.com page for one use within 15 minutes (also on the connection card), "
-  + "where the person confirms with their GrantTap passkey; the passkey is entered only there. Once signed in, a phone "
-  + "signed in to the same account links this computer by itself, without a QR. Existing QR pairings are unchanged. "
-  + "Not for signing in to other services on the phone: that is request_sign_in.";
+const SIGN_IN = "Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this "
+  + "computer in to an existing account with its passkey or login (an automatic account is merged into it). Pairing "
+  + "needs neither: with a GrantTap app that has QR sign-in, scanning the QR from connect signs this computer in; with an "
+  + "older app, or a QR that carries no sign-in, this page is how this computer signs in. Use it when the person asks "
+  + "to add a passkey or login, or to move this computer into an account they already have; connection_status shows "
+  + "accountLink.automatic true while the account has neither. Returns passkeyUrl, a granttap.com page for one use "
+  + "within 15 minutes (also on the connection card), where the passkey or password is entered; never ask for them "
+  + "in chat. Existing QR pairings are unchanged. Not for signing in to other services on the phone: that is "
+  + "request_sign_in.";
 
 export function registerConnectTool(server: McpServer): void {
   const state = new ConnectionState();
@@ -40,8 +43,9 @@ export function registerConnectTool(server: McpServer): void {
   };
   server.registerTool("connection_status", {
     title: "GrantTap connection center",
-    description: "Read GrantTap's state on this computer without changing it: whether it is signed in to the person's "
-      + "GrantTap account (accountLink: ok, none, revoked, not covered by the subscription, or unreachable), the pairing "
+    description: "Read GrantTap's state on this computer without changing it: whether it is signed in to a GrantTap "
+      + "account (accountLink: ok, none, revoked, not covered by the subscription, or unreachable, and automatic while "
+      + "that account has no passkey or login yet), the pairing "
       + "and every paired phone with its id and when it last reached this computer (pass ids of unused ones to "
       + "remove_phones), any open pairing QR, relay reachability, provider readiness, the runtime version and any newer "
       + "one waiting to take over and what it waits for, and, for the calling chat (Claude Code, Codex, Grok Build, "
@@ -54,7 +58,7 @@ export function registerConnectTool(server: McpServer): void {
     _meta: widgetMeta,
   }, async (args) => connectionResult(state, callingChat("connection_status", args ?? {})));
   server.registerTool("sign_in", {
-    title: "Sign this computer in to GrantTap",
+    title: "Add a passkey or login to this computer's GrantTap account",
     description: SIGN_IN,
     inputSchema: {},
     outputSchema: connectionOutput,
@@ -62,9 +66,10 @@ export function registerConnectTool(server: McpServer): void {
     _meta: widgetMeta,
   }, async () => signIn(state));
   server.registerTool("connect_with_passkey", {
-    title: "Sign this computer in to GrantTap (deprecated name)",
-    description: "Deprecated alias of sign_in, kept for one release; use sign_in. Same behavior: returns passkeyUrl, "
-      + "a granttap.com passkey page that signs this computer in to the person's GrantTap account.",
+    title: "Add a passkey or login to this computer's GrantTap account (deprecated name)",
+    description: "Deprecated alias of sign_in, kept one more release; use sign_in. Same behavior: returns passkeyUrl, "
+      + "the optional granttap.com page to give this computer's automatic GrantTap account its first passkey or login, "
+      + "or to sign it in to an existing account.",
     inputSchema: {},
     outputSchema: connectionOutput,
     annotations: changes,
@@ -73,12 +78,16 @@ export function registerConnectTool(server: McpServer): void {
   server.registerTool(
     "connect",
     {
-      description: "Connect this computer to the GrantTap phone app, account first. Not signed in (or signed out): "
-        + "returns passkeyUrl to sign it in as the first step, and on an unpaired computer also a one-time pairing QR "
-        + "on the connection card (never in chat) as the fallback. Signed in but no phone yet: creates nothing and says "
-        + "to open GrantTap on an iPhone signed in to the same account, which links this computer by itself. Paired: "
-        + "shows the card with the saved pairing and starts the relay link. Returns the same state as "
-        + "connection_status. For a QR to restore a phone or add another device, use reconnect.",
+      description: "Connect this computer to the GrantTap phone app, QR first. Not paired: shows a one-time pairing QR "
+        + "on the connection card (never in chat), signed in or not; scanning it with GrantTap pairs the phone and signs "
+        + "in with no passkey (with a GrantTap app that has QR sign-in): this computer joins the phone's GrantTap "
+        + "account, the phone joins this computer's, or both share an automatic account this computer creates for "
+        + "itself. Paired but not signed in, or signed out by GrantTap: gives this computer an automatic account and "
+        + "shows a reconnect QR on the card, whose scan signs it in. When GrantTap's account service cannot give the QR "
+        + "a sign-in and this computer is not signed in, it also returns passkeyUrl, the sign-in page of sign_in. "
+        + "Paired and signed in: shows the card with the saved pairing and starts the relay link. Returns the same "
+        + "state as connection_status. For a QR to restore a phone or add another device, use reconnect; a passkey or "
+        + "login is optional (sign_in).",
       inputSchema: {},
       outputSchema: connectionOutput,
       annotations: changes,
@@ -89,8 +98,9 @@ export function registerConnectTool(server: McpServer): void {
   server.registerTool(
     "reconnect",
     {
-      description: "The QR fallback, after the person confirms: show a new one-time pairing QR, valid 15 minutes, on "
-        + "the connection card, for a phone that cannot link through the GrantTap account. mode=reconnect offers this "
+      description: "After the person confirms, show a new one-time pairing QR, valid 15 minutes, on the connection "
+        + "card; its scan signs in the same way as connect's (an automatic account is made first when this computer "
+        + "has no working sign-in on GrantTap's relay). mode=reconnect offers this "
         + "computer's existing phone pairing again, for a phone that lost it; mode=add_device enrolls one more phone or "
         + "iPad with its own key (at most 16 added keys; at the limit the added phone longest unseen, if unseen for 24 "
         + "hours, gives its place; one never scanned is dropped). The current room and paired phones keep working. Pass "

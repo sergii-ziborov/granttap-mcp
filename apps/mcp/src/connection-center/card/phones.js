@@ -96,7 +96,8 @@ function removalIntent(target, phones) {
   return {
     kind: "phone", phone, args: { phoneIds: [phone.id] },
     title: `Remove ${phoneTitle(phone)} from this computer?`,
-    body: "It loses access to this computer right away. To use it here again, pair it with a new QR. You'll confirm on "
+    body: "It loses access to this computer right away. It comes back with a new QR scan, or by itself while it is "
+      + "signed in to this computer's GrantTap account (sign it out under Devices to stop that). You'll confirm on "
       + "your phone first."
       + (inUse ? " This is the phone you used last. The phone that answers always stays, so answer on another phone to "
         + "remove this one." : ""),

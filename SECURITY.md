@@ -18,16 +18,105 @@ keys, per-task keys, the one-time pairing transfer key, and the random room
 credential used for authenticated WebSocket and APNs registration.
 
 This computer's GrantTap account sign-in is a machine token in
-`account-link.json`, sent only to granttap.com over HTTPS: to answer phones
-signing in with the account and to obtain relay admission. It never enters MCP
-output or logs. `account-link-status.json` (the last answer: ok, revoked, not
-covered, unreachable) and `account-poller-lease.json` (which local process
-answers phones) are owner-only and hold no credential, only a short fingerprint
-of the sign-in and a process id. The sign-in page a computer offers
-(`granttap.com/connect#request=…`, from `sign_in`, `connect` or
-`granttap sign-in`) works once, for 15 minutes, and whoever confirms it with
-their passkey signs this computer in to their account; share it only with the
-person at this computer.
+`account-link.json`, sent only to GrantTap's account service over HTTPS
+(granttap.com, or the test site `GRANTTAP_WEBSITE_ORIGIN` names): to answer phones
+signing in with the account, to obtain relay admission, to mint pairing
+grants, and to prove this computer on its own sign-in page (header
+`X-GrantTap-Machine`, sent only with the request this computer publishes for
+itself). It never enters MCP output or logs. `account-link-status.json` (the last
+answer: ok, revoked, not covered, unreachable) and `account-poller-lease.json`
+(which local process answers phones) are owner-only and hold no credential, only
+a short fingerprint of the sign-in and a process id.
+
+On GrantTap's relay, before a computer with no working sign-in shows a pairing
+QR, it tries to create an *automatic account* for itself, with no passkey and no
+password: one unauthenticated call, `POST /api/account/machines/automatic`,
+accepted only from native clients (no browser `Origin` or `Sec-Fetch-Site`) and
+rate limited per network address and overall. The machine token it returns is
+saved like any other, marked `"automatic": true`. A computer whose sign-in was
+revoked gets a fresh automatic account the same way. If that fails (the rate
+limit, an older account service, no answer), the QR still pairs but carries no
+account grant; a later QR, or the sign-in page below, signs the computer in. An
+automatic account has no subscription, so GrantTap's
+relay refuses it until it is moved into a subscribed account or the phone
+subscribes. Automatic accounts with no credential, no purchase, no live session
+and no computer seen for 30 days are deleted. With your own relay no account is
+created.
+
+**The account grant in the QR.** A pairing QR for GrantTap's relay carries a
+one-time account grant inside the sealed mailbox payload, never in the visible
+`granttap://pair-v2` link and never in `phone.pairing.json`. The computer mints
+it with its machine token. granttap.com stores only its hash; it lives 15
+minutes, like the QR, works once, and at most five are open per computer.
+Whoever opens the mailbox first, which is whoever scans the QR, can redeem it,
+and the account follows from the phone's session and whether each side's
+account is automatic (no passkey and no password):
+
+- phone not signed in: the phone is signed in to the computer's account;
+- the same account: nothing changes;
+- the computer's account is automatic: the computer moves to the phone's
+  account. Its automatic account is merged there only when it holds nothing but
+  this computer; one that also holds another computer, a live session, a
+  purchase, a tester grant, a sign-in token or a web key stays where it is, so a
+  person who scans a QR they saw never receives the owner's other devices or
+  subscription;
+- the phone's account is automatic and the computer's is not: the phone's
+  account is merged into the computer's, with its other computers. When it
+  holds a computer or a purchase, the account service first answers
+  `409 confirm_merge` and the phone asks the person; only a second redemption
+  with `confirm: true` merges, since a merge cannot be undone;
+- both have a passkey or login and differ: nothing changes, and the grant stays
+  unused until it expires.
+
+Only a full phone session can join accounts: a delegated session or a sign-in
+token is refused (`full_session_required`). An expired or used grant, or one
+from a computer since removed from its account, is refused. A refused
+redemption, including `confirm_merge` and `different_account`, changes no
+account, leaves the grant usable until it expires and leaves the pairing in
+place. Only a GrantTap app with QR sign-in redeems the grant; an
+older app ignores it, and the scan only pairs.
+Show the QR only to the person at this computer: on GrantTap's relay, scanning
+it signs that person's phone in to this computer's account, or this computer in
+to theirs. The QR a phone makes to
+add another iPhone or iPad carries each linked computer's grant the same way, so
+show it only to your own device.
+
+A phone session made from a grant into an account that has a passkey or login
+is delegated: it cannot add or replace credentials, issue device invites,
+approve browser QR sign-ins or read the web key, so a computer's machine token
+can never hand out full control of such an account. Into an automatic account
+the session is full, since there is nothing yet to protect. When that account
+gets its first passkey or login, the same transaction makes every session it
+issued while it had none delegated, signs out a session that never recorded its
+device and a browser signed in by QR, and drops its sign-in tokens, device
+invites and browser QR sign-in requests; the session made with the new passkey
+or login is then its only full one.
+
+A merge only ever folds an automatic account away, or moves a single computer.
+A QR scan or a machine token never merges an account that has a passkey or
+login. Entering the passkey or login of account X on a device that is in
+another such account Y moves only that device to X; Y keeps its other devices.
+A merge moves the automatic account's computers (same machine identity and
+token), phones and subscriptions to the target, drops its web key, and records
+its id as an alias, so an Apple purchase made under it stays valid. Into an
+account with a passkey or login, the same boundary applies to what moves: moved
+phone sessions become delegated, sessions without device details and browsers
+signed in by QR are signed out, and open sign-in tokens, device invites and
+browser QR sign-in requests are dropped. A computer notices the move on its next
+account check and rewrites `account-link.json` with the new account; its token
+does not change.
+
+The sign-in page a computer offers (`granttap.com/connect#request=…`, from
+`sign_in`, `granttap sign-in`, or `connect` when its QR carries no sign-in) is
+optional: it gives this computer's automatic account its first passkey or
+login, or signs this computer in to an existing account; with an older GrantTap
+app that cannot sign in by QR, it is how this computer signs in. It works
+once, for 15 minutes, and whoever confirms it with their passkey or login signs
+this computer in to their account (an automatic account is merged into theirs);
+share it only with the person at this computer. The page merges, moves or adds
+a credential only for the computer that proved itself with its machine token
+when it published the page; a page published by anyone else for this
+computer's id can do none of that.
 
 Provider credentials remain in each provider's own local authentication flow.
 GrantTap does not send them to the relay.
@@ -60,6 +149,8 @@ remaining local secret material into Keychain is the stronger future boundary.
 - Every computer pairing is generated locally with unique Curve25519 keys.
 - Pairing handoff uses an opaque 128-bit mailbox ID and an independent 256-bit
   transfer key. The relay receives the mailbox ID and ciphertext, not the key.
+  The one-time account grant travels inside that ciphertext and is redeemed only
+  with granttap.com over HTTPS; no account hand-off goes through the relay room.
 - Each attached task has an independent 256-bit task key. One task key cannot
   decrypt another task.
 - Project Mesh snapshots have independent project keys. Cross-computer events
@@ -114,8 +205,11 @@ report the observation as read-only instead of implying enforcement.
 
 `setup` is CLI-only because it writes local provider configuration and installs
 background services. The public MCP server can only connect an existing or new
-phone pairing, remove phones the person confirms, notify, and ask bounded questions; it cannot reconfigure the
-machine or select a custom relay.
+phone pairing (on GrantTap's relay a new pairing also creates this computer's
+automatic account when it has none, and mints the QR's account grant), offer the
+optional passkey or login page, remove phones the person confirms, notify, and
+ask bounded questions; it cannot reconfigure the machine or select a custom
+relay.
 
 A phone key stays authorized until someone removes it. The phone app removes phones from **Devices → a
 computer → Phones**; `remove_phones` lets an agent ask, and removes nothing until the person answers yes on a

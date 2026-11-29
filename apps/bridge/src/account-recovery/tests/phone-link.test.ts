@@ -27,6 +27,20 @@ test("QR-authorized phone links this Mac only with a verified machine credential
     "https://granttap.com", valid), false);
 });
 
+test("a resent credential keeps whether the account is automatic, as the service says", async t => {
+  const root = await mkdtemp(join(tmpdir(), "granttap-phone-account-automatic-"));
+  process.env.GRANTTAP_CONFIG_DIR = root;
+  t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR;
+    await rm(root, { recursive: true, force: true }); });
+  saveAccountLink({ accountId, machineId, machineToken, automatic: true });
+  assert.equal(await acceptPhoneAccountLink(payload, "https://granttap.com",
+    async () => Response.json({ accountId, machineId })), true);
+  assert.deepEqual(loadAccountLink(), { accountId, machineId, machineToken, automatic: true });
+  assert.equal(await acceptPhoneAccountLink(payload, "https://granttap.com",
+    async () => Response.json({ accountId, machineId, automatic: false })), true);
+  assert.equal(loadAccountLink()?.automatic, false);
+});
+
 test("a mismatched account cannot replace a linked Mac", async t => {
   const root = await mkdtemp(join(tmpdir(), "granttap-phone-account-other-"));
   process.env.GRANTTAP_CONFIG_DIR = root;

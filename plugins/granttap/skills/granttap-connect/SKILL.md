@@ -10,32 +10,53 @@ This is the same on Cursor, Codex, and Claude Code.
 
 ## Chat (you)
 
-1. Call `connection_status`. Read `accountLink.state` first.
-2. Not signed in (`none`) or signed out (`revoked`), or a tool said this
-   computer is signed out: call `sign_in` (or `connect`, which does the same on
-   an unpaired computer). Give the person the returned `passkeyUrl`: they open
-   it and confirm with their GrantTap passkey on granttap.com. The link works
-   once, for 15 minutes; show it only to that person.
-3. Signed in (`ok`) with no phone yet: tell them to open GrantTap on the iPhone
-   signed in to the same account. It links this computer by itself; no QR.
-4. Only if that phone cannot use the account: the QR is the fallback. On an
-   unpaired, not-signed-in computer `connect` already put it on the card;
-   otherwise call `reconnect` after the person confirms.
+1. Call `connection_status`. Read `accountLink.state` and whether a phone is
+   paired.
+2. No phone paired yet: call `connect`. It puts a one-time QR on the connection
+   card. Tell the person to scan it with GrantTap on the iPhone (Devices → Add a
+   device (Scan QR)). On GrantTap's relay the scan pairs the phone and, with a
+   GrantTap app that has QR sign-in, signs in with no passkey: this computer
+   joins the phone's GrantTap account, the phone joins this computer's, or both
+   share the automatic account this computer created. With an older GrantTap
+   app the scan only pairs; then call `sign_in` so the person signs this
+   computer in with their passkey or login. With their own relay the scan only
+   pairs.
+3. Paired on GrantTap's relay, but not signed in (`none`) or signed out
+   (`revoked`), or a tool said so: call `connect` too. It gives this computer an
+   automatic account and puts a reconnect QR on the card; the person scans it
+   with GrantTap. When the QR carries no sign-in, `connect` also returns a
+   `passkeyUrl` sign-in page: give it to the person.
+4. Signed in (`ok`) and paired, or paired on their own relay: nothing to do. A
+   phone signed in to the same account also links this computer by itself.
 5. `seat_limit` or `no_subscription`: signing in again does not help. Say this
-   computer is not covered by the subscription and point to GrantTap →
+   computer is not covered by a subscription and point to GrantTap →
    Subscription or Managed computers (granttap.com/account#managed-computers).
-6. If the host asks to authorize the MCP client, complete that host flow.
-7. Never print a pairing URI, manual token, or QR in chat, and never ask for
-   the passkey itself.
+   An automatic account has no subscription: the person can subscribe on the
+   phone, or scan this computer's QR with a phone signed in to their subscribed
+   account, which moves this computer there (`reconnect`, after they confirm).
+6. A passkey or login is optional. Call `sign_in` only when the person asks for
+   one (the card offers it for an automatic account). Give them the returned
+   `passkeyUrl`: on that granttap.com page they give this computer's automatic
+   account its first passkey or login, or sign it in to an account they already
+   have (an automatic account is merged into it). The link works once, for 15 minutes;
+   show it only to that person.
+7. If the host asks to authorize the MCP client, complete that host flow.
+8. Never print a pairing URI, manual token, or QR in chat, and never ask for
+   the passkey or password itself. Show the QR only to the person at this
+   computer: its scan signs a phone in to this computer's account.
 
 If the host cannot call tools from the connection card, tell the person to run
-`granttap sign-in` in their own terminal, then open the phone. For the QR
-fallback: `granttap phone add`, or `granttap phone reconnect` for the same
-phone. These commands refuse redirected output so the QR cannot enter agent
-logs.
+`granttap phone add` in their own terminal, or `granttap phone reconnect` for
+the same phone. It prints the QR, waits for the scan, says when the phone
+scanned it, and says whether this computer moved into the phone's account (what
+the phone did with the grant shows in GrantTap on the phone). These commands
+refuse redirected output so the QR
+cannot enter agent logs. `granttap sign-in` opens the optional passkey or login
+page.
 
 A saved pairing is reused. Do not call `reconnect` unless they confirmed Add
-another device or Reconnect in that host's GrantTap plugin settings.
+another phone or Reconnect a phone on the connection card, or asked to move
+this computer into their subscribed account.
 `connect_with_passkey` is the old name of `sign_in`. `request_sign_in` is
 different: it signs the person in to an outside service on the phone, not to
 GrantTap.
@@ -44,12 +65,14 @@ GrantTap.
 
 Codex Connected accounts lists external app accounts, not GrantTap phones.
 The GrantTap connection card in the coding app shows this computer's account
-sign-in, with one **Sign in again** when GrantTap signed it out, the phones,
-and the one-time QR under Add a device, Add another device, or Reconnect. The
-iPhone app scans it under Settings → Connections → Add a device (Scan QR).
-granttap.com/connect handles the passkey sign-in and coding-app approval; it
-does not generate a QR. Approving a coding app there with the passkey also
-signs this computer in. All coding apps on this computer share the same
+(with **Show a QR** when a paired computer has none or GrantTap signed it out,
+and an **Add a passkey or login** button next to "Signed in automatically · no
+passkey or login yet." for an automatic account), the phones, and the one-time
+QR under Add a phone, Add another phone, or Reconnect a phone. The iPhone app
+scans it under Devices → Add a device (Scan QR).
+granttap.com/connect handles coding-app approval and the optional passkey or
+login; it does not generate a QR. Approving a coding app there with a passkey
+also signs this computer in. All coding apps on this computer share the same
 pairing room and the same sign-in.
 
 For an interactive question, send the same complete prompt to the coding app

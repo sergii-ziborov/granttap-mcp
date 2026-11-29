@@ -38,7 +38,8 @@ export function registerPhonesTool(server: McpServer): void {
       + "labels), or both. Nothing is removed until the person answers yes on a phone, within "
       + "about three minutes; no answer removes nothing. The phone that answers, any phone that reaches this computer "
       + "while the question is open, and the last phone always stay. A removed phone stops receiving from this "
-      + "computer at once; it comes back by signing in to the same GrantTap account again, or with a new QR (reconnect).",
+      + "computer at once; it comes back with a new QR scan (reconnect, after the person confirms), or by itself while "
+      + "it is signed in to this computer's GrantTap account (signing it out under Devices in the app stops that).",
     inputSchema: {
       notSeenForDays: z.number().int().min(1).max(3_650).optional()
         .describe("Remove phones not heard from, and not added, for at least this many days; 30 is a good default"),

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { AccountAdmissionError, managedAdmissionOptions, usesManagedRelay } from "../index";
+import { AccountAdmissionError, admissionOrigin, managedAdmissionOptions, usesManagedRelay } from "../index";
 import { saveAccountLink } from "../../account-recovery/link";
 import { accountLinkStatus, resetAccountCheckFailures } from "../../account-link-state";
 import type { PeerConfig } from "../../../../../packages/core/relay-client";
@@ -20,12 +20,37 @@ async function privateConfig(t: TestContext): Promise<void> {
   t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR; await rm(root, { recursive: true, force: true }); });
 }
 
-test("an unlinked client must sign in before obtaining managed access", async t => {
+test("an unlinked client is still refused, and told that scanning its QR signs it in", async t => {
   await privateConfig(t);
-  await assert.rejects(managedAdmissionOptions(config).upgradeHeaders!(),
-    (error: unknown) => error instanceof AccountAdmissionError && error.state === "none" && /granttap sign-in/.test(error.message));
+  let asked = false;
+  await assert.rejects(managedAdmissionOptions(config, async () => { asked = true; return Response.json({}); }).upgradeHeaders!(),
+    (error: unknown) => error instanceof AccountAdmissionError && error.state === "none"
+      && error.message === "This computer is not signed in to a GrantTap account yet, so it cannot use GrantTap's relay. "
+        + "Show a new pairing QR (granttap phone reconnect, or Show a QR on the GrantTap card) and scan it with GrantTap on "
+        + "your phone: the scan signs this computer in. With a GrantTap app that has no QR sign-in yet, run granttap sign-in "
+        + "and use your account's passkey or login.");
+  assert.equal(asked, false, "no machine token, no admission request");
   assert.equal(usesManagedRelay(config.relayUrl), true);
   assert.equal(usesManagedRelay("wss://own.example"), false);
+});
+
+test("an automatic account without a subscription is told the scan moves it to the phone's account", async t => {
+  await privateConfig(t);
+  saveAccountLink({ accountId: "12345678-1234-4123-8123-123456789012",
+    machineId: "22345678-1234-4123-8123-123456789012", machineToken: "A".repeat(43), automatic: true });
+  const refused = () => managedAdmissionOptions(config, async () => Response.json({ code: "no_subscription",
+    error: "No active managed access." }, { status: 403 })).upgradeHeaders!();
+  await assert.rejects(refused(), (error: unknown) => error instanceof AccountAdmissionError
+    && error.state === "no_subscription" && error.message.startsWith("This computer is signed in to an automatic GrantTap "
+      + "account (no passkey), and that account has no subscription.")
+    && /scan it with GrantTap on a phone signed in to your account \(a GrantTap version with QR sign-in\): the scan moves this computer into that account\.$/.test(error.message));
+  assert.deepEqual([accountLinkStatus().state, accountLinkStatus().reason], ["no_subscription",
+    "This computer's automatic GrantTap account (no passkey) has no subscription. Scanning its QR with a phone signed "
+      + "in to your account moves it there."]);
+  assert.ok(accountLinkStatus().reason.length <= 200);
+  // A full plan on an automatic account is still the plan's limit.
+  await assert.rejects(managedAdmissionOptions(config, async () => Response.json({ code: "seat_limit", error: "Full." },
+    { status: 403 })).upgradeHeaders!(), /not covered by your GrantTap subscription: Full\./);
 });
 
 test("a refused admission says whether the sign-in or the subscription is the problem, and is kept as the state", async t => {
@@ -42,13 +67,38 @@ test("a refused admission says whether the sign-in or the subscription is the pr
   assert.equal(accountLinkStatus().state, "no_subscription");
   await assert.rejects(answering(() => Response.json({ error: "Machine access revoked." }, { status: 401 })),
     (error: unknown) => error instanceof AccountAdmissionError && error.state === "revoked"
-      && /signed out of your GrantTap account\. Sign it in again: granttap sign-in/.test(error.message));
+      && error.message === "GrantTap signed this computer out of its account. Show a new pairing QR (granttap phone "
+        + "reconnect, or Show a QR on the GrantTap card) and scan it with GrantTap on your phone; the scan signs it in again. "
+        + "With a GrantTap app that has no QR sign-in yet, run granttap sign-in and use your account's passkey or login.");
   assert.deepEqual(accountLinkStatus().state, "revoked");
   for (let i = 0; i < 4; i++) {
     await assert.rejects(managedAdmissionOptions(config, async () => { throw new TypeError("fetch failed"); }).upgradeHeaders!(),
       /could not be verified/);
   }
   assert.equal(accountLinkStatus().state, "revoked", "an unreachable service never hides a revoked sign-in");
+});
+
+test("admission asks the account service that made the machine token, so a staging token is never revoked by granttap.com", async t => {
+  await privateConfig(t);
+  saveAccountLink({ accountId: "12345678-1234-4123-8123-123456789012",
+    machineId: "22345678-1234-4123-8123-123456789012", machineToken: "A".repeat(43), automatic: true });
+  const previous = process.env.GRANTTAP_WEBSITE_ORIGIN;
+  t.after(() => { if (previous === undefined) delete process.env.GRANTTAP_WEBSITE_ORIGIN; else process.env.GRANTTAP_WEBSITE_ORIGIN = previous; });
+  const asked: string[] = [];
+  const request: typeof fetch = async input => {
+    asked.push(String(input));
+    return Response.json({ ticket: "staging-ticket", expiresAt: Date.now() + 60_000 });
+  };
+  process.env.GRANTTAP_WEBSITE_ORIGIN = "https://staging.granttap.example/";
+  assert.equal(admissionOrigin(), "https://staging.granttap.example");
+  await managedAdmissionOptions(config, request).upgradeHeaders!();
+  process.env.GRANTTAP_WEBSITE_ORIGIN = "http://127.0.0.1:8787";
+  assert.equal(admissionOrigin(), "https://granttap.com", "a machine token never goes over plain http");
+  await managedAdmissionOptions(config, request).upgradeHeaders!();
+  delete process.env.GRANTTAP_WEBSITE_ORIGIN;
+  await managedAdmissionOptions(config, request).upgradeHeaders!();
+  assert.deepEqual(asked, ["https://staging.granttap.example/api/account/machine/admission",
+    "https://granttap.com/api/account/machine/admission", "https://granttap.com/api/account/machine/admission"]);
 });
 
 test("own relays never obtain a paid lease and managed authentication failures are not hidden", async t => {

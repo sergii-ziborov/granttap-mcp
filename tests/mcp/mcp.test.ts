@@ -83,7 +83,7 @@ test("published CLI starts the MCP server and exposes all GrantTap tools", async
   const connectTool = tools.tools.find((tool) => tool.name === "connect");
   assert.deepEqual(Object.keys(connectTool?.inputSchema.properties ?? {}), []);
   const connectMeta = connectTool?._meta as { ui?: { resourceUri?: string } } | undefined;
-  assert.equal(connectMeta?.ui?.resourceUri, "ui://granttap/connection/v7.html");
+  assert.equal(connectMeta?.ui?.resourceUri, "ui://granttap/connection/v8.html");
   const reconnectTool = tools.tools.find((tool) => tool.name === "reconnect");
   assert.deepEqual(Object.keys(reconnectTool?.inputSchema.properties ?? {}), ["confirmed", "mode"]);
   const removePhones = tools.tools.find((tool) => tool.name === "remove_phones");
@@ -99,9 +99,9 @@ test("published CLI starts the MCP server and exposes all GrantTap tools", async
   assert.deepEqual(resources.resources.map((resource) => resource.uri), [
     "granttap://mesh/current",
     "granttap://mesh/map",
-    "ui://granttap/connection/v7.html",
+    "ui://granttap/connection/v8.html",
   ]);
-  const widget = await client.readResource({ uri: "ui://granttap/connection/v7.html" });
+  const widget = await client.readResource({ uri: "ui://granttap/connection/v8.html" });
   const widgetResource = widget.contents[0] as {
     mimeType?: string;
     text?: string;

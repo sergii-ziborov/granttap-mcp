@@ -35,14 +35,18 @@ export function startMonitorAccountRecovery(client: Link, publish: () => Promise
 
 /**
  * Why the relay keeps refusing this computer, when the reason is its GrantTap account and not the link: a
- * fresh monitor cannot cure that, so the link-restart is skipped and the log says what does.
+ * fresh monitor cannot cure that, so the link-restart is skipped and the log says what does. A QR scanned
+ * with GrantTap on the phone signs the computer in, so that is what the log points to.
  */
 export function accountRefusalHint(): string | null {
   const status = accountLinkStatus();
   if (needsSignIn(status)) {
+    // The monitor runs only on a paired computer: its QR is the reconnect QR, as granttap status says.
     return status.state === "none"
-      ? "this computer is not signed in to a GrantTap account; run granttap sign-in"
-      : "this computer is signed out of its GrantTap account; run granttap sign-in";
+      ? "this computer is not signed in to a GrantTap account yet; show a new pairing QR (granttap phone reconnect) "
+        + "and scan it with GrantTap on your phone"
+      : "GrantTap signed this computer out of its account; show a new pairing QR (granttap phone reconnect) "
+        + "and scan it with GrantTap on your phone";
   }
   if (notCovered(status)) return `this computer is not covered by the GrantTap subscription (${status.reason})`;
   return null;

@@ -36,12 +36,15 @@ test("a phone admitted through the account joins the running monitor's link with
 
 test("the link-restart is skipped, with the reason, when the account and not the link is refused", t => {
   privateConfig(t);
-  assert.match(accountRefusalHint() ?? "", /not signed in to a GrantTap account; run granttap sign-in/);
+  assert.equal(accountRefusalHint(), "this computer is not signed in to a GrantTap account yet; show a new pairing QR "
+    + "(granttap phone reconnect) and scan it with GrantTap on your phone");
   saveAccountLink({ accountId: "11111111-1111-4111-8111-111111111111",
     machineId: "22222222-2222-4222-8222-222222222222", machineToken: "A".repeat(43) });
   assert.equal(accountRefusalHint(), null, "a working sign-in leaves the restart to the link watch");
   recordAccountCheck("admission", { kind: "not_covered", state: "no_subscription", reason: "No plan." });
   assert.equal(accountRefusalHint(), "this computer is not covered by the GrantTap subscription (No plan.)");
   recordAccountCheck("poll", { kind: "revoked", reason: "Machine access revoked." });
-  assert.match(accountRefusalHint() ?? "", /signed out of its GrantTap account/);
+  assert.equal(accountRefusalHint(), "GrantTap signed this computer out of its account; show a new pairing QR "
+    + "(granttap phone reconnect) and scan it with GrantTap on your phone");
+  assert.doesNotMatch(accountRefusalHint() ?? "", /granttap sign-in/, "a QR scan, not a passkey, signs it in");
 });

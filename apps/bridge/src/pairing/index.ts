@@ -21,6 +21,7 @@ import { clearPhoneSeen, recordControllerAdded } from "./presence";
 import { prunePendingControllers } from "./controllers";
 import { applyNetworkRoute } from "../device-network/settings";
 import { admitPhoneKey, evictionFor } from "../paired-phones";
+import { prepareQrAccount, type ComputerAccount } from "../account-pairing";
 
 export const DEFAULT_RELAY = DEFAULT_RELAY_URL;
 export const PAIRING_CODE_TTL_MINUTES = 15;
@@ -62,6 +63,11 @@ export type OneTimePairing = {
   claude: InstallResult | null;
   codex: InstallResult | null;
   monitor: InstallResult | null;
+  /**
+   * This computer's account for the QR (`account-pairing`), whether the sealed mailbox carries a grant, and for
+   * `unavailable` why no account could be made (rate limit, an older account service, no answer).
+   */
+  account: { state: ComputerAccount["state"]; grant: boolean; reason?: string };
 };
 
 export function relayHttpBase(relayUrl: string): string {
@@ -184,9 +190,15 @@ export function applyPairingJoin(payload: PairingJoin): PairingJoinResult {
   recordControllerAdded(payload.phonePublicKey);
   return "adopted";
 }
+
+/**
+ * `account` (default on): before sealing, make sure this computer has a GrantTap account for GrantTap's relay
+ * (an automatic one when it has none) and put a one-time account grant in the sealed mailbox copy only, so
+ * the scanning phone and this computer end up in one account. That step never fails or long delays the QR.
+ */
 export async function createOneTimePairing(
   relayUrl: string,
-  options: { installHooks?: boolean; replace?: boolean; addController?: boolean } = {},
+  options: { installHooks?: boolean; replace?: boolean; addController?: boolean; account?: boolean } = {},
 ): Promise<OneTimePairing> {
   const existing = options.replace ? null : parkedPairingHalves();
   if (!existing && !options.replace && machineIdentityPresent()) {
@@ -214,7 +226,11 @@ export async function createOneTimePairing(
   const mailboxId = randomId(16);
   const transferKey = generateTransferKey();
   const routedPhone = applyNetworkRoute(phoneCfg);
-  const sealed = sealWithTransferKey(routedPhone, transferKey);
+  // The relay this computer connects to after routing: a direct or self-hosted network never asks GrantTap for an account.
+  const prepared = options.account === false ? null : await prepareQrAccount(applyNetworkRoute(machineCfg).relayUrl);
+  // The grant rides only in the sealed copy: never in phone.pairing.json, the returned phoneCfg or the URI.
+  const sealed = sealWithTransferKey(prepared?.grant ? { ...routedPhone, account: prepared.grant } : routedPhone,
+    transferKey);
   const mailboxRelay = routedPhone.directoryUrl ?? routedPhone.relayUrl;
   const httpBase = relayHttpBase(mailboxRelay);
 
@@ -268,5 +284,7 @@ export async function createOneTimePairing(
     claude,
     codex,
     monitor,
+    account: { state: prepared?.account.state ?? "skipped", grant: prepared?.grant != null,
+      ...(prepared?.account.state === "unavailable" && prepared.account.reason ? { reason: prepared.account.reason } : {}) },
   };
 }

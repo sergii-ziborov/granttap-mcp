@@ -15,8 +15,18 @@ Missing account links and unavailable admission endpoints fail closed. An HTTP
 computer's [account-link state](../account-link-state/README.md): 401 (and a 403
 naming the computer revoked) is `revoked`, any other 403 is `seat_limit` or
 `no_subscription`, no answer is `unreachable`. A refusal because of the account
-throws `AccountAdmissionError` with that state and a sentence that says how to
-sign in again (`granttap sign-in`, or Sign in again on the card); the relay
+throws `AccountAdmissionError` with that state and a sentence that says what
+cures it, which is a QR scanned with GrantTap on the phone
+([account pairing](../account-pairing/README.md)). Admission runs only for a
+paired computer, so no sign-in and a sign-out both say to show a new pairing QR
+(`granttap phone reconnect`, or Show a QR on the card), and, for a GrantTap app
+with no QR sign-in yet, to run `granttap sign-in`; an automatic account (no
+passkey) without a subscription says that scanning its QR with a phone signed in
+to the person's account moves it there (that is also the state's reason). The
+request goes to the account service that made the machine token
+(`accountServiceOrigin()`, granttap.com unless `GRANTTAP_WEBSITE_ORIGIN` names
+an https test site), so a test site's token is never judged by another service.
+A computer without a sign-in still never gets a ticket. The relay
 client reports it to its link watch and logs it once per ten minutes
 (`[relay] admission refused: …`), and the monitor does not restart for it. Official TestFlight access is
 issued by the account service from verified beta evidence. Commercial relay mode

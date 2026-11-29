@@ -64,8 +64,9 @@ function question(phones: readonly Shown[], computer: string, now: number): stri
   const count = `${phones.length} ${phones.length === 1 ? "phone" : "phones"}`;
   const lines = phones.map((phone) => `• ${phone.name}${phone.name.includes(phone.label) ? "" : ` · ${phone.label}`}`
     + ` · ${age(phone.lastSeenAt, now)}`);
-  return [`Remove ${count} from ${computer}? A removed phone stops receiving from this computer at once and needs a new `
-    + "QR to pair again. The phone you answer on stays.", ...lines].join("\n").slice(0, 2_000);
+  return [`Remove ${count} from ${computer}? A removed phone stops receiving from this computer at once and comes back `
+    + "with a new QR scan, or by itself while signed in to this computer's GrantTap account. The phone you answer on "
+    + "stays.", ...lines].join("\n").slice(0, 2_000);
 }
 
 function outcome(status: string, removed: Shown[], kept: Array<Shown & { reason: string }>, remaining: number) {

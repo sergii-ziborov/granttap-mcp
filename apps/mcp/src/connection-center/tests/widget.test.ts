@@ -89,37 +89,63 @@ const paired = { status: "paired", relay: "relay.granttap.com", phones: [], prov
 const link = (state: string, extra: Record<string, unknown> = {}) =>
   ({ accountLink: { state, reason: "", checkedAt: 1_700_000_000_000, answeredBy: "monitor", ...extra } });
 
-test("a signed-out computer gets one prominent Sign in again that opens the passkey page", async (t) => {
+const hidden = (ui: { el: (id: string) => Element }, id: string) => ui.el(id).classList.contains("hidden");
+const lastCall = (ui: { calls: Array<{ name: string; arguments: unknown }> }) => JSON.parse(JSON.stringify(ui.calls.at(-1)));
+
+test("a signed-out computer gets one prominent Show a QR, which calls connect", async (t) => {
   const ui = await fixture(t);
   ui.set({ ...paired, ...link("revoked", { reason: "Machine access revoked." }) });
   ui.button("refresh").click();
   await ui.settle();
   assert.equal(ui.el("status").textContent, "Signed out of GrantTap · phones cannot reach this computer");
   assert.match(ui.el("card").className, /attention/);
-  assert.equal(ui.el("account-alert").classList.contains("hidden"), false);
+  assert.equal(hidden(ui, "account-alert"), false);
   assert.equal(ui.el("account-alert-title").textContent, "Signed out of GrantTap");
-  assert.match(ui.el("account-alert-detail").textContent || "", /no longer accepts this computer's sign-in \(Machine access revoked\)/);
-  assert.equal(ui.el("sign-in").textContent, "Sign in again");
+  assert.match(ui.el("account-alert-detail").textContent || "", /no longer accepts this computer's sign-in \(Machine access revoked\)\. Phones cannot reach it through GrantTap's relay until it signs in again\. Show a QR and scan it with GrantTap on your phone: with a GrantTap app that has QR sign-in, the scan signs this computer in, with no passkey\. With an older app, sign in on granttap\.com \(granttap sign-in\)\./);
+  assert.equal(ui.el("account-action").textContent, "Show a QR");
   const prominent = [...ui.window.document.querySelectorAll("#card button.primary")].filter(button => !button.closest(".hidden"));
-  assert.deepEqual(prominent.map(button => button.id), ["sign-in"], "one prominent action");
+  assert.deepEqual(prominent.map(button => button.id), ["account-action"], "one prominent action");
   assert.equal(ui.el("account-status").textContent, "Signed out by GrantTap.");
-  ui.set({ ...paired, ...link("revoked") }, { passkeyUrl: PASSKEY_URL });
-  ui.button("sign-in").click();
+  assert.equal(hidden(ui, "add-passkey"), true, "a signed-out computer has no account to add a passkey to");
+  ui.button("account-action").click();
+  await ui.settle();
+  assert.deepEqual(lastCall(ui), { name: "connect", arguments: {} });
+});
+
+test("an automatic account reads Signed in automatically; Add a passkey or login opens the optional page", async (t) => {
+  const ui = await fixture(t);
+  ui.set({ ...paired, ...link("ok", { automatic: true }) });
+  ui.button("refresh").click();
+  await ui.settle();
+  assert.equal(hidden(ui, "account-alert"), true, "nothing needs doing");
+  assert.equal(ui.el("account-status").textContent, "Signed in automatically · no passkey or login yet.");
+  assert.equal(hidden(ui, "add-passkey"), false);
+  assert.equal(ui.el("add-passkey").textContent, "Add a passkey or login");
+  ui.set({ ...paired, ...link("ok", { automatic: true }) }, { passkeyUrl: PASSKEY_URL });
+  ui.button("add-passkey").click();
   await ui.settle();
   assert.equal(ui.calls.at(-1)?.name, "sign_in");
-  assert.equal(ui.el("passkey-link").getAttribute("href"), PASSKEY_URL);
-  assert.equal(ui.el("passkey-link").classList.contains("hidden"), false);
-  assert.equal(ui.el("sign-in").classList.contains("hidden"), true, "the page link takes the button's place");
+  assert.equal(hidden(ui, "account-alert"), false);
+  assert.equal(ui.el("account-alert-title").textContent, "Add a passkey or login");
+  assert.match(ui.el("account-alert-detail").textContent || "", /give this computer's automatic GrantTap account its first passkey or login, or to sign it in to an account you already have \(an automatic account is merged into it\)/);
   assert.match(ui.el("account-alert-detail").textContent || "", /valid for 15 minutes/);
+  assert.equal(ui.el("passkey-link").getAttribute("href"), PASSKEY_URL);
+  assert.equal(hidden(ui, "passkey-link"), false);
+  assert.equal(hidden(ui, "add-passkey"), true, "the page link takes the button's place");
+  assert.equal(hidden(ui, "account-action"), true);
   // A host that strips MCP metadata still hands the link over in structured output.
-  ui.set({ ...paired, ...link("revoked"), passkeyUrl: PASSKEY_URL });
+  ui.set({ ...paired, ...link("ok", { automatic: true }), passkeyUrl: PASSKEY_URL });
   ui.button("refresh").click();
   await ui.settle();
   assert.equal(ui.el("passkey-link").getAttribute("href"), PASSKEY_URL);
-  ui.set({ ...paired, ...link("revoked"), passkeyUrl: "https://evil.example/connect#request=11111111-1111-4111-8111-111111111111" });
+  ui.set({ ...paired, ...link("ok", { automatic: true }), passkeyUrl: "https://evil.example/connect#request=11111111-1111-4111-8111-111111111111" });
   ui.button("refresh").click();
   await ui.settle();
-  assert.equal(ui.el("passkey-link").classList.contains("hidden"), true, "only a granttap.com passkey page is linked");
+  assert.equal(hidden(ui, "passkey-link"), true, "only a granttap.com page is linked");
+  ui.set({ ...paired, ...link("ok", { automatic: true, checkedAt: null }) });
+  ui.button("refresh").click();
+  await ui.settle();
+  assert.equal(ui.el("account-status").textContent, "Signed in automatically; checking with GrantTap…");
 });
 
 test("each account state reads plainly; a subscription problem is text with Managed computers, not a sign-in", async (t) => {
@@ -128,57 +154,91 @@ test("each account state reads plainly; a subscription problem is text with Mana
   await render({ ...paired, ...link("none", { checkedAt: null }) });
   assert.equal(ui.el("status").textContent, "Not signed in to GrantTap · phones cannot reach this computer");
   assert.equal(ui.el("account-alert-title").textContent, "This computer is not signed in");
-  assert.equal(ui.el("sign-in").textContent, "Sign in");
+  assert.match(ui.el("account-alert-detail").textContent || "", /Show a QR and scan it with GrantTap on your phone: with a GrantTap app that has QR sign-in, the scan signs this computer in, with no passkey\./);
+  assert.equal(ui.el("account-action").textContent, "Show a QR");
+  assert.equal(ui.el("account-status").textContent, "Not signed in.");
+  ui.button("account-action").click();
+  await ui.settle();
+  assert.deepEqual(lastCall(ui), { name: "connect", arguments: {} });
+  // A QR the account service gave no sign-in (older service, rate limit, no answer): another QR would not help.
+  const qrOnCard = (signsIn: boolean) => ({ ...paired, status: "pairing", expiresAt: Date.now() + 60_000, qrSignsIn: signsIn, ...link("none") });
+  await render(qrOnCard(false));
+  assert.match(ui.el("account-alert-detail").textContent || "", /The QR on this card only pairs: GrantTap's account service gave it no sign-in\. Sign in on granttap\.com with your GrantTap passkey or login instead\./);
+  assert.match(ui.el("detail").textContent || "", /This QR only pairs: GrantTap's account service gave it no sign-in\./);
+  ui.button("account-action").click();
+  await ui.settle();
+  assert.deepEqual([ui.el("account-action").textContent, lastCall(ui)], ["Sign in", { name: "sign_in", arguments: {} }]);
+  await render({ ...qrOnCard(false), passkeyUrl: PASSKEY_URL });
+  assert.equal(ui.el("account-alert-detail").textContent, "Open granttap.com to sign this computer in with your GrantTap "
+    + "passkey or login. The page is valid for 15 minutes; the passkey or password is entered only there.");
+  await render(qrOnCard(true));
+  assert.equal(ui.el("account-action").textContent, "Show a QR", "a QR with a grant is the sign-in");
+  assert.match(ui.el("detail").textContent || "", /With a GrantTap app that has QR sign-in, the scan also signs in, with no passkey\./);
   await render({ ...paired, ...link("seat_limit", { reason: "Every computer place is in use." }) });
   assert.equal(ui.el("status").textContent, "Not covered by your subscription · phones cannot reach this computer");
   assert.equal(ui.el("account-alert-title").textContent, "This computer is not covered by your subscription");
   assert.match(ui.el("account-alert-detail").textContent || "", /Turn another computer off under Managed computers/);
-  assert.equal(ui.el("sign-in").classList.contains("hidden"), true);
-  assert.equal(ui.el("managed-computers").classList.contains("hidden"), false);
+  assert.equal(hidden(ui, "account-action"), true);
+  assert.equal(hidden(ui, "managed-computers"), false);
   assert.equal(ui.el("managed-computers").getAttribute("href"), "https://granttap.com/account#managed-computers");
   assert.match(ui.el("account-alert").className, /neutral/);
   await render({ ...paired, ...link("no_subscription") });
   assert.match(ui.el("account-alert-detail").textContent || "", /^Subscribe in GrantTap → Subscription/);
+  await render({ ...paired, ...link("no_subscription", { automatic: true }) });
+  assert.equal(ui.el("account-alert-title").textContent, "This computer's automatic account has no subscription");
+  assert.match(ui.el("account-alert-detail").textContent || "", /^Show a QR and scan it with GrantTap on a phone signed in to your subscribed account: with a GrantTap app that has QR sign-in, the scan moves this computer there\. Or sign in to that account with Add a passkey or login/);
+  assert.match(ui.el("account-alert").className, /neutral/);
+  assert.equal(hidden(ui, "managed-computers"), true);
+  assert.equal(ui.el("account-status").textContent, "Signed in automatically · not covered by a subscription.");
+  assert.equal(hidden(ui, "add-passkey"), false);
+  ui.button("account-action").click();
+  await ui.settle();
+  assert.deepEqual(lastCall(ui), { name: "reconnect", arguments: { confirmed: true, mode: "reconnect" } },
+    "a paired computer's new QR is a reconnect; the button is the confirmation");
   await render({ ...paired, ...link("unreachable", { checkedAt: Date.now() - 5 * 60_000 }) });
   assert.equal(ui.el("account-alert-title").textContent, "GrantTap's account service is not answering");
   assert.match(ui.el("account-alert-detail").textContent || "", /Last tried 5 min ago\. If it lasts, sign in again\./);
-  assert.equal(ui.el("sign-in").classList.contains("hidden"), false);
+  assert.equal(ui.el("account-action").textContent, "Sign in again");
+  ui.button("account-action").click();
+  await ui.settle();
+  assert.equal(ui.calls.at(-1)?.name, "sign_in");
   assert.equal(ui.el("status").textContent, "Paired · no phone has connected yet", "the relay may still admit it");
   await render({ ...paired, ...link("ok") });
-  assert.equal(ui.el("account-alert").classList.contains("hidden"), true);
+  assert.equal(hidden(ui, "account-alert"), true);
+  assert.equal(hidden(ui, "add-passkey"), true, "an account with a passkey or login needs no prompt");
   assert.match(ui.el("account-status").textContent || "", /^Signed in\. Phones signed in to the same account link this computer/);
   await render({ ...paired, ...link("ok", { checkedAt: null }) });
   assert.equal(ui.el("account-status").textContent, "Signed in; checking with GrantTap…");
   await render({ ...paired, relay: "relay.example.net", ...link("none") });
   assert.equal(ui.el("status").textContent, "Paired · no phone has connected yet", "an own relay does not need the account");
-  assert.equal(ui.el("account-alert-title").textContent, "Sign in to GrantTap");
+  assert.equal(hidden(ui, "account-alert"), true);
+  assert.equal(ui.el("account-status").textContent, "Not signed in · this computer's own relay needs no account.");
   // An older server sends only accountLinkSaved.
   await render({ ...paired, accountLinkSaved: true });
-  assert.equal(ui.el("account-alert").classList.contains("hidden"), true);
+  assert.equal(hidden(ui, "account-alert"), true);
   await render({ ...paired, accountLinkSaved: false });
   assert.equal(ui.el("status").textContent, "Paired · no phone has connected yet");
 });
 
-test("an unpaired computer that is signed in waits for the phone; the QR is the fallback", async (t) => {
+test("an unpaired computer gets Add a phone, signed in or not: the QR's scan is its sign-in", async (t) => {
   const ui = await fixture(t);
-  ui.set({ status: "disconnected", relay: "", phones: [], providers: [], ...link("ok") });
-  ui.button("refresh").click();
-  await ui.settle();
-  assert.equal(ui.el("heading").textContent, "Open GrantTap on your iPhone");
-  assert.match(ui.el("detail").textContent || "", /links this computer by itself\. A QR is only needed if it doesn't\./);
-  assert.equal(ui.el("connect").textContent, "Show a QR instead");
-  ui.button("connect").click();
-  await ui.settle();
-  assert.equal(JSON.stringify(ui.calls.at(-1)), JSON.stringify({ name: "reconnect", arguments: { confirmed: true, mode: "reconnect" } }));
+  for (const state of ["ok", "none", "revoked"]) {
+    ui.set({ status: "disconnected", relay: "", phones: [], providers: [], ...link(state) });
+    ui.button("refresh").click();
+    await ui.settle();
+    assert.equal(ui.el("heading").textContent, "Connect a phone");
+    assert.equal(ui.el("detail").textContent, "Tap Add a phone and scan the QR with GrantTap on your phone (Devices → Add a device (Scan QR)). With a GrantTap app that has QR sign-in, the scan also signs in, with no passkey.");
+    assert.equal(ui.el("connect").textContent, "Add a phone");
+    assert.equal(hidden(ui, "account-alert"), true, `${state}: the pairing panel is the one next step`);
+    ui.button("connect").click();
+    await ui.settle();
+    assert.deepEqual(lastCall(ui), { name: "connect", arguments: {} });
+  }
+  assert.equal(ui.el("account-status").textContent, "Signed out by GrantTap.");
   ui.set({ status: "disconnected", relay: "", phones: [], providers: [], ...link("none") });
   ui.button("refresh").click();
   await ui.settle();
-  assert.equal(ui.el("heading").textContent, "Connect a phone");
-  assert.equal(ui.el("connect").textContent, "Add a phone");
-  assert.equal(ui.el("account-alert-title").textContent, "Sign in to GrantTap");
-  ui.button("connect").click();
-  await ui.settle();
-  assert.equal(ui.calls.at(-1)?.name, "connect");
+  assert.equal(ui.el("account-status").textContent, "Not signed in · scanning the pairing QR signs this computer in.");
 });
 
 test("widget clears secrets when paired or expired and ignores foreign messages", async (t) => {
@@ -189,6 +249,9 @@ test("widget clears secrets when paired or expired and ignores foreign messages"
   ui.button("refresh").click();
   await ui.settle();
   assert.equal(ui.el("qr").getAttribute("src"), secret.qrDataUrl);
+  assert.equal(ui.el("detail").textContent, "Open GrantTap on the phone and scan it. With a GrantTap app that has QR "
+    + "sign-in, the scan also signs in, with no passkey. Keep this card open: the QR is only here, never in chat. Show it "
+    + "only to the person at this computer.");
   ui.window.dispatchEvent(new ui.window.MessageEvent("message", {
     source: null, data: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: { status: "connected" } } },
   }));

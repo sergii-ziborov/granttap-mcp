@@ -1,16 +1,22 @@
 # MCP tools
 
 The Personal MCP surface is an exact allowlist: `connection_status`, `sign_in`, `connect`,
-`connect_with_passkey` (the deprecated name of `sign_in`, same handler, for one release), `reconnect`,
+`connect_with_passkey` (the deprecated name of `sign_in`, same handler, kept one more release), `reconnect`,
 `remove_phones`, `set_runtime_auto_update`, `notify`, `ask_yes_no`, `ask`, `request_sign_in`, `offload_task`,
-and `computer_load`. `sign_in` is the one sign-in of this computer to the person's GrantTap account (a
-granttap.com passkey page); `connect` is account first (`connect/account-first.ts`): not signed in, it returns
-that page first with a one-time QR on the card as the fallback for an unpaired computer; signed in without a
-phone, it creates nothing and says the phone signed in to the same account links this computer; `reconnect`
-is the QR fallback. `request_sign_in` is unrelated to GrantTap's own account: it signs the person in to an
-outside service on the phone. When a tool has no relay link, `interaction/answers.ts` says why from this
-computer's [account-link state](../../../bridge/src/account-link-state/README.md) (signed out, not covered by
-the subscription) before it says not connected or relay unreachable. `connect/account-recovery.ts` starts the
+and `computer_load`. `connect` is QR first (`connect/account-first.ts`): an unpaired computer gets a one-time
+QR on the card, signed in or not, and its scan pairs the phone and, with a GrantTap app that has QR sign-in,
+signs in with no passkey (the QR's sealed mailbox carries a one-time account grant, see
+[account-pairing](../../../bridge/src/account-pairing/README.md)); a paired computer on GrantTap's relay that
+is not signed in, or was signed out, gets an automatic account and a reconnect QR; a paired computer that is
+signed in gets the card. When the account service gives the QR no grant and this computer is not signed in,
+`connect` also returns the sign-in page (`passkeyUrl`). `reconnect` shows a new QR after the person confirms,
+and its scan signs in the same way. `sign_in` is optional: the granttap.com page that gives this computer's
+automatic account its first passkey or login, or signs it in to an existing account (an automatic account is
+merged into it); with an older GrantTap app it is how this computer signs in. `request_sign_in` is unrelated
+to GrantTap's own account: it signs the person in to an outside service on the phone. When a tool has no
+relay link, `interaction/answers.ts` says why from this computer's
+[account-link state](../../../bridge/src/account-link-state/README.md) (not signed in or signed out, with the QR
+that signs it in, or not covered by the subscription) before it says not connected or relay unreachable. `connect/account-recovery.ts` starts the
 account poller in the MCP service and in each chat's stdio server, under the computer's one poller lease. Context compilation belongs
 inside Project Mesh, not as extra tools. `relay.ts` owns one shared encrypted relay connection
 and the durable question lifecycle. `ask` and `ask_yes_no` mark their cards

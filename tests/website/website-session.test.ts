@@ -11,7 +11,10 @@ import type { Response } from "express";
 import { createPairing, machineConfigPath, phonePairingPath, saveConfig } from "../../apps/bridge/src/config";
 import { GrantTapOAuthProvider } from "../../apps/mcp/src/oauth-provider";
 import { listenConsentSite } from "./consent-site";
+import { loadAccountLink, saveAccountLink } from "../../apps/bridge/src/account-recovery/link";
 import {
+  acceptAccountLink,
+  type ConnectRow,
   phoneScanApproves,
   publishConnectError,
   publishConnectRequest,
@@ -147,6 +150,31 @@ test("website passkey decision reaches local OAuth as passkey consent", async (t
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.deepEqual(seen, [{ approved: true, method: "passkey" }]);
+});
+
+test("a passkey row without a token is accepted only for this machine once its identity names the row's account", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "granttap-passkey-merge-"));
+  process.env.GRANTTAP_CONFIG_DIR = root;
+  t.mock.method(process.stderr, "write", () => true);
+  t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR; await rm(root, { recursive: true, force: true }); });
+  const [automaticId, accountId, machineId] = ["11111111-1111-4111-8111-111111111111",
+    "33333333-3333-4333-8333-333333333333", "22222222-2222-4222-8222-222222222222"];
+  const saved = { accountId: automaticId, machineId, machineToken: "A".repeat(43), automatic: true };
+  saveAccountLink(saved);
+  const row = { decision: "passkey" as const, accountId, machineId } as ConnectRow;
+  const identity = (owner: string): typeof fetch => async (_input, init) => {
+    assert.equal((init?.headers as Record<string, string>).authorization, `Bearer ${saved.machineToken}`);
+    return Response.json({ accountId: owner, machineId, automatic: false });
+  };
+  await assert.rejects(acceptAccountLink(row, "https://granttap.com", identity(automaticId)), /not signed in to that account/);
+  await assert.rejects(acceptAccountLink({ ...row, machineId: "44444444-4444-4444-8444-444444444444" },
+    "https://granttap.com", identity(accountId)), /not signed in to that account/);
+  // The page merged this computer's automatic account into the passkey's: the token and machine stay.
+  await acceptAccountLink(row, "https://granttap.com", identity(accountId));
+  assert.deepEqual(loadAccountLink(), { ...saved, accountId, automatic: false });
+  // A row with a token is a new registration and is saved as it is.
+  await acceptAccountLink({ ...row, machineToken: "B".repeat(43) }, "https://granttap.com", identity(accountId));
+  assert.deepEqual(loadAccountLink(), { accountId, machineId, machineToken: "B".repeat(43) });
 });
 
 test("a paired Mac still opens /connect so Reconnect stays available", async (t) => {

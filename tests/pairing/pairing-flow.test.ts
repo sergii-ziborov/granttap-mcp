@@ -46,6 +46,7 @@ test("one-time pairing persists only after relay acceptance and can be reused", 
   assert.equal(pairing.claude, null);
   assert.equal(pairing.codex, null);
   assert.equal(pairing.monitor, null);
+  assert.deepEqual(pairing.account, { state: "skipped", grant: false }, "an own relay needs no GrantTap account");
   assert.match(pairing.manualToken, /^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/);
   assert.match(pairing.qrPayload, /^granttap:\/\/pair-v2\?/);
   assert.doesNotThrow(() => JSON.parse(relay.body()));

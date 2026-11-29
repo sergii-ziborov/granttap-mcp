@@ -1,10 +1,9 @@
 import type { OperationRecord } from "../operation-ledger";
-import { accountLinkStatus } from "../../../../bridge/src/account-link-state";
-import { accountProblem, thisComputerUsesManagedRelay } from "../../status/account-status";
+import { accountLinkNow, accountProblem, thisComputerUsesManagedRelay } from "../../status/account-status";
 import { isMachineConfigured } from "../../status/pairing-status";
 
-export const NOT_PAIRED = "GrantTap is not connected on this computer yet. Call connect: it signs this computer in to "
-  + "GrantTap, and a phone signed in to the same account then links it by itself (a one-time QR is the fallback).";
+export const NOT_PAIRED = "GrantTap is not connected on this computer yet. Call connect: it shows a one-time QR on the "
+  + "GrantTap card, and scanning it with GrantTap on the phone pairs the phone and signs this computer in, with no passkey.";
 export const RELAY_UNREACHABLE = "GrantTap could not reach its relay from this computer just now. Try again shortly; "
   + "connection_status shows the relay and account details.";
 export const UNATTRIBUTED =
@@ -45,8 +44,8 @@ export function fromRecord(record: OperationRecord, isReplay: boolean): ToolAnsw
  */
 export function relayUnavailableText(): string {
   const paired = isMachineConfigured();
-  // Unpaired, "not signed in" is just the first step of connect, which NOT_PAIRED already names.
-  const problem = accountProblem(accountLinkStatus(), paired && thisComputerUsesManagedRelay());
+  // Unpaired, "not signed in" is cured by the same QR that pairs, which NOT_PAIRED already names.
+  const problem = accountProblem(accountLinkNow(), paired && thisComputerUsesManagedRelay());
   if (problem) return problem;
   return paired ? RELAY_UNREACHABLE : NOT_PAIRED;
 }

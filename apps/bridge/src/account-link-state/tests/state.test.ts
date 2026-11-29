@@ -4,10 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { saveAccountLink } from "../../account-recovery/link";
+import { loadAccountLink, saveAccountLink } from "../../account-recovery/link";
 import {
-  accountLinkStatus, admissionAnswer, failedRequest, nextAccountLinkState, pollAnswer, recordAccountCheck,
-  resetAccountCheckFailures, UNREACHABLE_AFTER, verifyAccountLink, type AccountCheck,
+  accountLinkStatus, admissionAnswer, failedRequest, followServerIdentity, identityFrom, nextAccountLinkState, pollAnswer,
+  recordAccountCheck, resetAccountCheckFailures, resetIdentityReports, UNREACHABLE_AFTER, verifyAccountLink, type AccountCheck,
 } from "..";
 
 const link = { accountId: "11111111-1111-4111-8111-111111111111",
@@ -18,6 +18,7 @@ async function signedIn(t: TestContext, signIn = true) {
   const root = await mkdtemp(join(tmpdir(), "granttap-account-state-"));
   process.env.GRANTTAP_CONFIG_DIR = root;
   resetAccountCheckFailures();
+  resetIdentityReports();
   t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR; await rm(root, { recursive: true, force: true }); });
   if (signIn) saveAccountLink(link);
   const log: string[] = [];
@@ -128,4 +129,60 @@ test("a sign-in that just finished is checked once against the account service",
   let sent = false;
   await verifyAccountLink("http://granttap.test", async () => { sent = true; return Response.json({}); });
   assert.equal(sent, false, "a machine token never goes over plain http");
+});
+
+test("an identity check follows a move into another account and keeps the machine and its token", async t => {
+  const { log } = await signedIn(t);
+  const moved = "33333333-3333-4333-8333-333333333333";
+  const answer = (body: unknown) => async () => Response.json(body);
+  // The same account gaining a passkey only clears `automatic`; nothing is logged.
+  saveAccountLink({ ...link, automatic: true });
+  await verifyAccountLink("https://granttap.com", answer({ accountId: link.accountId, machineId: link.machineId, automatic: false }));
+  assert.deepEqual(loadAccountLink(), { ...link, automatic: false });
+  const status = await verifyAccountLink("https://granttap.com", answer({ accountId: moved, machineId: link.machineId }));
+  assert.deepEqual(loadAccountLink(), { ...link, accountId: moved, automatic: false });
+  assert.equal(status.state, "ok");
+  assert.equal(typeof status.checkedAt, "number", "the answer is kept for the sign-in as saved after the move");
+  // Another machine id is the service's mistake: logged once, nothing replaced.
+  for (let i = 0; i < 2; i++) {
+    await verifyAccountLink("https://granttap.com", answer({ accountId: link.accountId, machineId: "44444444-4444-4444-8444-444444444444" }));
+  }
+  assert.equal(loadAccountLink()?.accountId, moved);
+  assert.deepEqual(log, [
+    "[account] this computer moved to GrantTap account 33333333… (joined by a phone scan or a merge)\n",
+    "[account] GrantTap's account service named another computer (44444444…) for this computer's sign-in; keeping the saved sign-in\n",
+  ]);
+  assert.deepEqual(identityFrom({ accountId: "nope", machineId: link.machineId, automatic: "yes" }), { machineId: link.machineId });
+});
+
+test("an answer for a token another sign-in replaced while the request ran is not kept for the new one", async t => {
+  await signedIn(t);
+  recordAccountCheck("poll", { kind: "valid" }, 1_000, link);
+  // A new automatic account replaced the old sign-in while a poll with the old token was in flight.
+  const fresh = { ...link, accountId: "33333333-3333-4333-8333-333333333333", machineToken: "D".repeat(43), automatic: true };
+  saveAccountLink(fresh);
+  recordAccountCheck("sign-in", { kind: "valid" }, 2_000, fresh);
+  const late = recordAccountCheck("poll", { kind: "revoked", reason: "Machine access revoked." }, 3_000, link);
+  assert.deepEqual(late, { state: "ok", reason: "Signed in.", checkedAt: 2_000 });
+  assert.equal(accountLinkStatus().state, "ok", "the old token's 401 does not sign the new account out");
+  // The same token moved to another account (a merge) is still the sign-in the answer is about.
+  saveAccountLink({ ...fresh, accountId: link.accountId });
+  assert.equal(recordAccountCheck("poll", { kind: "revoked", reason: "gone" }, 4_000, fresh).state, "revoked");
+  // The identity check drops it too.
+  saveAccountLink(link);
+  const slow = verifyAccountLink("https://granttap.com", async () => {
+    saveAccountLink(fresh);
+    return new Response(null, { status: 401 });
+  });
+  assert.equal((await slow).state, "ok");
+  assert.deepEqual(loadAccountLink(), fresh);
+});
+
+test("a move is not applied over a sign-in saved since the check began", async t => {
+  await signedIn(t);
+  const newer = { ...link, machineToken: "C".repeat(43) };
+  saveAccountLink(newer);
+  assert.deepEqual(followServerIdentity({ accountId: "33333333-3333-4333-8333-333333333333", machineId: link.machineId }, link),
+    { link: newer, moved: false });
+  assert.deepEqual(loadAccountLink(), newer);
 });

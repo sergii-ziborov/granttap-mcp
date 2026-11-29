@@ -29,7 +29,7 @@ export function submissionManifest(source) {
         onboardingSkill: "./skills/granttap-connect/SKILL.md",
         interface: {
           ...face,
-          longDescription: "Use GrantTap to inspect and control your local coding-agent work from Mac, iPhone, iPad, or Apple Watch. The included MCP runs on your computer and opens a private connection card for pairing and status. Requires a supported desktop host, Node.js 22.13 or newer, and authorized GrantTap access. The persistent GrantTap helper is required for monitoring agents while chats are closed. Provider sign-in, model charges, and permissions are separate. This desktop-only plugin does not run local agents from ChatGPT web or mobile.",
+          longDescription: "Use GrantTap to inspect and control your local coding-agent work from Mac, iPhone, iPad, or Apple Watch. The included MCP runs on your computer and opens a private connection card for pairing and status; scanning its one-time QR with a GrantTap app that has QR sign-in also signs this computer in, with no passkey. Requires a supported desktop host, Node.js 22.13 or newer, and authorized GrantTap access. The persistent GrantTap helper is required for monitoring agents while chats are closed. Provider sign-in, model charges, and permissions are separate. This desktop-only plugin does not run local agents from ChatGPT web or mobile.",
         },
         publication: {
           release_notes: "First OpenAI directory package: bundled local MCP runtime, connection workflow, privacy and support links. Desktop execution required.",

@@ -62,7 +62,8 @@ test("source CLI connects, reuses, resets, and prints a recoverable paste URI", 
   const reused = await run(connect, ["--relay", relay.url], env);
   assert.equal(reused.code, 0, reused.stderr);
   assert.match(reused.stdout, /Existing pairing reused/);
-  assert.match(reused.stdout, /Add another device/);
+  assert.match(reused.stdout, /choose Add another phone/, "the card's own button label");
+  assert.match(reused.stdout, /choose Reconnect a phone/);
   const nonInteractivePhone = await run(phone, ["add"], env);
   assert.equal(nonInteractivePhone.code, 1);
   assert.equal(nonInteractivePhone.stdout, "");

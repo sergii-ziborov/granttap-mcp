@@ -180,11 +180,21 @@ test('the tool descriptions say what each tool does and returns', async t => {
     assert.match(tools.get('reconnect')!, /mode=add_device enrolls one more phone or iPad/);
     assert.match(tools.get('connection_status')!, /pass ids of unused ones to remove_phones/);
     assert.match(tools.get('remove_phones')!, /The phone that answers, any phone that reaches this computer while the question is open, and the last phone always stay/);
+    assert.match(tools.get('remove_phones')!, /it comes back with a new QR scan \(reconnect, after the person confirms\), or by itself while it is signed in to this computer's GrantTap account/);
+    assert.match(tools.get('sign_in')!, /^Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an existing account with its passkey or login \(an automatic account is merged into it\)\./);
+    assert.match(tools.get('sign_in')!, /with an older app, or a QR that carries no sign-in, this page is how this computer signs in/);
+    assert.match(tools.get('connect')!, /it also returns passkeyUrl, the sign-in page of sign_in/);
     assert.match(tools.get('sign_in')!, /Returns passkeyUrl/);
-    assert.match(tools.get('sign_in')!, /links this computer by itself, without a QR/);
-    assert.match(tools.get('connect_with_passkey')!, /^Deprecated alias of sign_in/);
-    assert.match(tools.get('connect')!, /account first/);
-    assert.match(tools.get('reconnect')!, /^The QR fallback/);
+    assert.match(tools.get('sign_in')!, /scanning the QR from connect signs this computer in/);
+    assert.match(tools.get('connect_with_passkey')!, /^Deprecated alias of sign_in, kept one more release/);
+    assert.match(tools.get('connect')!, /QR first/);
+    assert.match(tools.get('connect')!, /scanning it with GrantTap pairs the phone and signs in with no passkey/);
+    assert.match(tools.get('connect')!, /Paired but not signed in, or signed out by GrantTap: gives this computer an automatic account and shows a reconnect QR/);
+    assert.match(tools.get('connection_status')!, /automatic while that account has no passkey or login yet/);
+    assert.match(tools.get('reconnect')!, /its scan signs in the same way as connect's/);
+    for (const name of ['connect', 'reconnect', 'sign_in', 'connect_with_passkey', 'connection_status']) {
+      assert.doesNotMatch(tools.get(name)!, /fallback|account first/i, `${name} is QR first`);
+    }
     assert.match(tools.get('request_sign_in')!, /not GrantTap/);
     assert.match(tools.get('set_runtime_auto_update')!, /only when the person asks/);
     assert.match(tools.get('notify')!, /Nobody answers a status: use ask or ask_yes_no/);

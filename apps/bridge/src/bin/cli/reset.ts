@@ -41,7 +41,8 @@ async function main(): Promise<void> {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   for (const path of paths) renameSync(path, `${path}.reset-${stamp}`);
   process.stdout.write(
-    "GrantTap pairing reset. Recoverable local backups were kept; run granttap connect to pair again.\n",
+    "GrantTap pairing reset. Recoverable local backups were kept; to pair again, run granttap phone add and scan the "
+      + "QR with GrantTap.\n",
   );
 }
 

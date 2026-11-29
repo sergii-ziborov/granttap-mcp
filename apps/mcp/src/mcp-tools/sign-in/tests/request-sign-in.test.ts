@@ -142,6 +142,7 @@ test("agents are told when to ask for a sign-in on the phone and what never goes
   assert.match(description, /callbackPort/);
   assert.match(description, /http:\/\/localhost:<port>/);
   assert.match(description, /never put passwords, tokens or codes in chat/i);
+  assert.match(description, /To sign this computer in to GrantTap itself, use connect instead \(its QR's scan signs in\)/);
   assert.equal(tool.annotations?.openWorldHint, true, "it opens a page on the internet");
   assert.equal(tool.annotations?.readOnlyHint, false);
 });

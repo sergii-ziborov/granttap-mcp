@@ -31,10 +31,18 @@ The commands have separate jobs:
 3. `granttap status` performs a read-only readiness check.
 
 After `granttap setup`, open the GrantTap connection card in Cursor for **Add a
-device**, **Add another device**, or **Reconnect**. Scan its QR in the phone
-app. If Cursor does not render or operate the card, run `granttap phone add`
-in your own interactive terminal; it never prints the QR to an agent log.
-`granttap.com/connect` approves the coding app and shows phone observations.
+phone**, **Add another phone**, or **Reconnect a phone**. Scan its QR in the
+phone app (**Devices → Add a device (Scan QR)**). On GrantTap's relay, with a
+GrantTap app that has QR sign-in, the scan also signs in, with no passkey: this
+computer joins the phone's GrantTap account, the phone joins this computer's,
+or both share the automatic account this computer created. With an older
+GrantTap app the scan only pairs; `granttap sign-in` then signs this computer
+in. GrantTap's relay then needs a subscription for that account.
+If Cursor does not render or operate the card, run `granttap phone add`
+in your own interactive terminal; it never prints the QR to an agent log, waits
+for the scan, and says whether this computer moved into the phone's account.
+`granttap.com/connect` approves the coding app, shows phone observations, and
+takes an optional passkey or login (`granttap sign-in`).
 Cloud **Error · fetch
 failed** is a leftover HTTP MCP at `http://127.0.0.1:17342/mcp` — either a
 user Customize → MCPs row or an old plugin `mcp.json`. The current plugin is
@@ -89,7 +97,7 @@ prompt must never resolve the current request.
 | `stdio-bootstrap.cjs` | Readable bootstrap used by tests and the inline MCP command. |
 | `assets/logo.svg` | Plugin logo |
 | `rules/dual-channel.mdc` | Exact prompt/correlation rule |
-| `skills/connect/SKILL.md` | Authorization and pairing workflow |
+| `skills/connect/SKILL.md` | Authorization, pairing and QR sign-in workflow |
 | `commands/connect.md` | `/connect` command |
 
 Troubleshooting details live in

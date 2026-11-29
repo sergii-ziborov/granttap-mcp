@@ -5,10 +5,14 @@ import { withStoreLock } from "../../../../packages/core/store-file-lock";
 import { loadAccountLink, type AccountLink } from "../account-recovery/link";
 import { writePrivateFile } from "../config/access/write-private";
 import { configDir } from "../config/runtime/paths";
+import { bodyOf, followServerIdentity, identityFrom } from "./identity";
 import { failedRequest, pollAnswer, type AccountCheck } from "./server-answers";
 
 export { accountServiceOrigin } from "./origin";
 export { admissionAnswer, failedRequest, pollAnswer, shortReason, type AccountCheck } from "./server-answers";
+export {
+  bodyOf, followServerIdentity, identityFrom, resetIdentityReports, type IdentityFollow, type ServerIdentity,
+} from "./identity";
 
 export const ACCOUNT_LINK_STATES = ["none", "ok", "revoked", "seat_limit", "no_subscription", "unreachable"] as const;
 export type AccountLinkState = typeof ACCOUNT_LINK_STATES[number];
@@ -95,11 +99,15 @@ function describe(previous: AccountLinkStatus | null, next: AccountLinkStatus): 
  * Keep what an account-service answer says about this computer's sign-in, in one owner-only file every
  * GrantTap process reads. The read-compare-write runs under the file's lock, so a change is logged once
  * (`[account] …`) whichever process saw it first. A busy lock or a full disk keeps the last state; the
- * next check tries again.
+ * next check tries again. `checked` is the sign-in whose machine token the request carried: when another sign-in
+ * replaced it while the request ran (a new automatic account, a sign-in), the answer says nothing about the
+ * saved one and is dropped. A move to another account keeps the token, so its answer still counts.
  */
-export function recordAccountCheck(source: CheckSource, check: AccountCheck, now = Date.now()): AccountLinkStatus {
+export function recordAccountCheck(source: CheckSource, check: AccountCheck, now = Date.now(),
+  checked?: Pick<AccountLink, "machineToken">): AccountLinkStatus {
   const link = loadAccountLink();
   if (!link) return { state: "none", reason: NOT_SIGNED_IN, checkedAt: null };
+  if (checked && checked.machineToken !== link.machineToken) return accountLinkStatus();
   const fingerprint = linkFingerprint(link);
   const count = check.kind !== "unreachable" ? 0 : unanswered.link === fingerprint ? unanswered.count + 1 : 1;
   unanswered = { link: fingerprint, count };
@@ -121,19 +129,38 @@ export function recordAccountCheck(source: CheckSource, check: AccountCheck, now
   }
 }
 
-/** Ask the account service once whether it accepts this computer's saved sign-in, as after a sign-in. */
-export async function verifyAccountLink(origin: string, request: typeof fetch = fetch): Promise<AccountLinkStatus> {
+/** One identity check: the state it left, the saved sign-in after it, and whether that moved to another account. */
+export type IdentityCheck = { status: AccountLinkStatus; link: AccountLink | null; moved: boolean };
+
+/**
+ * Ask the account service once whether it accepts this computer's saved sign-in, and which account its
+ * machine belongs to now: a phone scan or a merge that moved it is followed (`identity.ts`) before the
+ * answer is kept, so the state belongs to the sign-in as it is saved afterwards. Never throws.
+ */
+export async function verifyAccountIdentity(origin: string, request: typeof fetch = fetch,
+  signal?: AbortSignal): Promise<IdentityCheck> {
   const link = loadAccountLink();
-  if (!link || new URL(origin).protocol !== "https:") return accountLinkStatus();
+  let secure = false;
+  try { secure = new URL(origin).protocol === "https:"; } catch { /* not a URL: nothing is sent */ }
+  if (!link || !secure) return { status: accountLinkStatus(), link, moved: false };
   try {
+    const timeout = AbortSignal.timeout(8_000);
     const response = await request(`${origin}/api/account/machine/identity`, {
       headers: { authorization: `Bearer ${link.machineToken}`, accept: "application/json" },
-      signal: AbortSignal.timeout(8_000), redirect: "error",
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout, redirect: "error",
     });
-    return recordAccountCheck("sign-in", await pollAnswer(response));
+    const check = await pollAnswer(response);
+    const followed = check.kind === "valid"
+      ? followServerIdentity(identityFrom(await bodyOf(response)), link) : { link, moved: false };
+    return { status: recordAccountCheck("sign-in", check, Date.now(), link), link: followed.link, moved: followed.moved };
   } catch (error) {
-    return recordAccountCheck("sign-in", failedRequest(error));
+    return { status: recordAccountCheck("sign-in", failedRequest(error), Date.now(), link), link, moved: false };
   }
+}
+
+/** Ask the account service once whether it accepts this computer's saved sign-in, as after a sign-in. */
+export async function verifyAccountLink(origin: string, request: typeof fetch = fetch): Promise<AccountLinkStatus> {
+  return (await verifyAccountIdentity(origin, request)).status;
 }
 
 /** For tests: forget this process's count of unanswered checks. */

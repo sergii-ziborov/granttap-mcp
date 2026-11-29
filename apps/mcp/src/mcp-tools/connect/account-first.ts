@@ -1,6 +1,8 @@
 import QRCode from "qrcode";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { createOneTimePairing, DEFAULT_RELAY, PAIRING_CODE_TTL_MINUTES } from "../../../../bridge/src/pairing";
+import {
+  createOneTimePairing, DEFAULT_RELAY, PAIRING_CODE_TTL_MINUTES, type OneTimePairing,
+} from "../../../../bridge/src/pairing";
 import { accountLinkStatus, needsSignIn } from "../../../../bridge/src/account-link-state";
 import { isMachineConfigured, phoneSummary } from "../../status/pairing-status";
 import type { ConnectionState } from "../../connection-center/state";
@@ -10,6 +12,10 @@ import { accountLine, thisComputerUsesManagedRelay } from "../../status/account-
 import { resetRelay, relay } from "./relay";
 
 export type ConnectOptions = { issue?: boolean; replace?: boolean; addController?: boolean };
+/** What a QR made in this call did about this computer's account (`OneTimePairing.account`). */
+type QrAccount = OneTimePairing["account"];
+/** What a tool's text adds to the connection state: the optional sign-in page, or the QR just made. */
+export type ResultExtras = { passkeyUrl?: string; qr?: QrAccount };
 
 const QR_FAILED = "GrantTap could not create the pairing code. Check the relay and try again. Your existing pairing "
   + "is retained if the relay rejects the request.";
@@ -20,7 +26,7 @@ const failure = (text: string): CallToolResult => ({ isError: true, content: [{ 
 // A computer signed in again starts this process's relay link with the new sign-in; the monitor's retries by itself.
 onAccountSignedIn(() => { if (isMachineConfigured()) { resetRelay(); void relay(); } });
 
-async function issueQr(state: ConnectionState, options: ConnectOptions): Promise<void> {
+async function issueQr(state: ConnectionState, options: ConnectOptions): Promise<QrAccount> {
   const startedAt = Date.now();
   const pairing = await createOneTimePairing(process.env.GRANTTAP_TEST_RELAY_URL ?? DEFAULT_RELAY, {
     replace: options.replace === true,
@@ -33,40 +39,55 @@ async function issueQr(state: ConnectionState, options: ConnectOptions): Promise
     pairingUri: pairing.qrPayload,
     qrDataUrl: `data:image/png;base64,${png.toString("base64")}`,
     peerPublicKey: pairing.phoneCfg.myPublicKey,
+    signsIn: pairing.account.grant,
   });
   resetRelay();
   void relay();
+  return pairing.account;
 }
 
 /**
- * Account first. A computer signed in to GrantTap is linked by any phone signed in to the same account, so
- * connect only shows the card and says so. One that is not signed in, or was signed out, gets the passkey
- * sign-in as its first step; an unpaired one also gets the one-time QR on the card as the fallback.
- * `reconnect` (issue) is the QR path for a lost pairing or another device.
+ * True when the QR just made cannot sign this computer in and nothing else has: on GrantTap's relay, no grant
+ * (the account service is older, rate limited or unreachable) and no working sign-in. The sign-in page is then
+ * the way in, as it was before QR sign-in.
  */
-export async function connect(state: ConnectionState, options: ConnectOptions = {}): Promise<CallToolResult> {
-  if (options.issue || options.replace) {
-    try { await issueQr(state, options); return connectionResult(state); } catch { return failure(QR_FAILED); }
-  }
-  const paired = isMachineConfigured();
-  if (paired) void relay();
-  const account = accountLinkStatus();
-  // A paired computer on its own relay works without an account; on GrantTap's relay it needs one.
-  const signIn = account.state === "revoked"
-    || (account.state === "none" && (!paired || thisComputerUsesManagedRelay()));
-  if (!signIn) return connectionResult(state);
-  const passkeyUrl = await startPasskeyAccountLink().catch(() => undefined);
-  if (!paired) {
-    try { await issueQr(state, {}); } catch { if (!passkeyUrl) return failure(`${SIGN_IN_FAILED} ${QR_FAILED}`); }
-  }
-  return passkeyUrl ? withPasskeyUrl(connectionResult(state, undefined, passkeyUrl), passkeyUrl) : connectionResult(state);
+function qrLeavesSignedOut(qr: QrAccount): boolean {
+  return qr.state !== "skipped" && !qr.grant && needsSignIn(accountLinkStatus());
 }
 
-/** `sign_in`: a fresh granttap.com passkey page for this computer, on the card and in the answer. */
+/** A QR on the card, and what it did about this computer's account; the sign-in page too when the QR cannot sign in. */
+async function qrResult(state: ConnectionState, options: ConnectOptions): Promise<CallToolResult> {
+  let qr: QrAccount;
+  try {
+    qr = await issueQr(state, options);
+  } catch {
+    return failure(QR_FAILED);
+  }
+  const passkeyUrl = qrLeavesSignedOut(qr) ? await startPasskeyAccountLink().catch(() => undefined) : undefined;
+  const result = connectionResult(state, undefined, { qr, passkeyUrl });
+  return passkeyUrl ? withPasskeyUrl(result, passkeyUrl) : result;
+}
+
+/**
+ * QR first. The QR's scan pairs the phone and signs in, so an unpaired computer gets one whether it is signed
+ * in or not. A paired computer on GrantTap's relay that is not signed in, or was signed out, gets a reconnect
+ * QR. Before either QR `createOneTimePairing` makes an automatic account for a computer that has no working
+ * sign-in on GrantTap's relay. A paired computer that is signed in, or on its own relay, gets the card.
+ * `reconnect` (issue) always makes a QR.
+ */
+export async function connect(state: ConnectionState, options: ConnectOptions = {}): Promise<CallToolResult> {
+  if (options.issue || options.replace) return qrResult(state, options);
+  if (!isMachineConfigured()) return qrResult(state, {});
+  if (needsSignIn(accountLinkStatus()) && thisComputerUsesManagedRelay()) return qrResult(state, {});
+  void relay();
+  return connectionResult(state);
+}
+
+/** `sign_in`: the optional granttap.com page to add a passkey or login, or join an existing account. */
 export async function signIn(state: ConnectionState): Promise<CallToolResult> {
   try {
     const passkeyUrl = await startPasskeyAccountLink();
-    return withPasskeyUrl(connectionResult(state, undefined, passkeyUrl), passkeyUrl);
+    return withPasskeyUrl(connectionResult(state, undefined, { passkeyUrl }), passkeyUrl);
   } catch {
     return failure(SIGN_IN_FAILED);
   }
@@ -79,31 +100,60 @@ function withPasskeyUrl(result: CallToolResult, passkeyUrl: string): CallToolRes
     _meta: { ...result._meta, granttap: { ...granttap, passkeyUrl } } };
 }
 
-const SIGN_IN_STEP = (url: string) => `Sign this computer in to GrantTap: give the person ${url} (one use, valid 15 `
-  + "minutes; also on the GrantTap card). They confirm with their GrantTap passkey, entered only on that page. ";
-const PHONE_LINKS = "Open GrantTap on the iPhone signed in to the same account: it links this computer by itself.";
+const PASSKEY_PAGE = (url: string) => `Optional sign-in page: give the person ${url} (one use, valid 15 minutes; also on `
+  + "the GrantTap card). There they give this computer's automatic GrantTap account its first passkey or login, or sign "
+  + "this computer in to an account they already have (an automatic account is merged into it). The passkey or password "
+  + "is entered only on that page, never in chat.";
+const SIGN_IN_NOW = (url: string) => ` To sign this computer in now, give the person ${url} (one use, valid 15 minutes; `
+  + "also on the GrantTap card): there they sign in with their GrantTap passkey or login, entered only on that page, "
+  + "never in chat.";
+const SCAN = "Use the GrantTap card: the person scans its QR with GrantTap on the phone (Devices → Add a device (Scan QR)).";
+const SCAN_SIGNS_IN = " The scan pairs the phone and, with a GrantTap app that has QR sign-in, signs in with no passkey: "
+  + "this computer joins the phone's GrantTap account, or the phone joins this computer's. With an older GrantTap app "
+  + "the scan only pairs; sign_in then signs this computer in. Show the QR only to the person at this computer.";
+const PAIRED = "The GrantTap card shows the saved pairing room on this computer and last confirmed activity. Add another phone "
+  + "to start a new enrollment attempt. A Mesh link shares Mesh only.";
 
-function instructions(status: string, signedIn: boolean, passkeyUrl: string | undefined): string {
-  if (passkeyUrl) {
-    return SIGN_IN_STEP(passkeyUrl) + `Then: ${PHONE_LINKS}`
-      + (status === "pairing" ? " If that phone is not signed in to the account, scan the one-time QR on the card instead." : "");
+/** What the person does with the QR on the card, what its scan does about the account, and the page when it cannot. */
+function scanStep(managed: boolean, qr: QrAccount | undefined, passkeyUrl: string | undefined): string {
+  const page = passkeyUrl ? SIGN_IN_NOW(passkeyUrl) : "";
+  if (qr?.state === "unavailable") {
+    const why = qr.reason ?? "GrantTap's account service could not be reached.";
+    return `${SCAN} This QR pairs the phone but carries no account sign-in: ${why}`
+      + (page || " A new QR later (reconnect, after the person confirms) can sign in, or sign_in signs this computer in.");
   }
-  if (status === "pairing") return "Use the GrantTap card: scan the QR on the card with GrantTap on the phone.";
-  if (status === "expired") return "The card QR expired. Tap Create a new QR on the card and confirm.";
-  if (status === "disconnected") {
-    return signedIn ? `${PHONE_LINKS} A QR is only needed if it does not: reconnect, after the person confirms, shows one on the card.`
-      : "Call connect: it signs this computer in to GrantTap, with a one-time QR on the card as the fallback.";
+  if (qr ? qr.state === "skipped" || !qr.grant : !managed) {
+    return `${SCAN} The scan pairs the phone${managed ? "" : "; this computer's relay needs no GrantTap account"}.${page}`;
   }
-  return "The GrantTap card shows the saved pairing room on this computer and last confirmed activity. Add another phone "
-    + "to start a new enrollment attempt. A Mesh link shares Mesh only.";
+  const made = qr?.state === "created"
+    ? " This computer had no GrantTap account, so GrantTap made an automatic one for it (no passkey)." : "";
+  return `${SCAN}${SCAN_SIGNS_IN}${made}`;
 }
 
-export function connectionResult(state: ConnectionState, caller?: CallingChat, passkeyUrl?: string): CallToolResult {
+function instructions(status: string, signedIn: boolean, managed: boolean, extras: ResultExtras): string {
+  if (extras.qr && status === "pairing") return scanStep(managed, extras.qr, extras.passkeyUrl);
+  if (extras.passkeyUrl) return PASSKEY_PAGE(extras.passkeyUrl);
+  if (status === "pairing") return scanStep(managed, extras.qr, undefined);
+  if (status === "expired") return "The card QR expired. Tap Create a new QR on the card and confirm.";
+  if (status === "disconnected") {
+    return "Call connect: it shows a one-time QR on the GrantTap card; scanning it with GrantTap pairs the phone"
+      + `${managed ? " and, with a GrantTap app that has QR sign-in, signs this computer in, with no passkey" : ""}.`;
+  }
+  if (!signedIn && managed) {
+    return "Call connect: it gives this computer an automatic GrantTap account and shows a new QR on the card; scanning "
+      + "it with a GrantTap app that has QR sign-in signs this computer in (with an older app, sign_in does). "
+      + PAIRED;
+  }
+  return PAIRED;
+}
+
+export function connectionResult(state: ConnectionState, caller?: CallingChat, extras: ResultExtras = {}): CallToolResult {
   const snapshot = caller ? state.snapshot(Date.now(), caller) : state.snapshot();
   const { status, computer, relay, version, relayStatus, runtimeUpdates, phones, pendingUpdate, chat, accountLink } =
     snapshot.structuredContent;
+  const managed = thisComputerUsesManagedRelay();
   const details = [
-    accountLine(accountLink, thisComputerUsesManagedRelay()),
+    accountLine(accountLink, managed, status !== "disconnected"),
     phoneSummary(phones),
     pendingUpdate ? `Runtime ${pendingUpdate.version} is waiting: ${pendingUpdate.detail}` : undefined,
     chatStatusLine(chat),
@@ -112,6 +162,6 @@ export function connectionResult(state: ConnectionState, caller?: CallingChat, p
     ...snapshot,
     content: [{ type: "text", text: `GrantTap: ${status}. Computer: ${computer}. MCP ${version}. Relay: `
       + `${relay || "not configured"} (${relayStatus}). Automatic runtime updates: ${runtimeUpdates.enabled ? "on" : "off"}.\n`
-      + `${details ? `${details}\n` : ""}${instructions(status, !needsSignIn(accountLink), passkeyUrl)}` }],
+      + `${details ? `${details}\n` : ""}${instructions(status, !needsSignIn(accountLink), managed, extras)}` }],
   };
 }

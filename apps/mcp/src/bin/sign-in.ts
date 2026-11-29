@@ -3,14 +3,21 @@ import { accountLinkStatus, linkFingerprint, verifyAccountLink } from "../../../
 import { activeAccountPoller } from "../../../bridge/src/account-recovery/lease";
 import { loadAccountLink } from "../../../bridge/src/account-recovery/link";
 import { onAccountSignedIn, startPasskeyAccountLink } from "../connection-center/passkey";
-import { runSignIn, SIGN_IN_USAGE } from "./sign-in-command";
+import { browserCommand, runSignIn, SIGN_IN_USAGE } from "./sign-in-command";
 import { websiteOrigin } from "../oauth/consent/website-session";
 import { isMachineConfigured } from "../status/pairing-status";
 
 /** The page opens in the browser on this computer only from a terminal a person is at. */
 function openInBrowser(url: string): void {
-  if (process.platform !== "darwin" || !process.stdout.isTTY) return;
-  try { spawn("open", [url], { stdio: "ignore", detached: true }).unref(); } catch { /* the printed page still works */ }
+  const opener = process.stdout.isTTY ? browserCommand(process.platform, url) : null;
+  if (!opener) return;
+  try {
+    const child = spawn(opener.command, opener.args, { stdio: "ignore", detached: true,
+      windowsVerbatimArguments: opener.verbatim, windowsHide: true });
+    // No xdg-open, or no browser: the printed page still works.
+    child.on("error", () => {});
+    child.unref();
+  } catch { /* the printed page still works */ }
 }
 
 const args = process.argv.slice(2);
@@ -28,6 +35,10 @@ if (args.includes("--help") || args.includes("-h")) {
       return origin ? verifyAccountLink(origin) : accountLinkStatus();
     },
     linkFingerprint: () => { const link = loadAccountLink(); return link ? linkFingerprint(link) : null; },
+    account: () => {
+      const link = loadAccountLink();
+      return link ? { accountId: link.accountId, automatic: link.automatic === true } : null;
+    },
     paired: isMachineConfigured,
     answering: () => activeAccountPoller()?.role ?? null,
     open: args.includes("--no-open") ? undefined : openInBrowser,

@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "GrantTap",
     "shortDescription": "Control local coding agents",
-    "longDescription": "Try now / Connect GrantTap opens the connection card. Sign in signs this computer in to your GrantTap account with your passkey on granttap.com; a phone signed in to the same account then links it without a QR, and the card shows Sign in again if GrantTap signs it out. Add a device, Add another device, or Reconnect shows a one-time QR as the fallback for GrantTap on iPhone or iPad. Authenticate opens granttap.com/connect to authorize this local MCP client. Pairing stays out of chat.",
+    "longDescription": "Try now / Connect GrantTap opens the connection card. Add a phone shows a one-time QR: scanning it with GrantTap on iPhone or iPad pairs the phone and, with a GrantTap app that has QR sign-in, signs in with no passkey, so this computer joins the phone's GrantTap account or the phone joins this computer's. Add another phone and Reconnect a phone show a new QR. A passkey or login is optional: Add a passkey or login gives an automatic account its first one, or moves this computer into an account you already have. Authenticate opens granttap.com/connect to authorize this local MCP client. Pairing stays out of chat.",
     "developerName": "GrantTap",
     "category": "Developer Tools",
     "capabilities": [

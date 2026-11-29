@@ -5,9 +5,9 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { generateKeyPair, open } from "../../../../../packages/core/crypto";
 import { live, pairedComputer } from "../../paired-phones/tests/support";
-import { saveAccountLink } from "../link";
-import { pollAccountRecoveryOnce } from "../poller";
-import { accountLinkStatus } from "../../account-link-state";
+import { loadAccountLink, saveAccountLink } from "../link";
+import { pollAccountRecoveryOnce, startAccountRecoveryPoller } from "../poller";
+import { accountLinkStatus, resetAccountCheckFailures } from "../../account-link-state";
 
 test("linked Mac answers a phone recovery request with ciphertext only", async t => {
   const root = await mkdtemp(join(tmpdir(), "granttap-recovery-poller-"));
@@ -51,6 +51,7 @@ const machineId = "22222222-2222-4222-8222-222222222222";
 async function linkedMac(t: TestContext, requestId: string) {
   const root = await mkdtemp(join(tmpdir(), "granttap-recovery-answer-"));
   process.env.GRANTTAP_CONFIG_DIR = root;
+  resetAccountCheckFailures();
   t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR;
     await rm(root, { recursive: true, force: true }); });
   saveAccountLink({ accountId: "11111111-1111-4111-8111-111111111111", machineId, machineToken: "A".repeat(43) });
@@ -111,6 +112,45 @@ test("a network failure retries the same sealed offer, logs once and never refus
   const payload = open(envelope.nonce, envelope.box, envelope.senderPublicKey, phone.secretKey) as { schema: string };
   assert.equal(payload.schema, "granttap.account-offer.v1");
   assert.deepEqual(log, ["[account] could not answer a phone's account sign-in: fetch failed\n"]);
+});
+
+test("a poll that names another account follows the move: same machine and token, new account", async t => {
+  const { log } = await linkedMac(t, "77777777-7777-4777-8777-777777777777");
+  const moved = "88888888-8888-4888-8888-888888888888";
+  const asked: string[] = [];
+  await pollAccountRecoveryOnce("https://granttap.com", async input => {
+    asked.push(new URL(String(input)).pathname);
+    return Response.json({ requests: [], accountId: moved, automatic: false });
+  });
+  assert.deepEqual(asked, ["/api/account/machine/requests"], "the requests answer is enough; no identity check");
+  assert.deepEqual(loadAccountLink(), { accountId: moved, machineId, machineToken: "A".repeat(43), automatic: false });
+  assert.equal(accountLinkStatus().state, "ok");
+  assert.equal(typeof accountLinkStatus().checkedAt, "number", "the poll's answer belongs to the sign-in as moved");
+  assert.deepEqual(log, ["[account] this computer moved to GrantTap account 88888888… (joined by a phone scan or a merge)\n"]);
+});
+
+test("with an older service that names no account, every sixth poll asks for the identity", async t => {
+  await linkedMac(t, "99999999-9999-4999-8999-999999999999");
+  const moved = "88888888-8888-4888-8888-888888888888";
+  let polls = 0, identities = 0;
+  let stop = () => {};
+  const request: typeof fetch = async input => {
+    if (new URL(String(input)).pathname === "/api/account/machine/identity") {
+      identities += 1;
+      return Response.json({ accountId: moved, machineId });
+    }
+    if (++polls === 12) stop();
+    return Response.json({ requests: [] });
+  };
+  await pollAccountRecoveryOnce("https://granttap.com", request);
+  assert.equal(identities, 0, "a single poll does not ask");
+  polls = 0;
+  stop = startAccountRecoveryPoller("https://granttap.com", () => {}, { request, intervalMs: 5 });
+  for (let i = 0; i < 200 && (polls < 12 || identities < 2); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(polls, 12);
+  assert.equal(identities, 2);
+  assert.equal(loadAccountLink()?.accountId, moved);
 });
 
 test("the poll's answer is this computer's account-link state: 200 confirms it, 401 is a revoked sign-in", async t => {

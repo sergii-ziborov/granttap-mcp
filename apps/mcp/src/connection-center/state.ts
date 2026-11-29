@@ -65,6 +65,9 @@ export const connectionOutput = {
       .describe("The continuation queued for the chat after a subscription limit; early: another goes at once"),
   }).nullable().describe("The calling chat, when its host or its provider hook names it; null when neither does"),
   passkeyUrl: z.string().url().optional(),
+  qrSignsIn: z.boolean().optional().describe("While a QR is on the card: true when it carries a one-time account grant, "
+    + "so its scan can also sign in; false when it only pairs (no grant: an own relay, or GrantTap's account service "
+    + "gave none)"),
 };
 
 export type PendingCode = {
@@ -73,6 +76,8 @@ export type PendingCode = {
   expiresAt: number;
   pairingUri: string;
   qrDataUrl: string;
+  /** The sealed mailbox carries a one-time account grant (`OneTimePairing.account.grant`). */
+  signsIn?: boolean;
 };
 
 /** Ephemeral transfer material never enters logs, structured output, or disk. */
@@ -122,6 +127,7 @@ export class ConnectionState {
         runtimeUpdates: runtimeUpdateSettings(),
         pendingUpdate: pendingRuntimeUpdate(packageVersion()) ?? null,
         chat: chatStatus(config?.room, caller),
+        ...(code && code.signsIn !== undefined ? { qrSignsIn: code.signsIn } : {}),
       },
       _meta: { granttap: code ? { pairingUri: code.pairingUri, qrDataUrl: code.qrDataUrl } : {} },
     };

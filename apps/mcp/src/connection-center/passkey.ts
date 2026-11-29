@@ -20,9 +20,12 @@ async function afterSignIn(origin: string): Promise<void> {
 }
 
 /**
- * Start a browser passkey ceremony that signs this computer in to a GrantTap account (`sign_in`, the card's
- * Sign in again, `granttap sign-in`). No account credential enters MCP output: the site hands the machine
- * token only to this process's watcher, which saves it privately.
+ * Start the optional granttap.com page for this computer (`sign_in`; the card's Add a passkey or login, its Sign in
+ * while a QR on it only pairs, and Sign in again while the account service is unreachable; `granttap sign-in`;
+ * `connect` when its QR carries no sign-in). There a passkey or a login gives this computer's automatic account its
+ * first credential, or signs this computer in to an existing account (an automatic account is merged into it). No
+ * account credential enters MCP output: the site hands a new computer's machine token only to this process's
+ * watcher, which saves it privately; a merged or moved computer keeps its own token.
  */
 export async function startPasskeyAccountLink(): Promise<string> {
   if (pending && pending.expiresAt > Date.now()) return pending.url;
@@ -35,7 +38,7 @@ export async function startPasskeyAccountLink(): Promise<string> {
     throw new Error("GrantTap account service did not accept the connection request.");
   }
   watchConnectDecision(origin, id, snapshot, (approved, method) => {
-    if (!approved || method !== "passkey") throw new Error("Use the account passkey to sign this computer in.");
+    if (!approved || method !== "passkey") throw new Error("Use the account's passkey or login to sign this computer in.");
     pending = null;
     return { redirectUrl: `${origin}/account` };
   }, { requestSecret: secret, onRedirected: () => { void afterSignIn(origin); } });

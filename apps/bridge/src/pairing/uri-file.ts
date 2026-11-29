@@ -33,7 +33,7 @@ export function formatConnectPasteText(options: {
   const lines = [
     "Pair this Mac with GrantTap (QR optional — paste is enough):",
     "",
-    "PASTE THIS in GrantTap → Settings → Connections → Paste / Add computer:",
+    "PASTE THIS in GrantTap → Devices → Add a device (Scan QR), in its paste field:",
     options.uri,
     "",
     `Relay: ${options.httpBase}`,

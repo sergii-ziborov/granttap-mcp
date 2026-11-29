@@ -164,7 +164,7 @@ export class GrantTapOAuthProvider implements OAuthServerProvider {
       return { redirectUrl };
     }
     if (method !== "passkey" && !isMachineConfigured()) {
-      throw new Error("GrantTap is not connected on this computer yet. Sign it in with your GrantTap passkey (granttap sign-in), or scan its QR in GrantTap.");
+      throw new Error("GrantTap is not connected on this computer yet. Show its pairing QR (granttap phone add, or Add a phone on the GrantTap card) and scan it with GrantTap on your phone: the scan pairs the phone and, with a GrantTap app that has QR sign-in, signs this computer in. A passkey or login is optional.");
     }
 
     this.pending.delete(pendingId);

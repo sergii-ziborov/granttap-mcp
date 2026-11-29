@@ -28,8 +28,9 @@ async function connect(relayUrl: string): Promise<void> {
       "Background helper   Run granttap setup to verify",
       "",
       "Existing pairing reused. No QR or key rotation was needed.",
-      "To link another iPhone or iPad, open the GrantTap connection card in your coding app and choose Add another device.",
-      "To repair the same phone, choose Reconnect in that card. Do not reset the computer pairing for either action.",
+      "To link another iPhone or iPad, open the GrantTap connection card in your coding app and choose Add another phone",
+      "(or run granttap phone add). To repair the same phone, choose Reconnect a phone in that card (or run granttap",
+      "phone reconnect). Do not reset the computer pairing for either action.",
       "",
     ].join("\n"));
     return;
@@ -54,6 +55,12 @@ async function connect(relayUrl: string): Promise<void> {
       `  Relay: ${pairing.httpBase}`,
       `  The encrypted mailbox expires after ${PAIRING_CODE_TTL_MINUTES} minutes and can be used once.`,
       "  Its 256-bit key is never sent to the relay.",
+      ...(pairing.account.grant
+        ? ["  Scanning it with GrantTap (Devices → Add a device (Scan QR)) pairs the phone and, with a GrantTap",
+          "  app that has QR sign-in, signs in with no passkey: this computer joins the phone's GrantTap account,",
+          "  or the phone joins this computer's. With an older app it only pairs; then run granttap sign-in.",
+          "  Show it only to the person at this computer."]
+        : []),
       "",
     ].join("\n"),
   );
@@ -62,7 +69,7 @@ async function connect(relayUrl: string): Promise<void> {
   process.stdout.write(
     [
       "",
-      "  GrantTap is paired on this machine.",
+      "  GrantTap is paired on this machine; the phone joins when it scans the QR.",
       "",
       `  room:        ${pairing.machineCfg.room}`,
       `  relay:       ${relayUrl}`,

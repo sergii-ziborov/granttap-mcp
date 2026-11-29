@@ -1,7 +1,6 @@
 import { refreshCodexHooks, codexHooksReady } from "../../codex-hook-trust";
 import QRCode from "qrcode";
 import {
-  CODEX_TRUST_INSTRUCTION,
   inspectAgentIntegrations,
   inspectCursorIntegration,
   installClaudeHook,
@@ -16,14 +15,18 @@ import { usableEngineBinary } from "../../engine/protocol/engine-declaration";
 import { isMachineConfigured } from "../../../../mcp/src/status/pairing-status";
 import { removeCursorUserGrantTap } from "../../../../mcp/src/cursor-config";
 import { installHttpMcpService, waitForHttpMcpHealth } from "../../../../mcp/src/http-service";
+import { accountLinkNow, accountStateLine, thisComputerUsesManagedRelay } from "../../../../mcp/src/status/account-status";
 import { accountLinkStatus, needsSignIn } from "../../account-link-state";
+import { ensureComputerAccount } from "../../account-pairing";
+import { setupNextStep, setupPairing, type SetupPairing } from "./terminal-qr/setup";
 
 const SETUP_USAGE = [
   "Usage: granttap setup [--engine <path>]",
   "",
   "Detects local coding agents, installs or repairs their GrantTap hooks, the background",
-  "helper and the local MCP service, prepares the Graph Engine, and starts phone pairing",
-  "when run in an interactive terminal. Without an Engine, everything else is still set up.",
+  "helper and the local MCP service, prepares the Graph Engine, and, when no phone is paired",
+  "yet, shows a one-time pairing QR in an interactive terminal: scanning it with GrantTap",
+  "pairs the phone and signs in. Without an Engine, everything else is still set up.",
   "",
   "Options:",
   "  --engine <path>  Use this absolute path to an executable as the Engine",
@@ -52,36 +55,42 @@ function state(result: InstallResult): string {
   return result.status === "manual" ? "Needs attention" : "Ready";
 }
 
-async function pairIfNeeded(): Promise<string | null> {
-  if (isMachineConfigured()) return null;
-  // Signed in, the phone signed in to the same account links this computer: no QR is printed for it.
-  if (!needsSignIn(accountLinkStatus())) return "signed-in";
-  const interactive = process.stdout.isTTY || process.env.GRANTTAP_SETUP_PAIRING === "1";
-  if (!interactive || process.env.GRANTTAP_SKIP_PAIRING === "1") return null;
-  try {
-    const pairing = await createOneTimePairing(
-      process.env.GRANTTAP_TEST_RELAY_URL ?? DEFAULT_RELAY,
-      { installHooks: false },
-    );
-    const qr = await QRCode.toString(pairing.qrPayload, {
-      type: "terminal",
-      small: true,
-      errorCorrectionLevel: "L",
-    });
-    process.stdout.write([
-      "",
-      "Scan this one-time QR in GrantTap on iPhone:",
-      "",
-      qr,
-      `Expires in ${PAIRING_CODE_TTL_MINUTES} minutes. The transfer key is not sent to the relay.`,
-      "On GrantTap's relay this computer must also be signed in to your GrantTap account: granttap sign-in.",
-      "Signed in, a phone signed in to the same account links this computer without a QR.",
-      "",
-    ].join("\n"));
-    return "paired";
-  } catch {
-    return "failed";
-  }
+/** The one-time QR in this terminal; its scan pairs the phone and, on GrantTap's relay, signs in. */
+async function showQr(): Promise<void> {
+  // Signed in or not: an automatic account is made first when this computer has no working sign-in.
+  const pairing = await createOneTimePairing(
+    process.env.GRANTTAP_TEST_RELAY_URL ?? DEFAULT_RELAY,
+    { installHooks: false },
+  );
+  const qr = await QRCode.toString(pairing.qrPayload, {
+    type: "terminal",
+    small: true,
+    errorCorrectionLevel: "L",
+  });
+  process.stdout.write([
+    "",
+    "Scan this one-time QR with GrantTap on your iPhone (Devices → Add a device (Scan QR)):",
+    "",
+    qr,
+    `Expires in ${PAIRING_CODE_TTL_MINUTES} minutes. The transfer key is not sent to the relay.`,
+    ...(pairing.account.grant
+      ? ["The scan pairs the phone and, with a GrantTap app that has QR sign-in, signs in with no passkey: this computer "
+        + "joins the phone's GrantTap account, or the phone joins this computer's. With an older app the scan only "
+        + "pairs; then run granttap sign-in. Show the QR only to the person at this computer."]
+      : []),
+    "",
+  ].join("\n"));
+}
+
+function pairIfNeeded(): Promise<SetupPairing> {
+  return setupPairing({
+    paired: isMachineConfigured(),
+    needsSignIn: needsSignIn(accountLinkStatus()),
+    interactive: (process.stdout.isTTY || process.env.GRANTTAP_SETUP_PAIRING === "1")
+      && process.env.GRANTTAP_SKIP_PAIRING !== "1",
+    ensure: () => ensureComputerAccount(),
+    showQr,
+  });
 }
 
 async function main(): Promise<void> {
@@ -122,7 +131,7 @@ async function main(): Promise<void> {
   process.stdout.write([
     "GrantTap",
     "",
-    `GrantTap account    ${needsSignIn(accountLinkStatus()) ? "Not signed in (granttap sign-in)" : "Signed in"}`,
+    `GrantTap account    ${accountStateLine(accountLinkNow(), paired, thisComputerUsesManagedRelay())}`,
     `Phone pairing       ${paired ? "Ready" : pairingResult === "failed" ? "Relay unavailable" : "Needs connection"}`,
     `Background helper   ${state(helper)}`,
     "",
@@ -142,17 +151,8 @@ async function main(): Promise<void> {
     `Project Governance  ${engine.declaration ? "Ready" : "No engine found"}`,
     "",
     ...engineNote(engine),
-    paired && installed.has("codex")
-      ? codexHooksReady(codexTrust.hooks) ? "Codex confirmed both GrantTap hooks are trusted and enabled."
-        : `Next: review GrantTap hooks in GrantTap Settings → This Mac → Codex hooks, or ${CODEX_TRUST_INSTRUCTION}`
-      : paired && before.cursor.installed
-        ? "Next: keep the GrantTap plugin. Pair and change settings in the GrantTap app, not Cursor MCP settings."
-        : !paired && pairingResult === "signed-in"
-          ? "Next: open GrantTap on your iPhone signed in to the same account; it links this computer by itself. "
-            + "granttap phone add shows a QR if it does not."
-          : !paired
-            ? "Next: sign this computer in with granttap sign-in, or pair from the GrantTap plugin connection card."
-            : "Ready. Continue from GrantTap on your controller device.",
+    setupNextStep({ paired, pairing: pairingResult, codex: installed.has("codex"), cursor: before.cursor.installed,
+      codexReady: codexHooksReady(codexTrust.hooks) }),
     "",
   ].join("\n"));
 }
