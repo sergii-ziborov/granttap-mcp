@@ -39,7 +39,10 @@ export function createChildSummary(path: string, parentSessionId: string, option
       try {
         const stat = statSync(path);
         startedAt ||= stat.birthtimeMs || stat.mtimeMs;
-        lastActivityAt = Math.max(lastActivityAt, stat.mtimeMs);
+        // The rows' own times say when the subagent worked; the file's time only when none has one. A file
+        // touched months later (on 30 November 2026 a July subagent's file changed at 22:09) lifted its chat
+        // into Now as active an hour ago, and it fell out again once that hour passed.
+        lastActivityAt ||= stat.mtimeMs;
       } catch { /* Parsed timestamps still make a removed child usable. */ }
       options.remember(threadId);
       return { threadId, parentThreadId: parentSessionId, title, depth: 1, state: stateFor(lastActivityAt),

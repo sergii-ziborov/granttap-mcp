@@ -60,3 +60,17 @@ test("Claude Code's prompts around a usage limit do not name the chat", t => {
   writeFileSync(file, user(1, "I hit my usage limit while you were working, but it has reset now. Please continue.") + "\n");
   assert.notEqual(parseClaudeFile(file)!.session.title, "I hit my usage limit while you were working, but it has reset now. Please continue.");
 });
+
+test("a subagent's last activity is its rows' time, not when its file was last touched", t => {
+  // On 30 November 2026 a July subagent file changed at 22:09; its chat showed in Now as active an hour ago.
+  const root = mkdtempSync(join(tmpdir(), "granttap-claude-child-time-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "agent-old.jsonl");
+  const july = Date.parse("2026-07-08T22:20:34Z");
+  const rows = [JSON.stringify({ type: "user", sessionId: "parent", isSidechain: true, agentId: "old",
+    timestamp: new Date(july).toISOString(), message: { role: "user", content: "Check the icons" } })];
+  writeFileSync(file, rows.join("\n") + "\n");
+  assert.equal(claudeChildSummary(file, "parent", rows).lastActivityAt, july);
+  const untimed = [JSON.stringify({ type: "user", sessionId: "parent", message: { role: "user", content: "no time" } })];
+  assert.ok(claudeChildSummary(file, "parent", untimed).lastActivityAt > july, "a file with no row times falls back to its own time");
+});
