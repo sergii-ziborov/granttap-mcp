@@ -206,5 +206,7 @@ test("a live helper plist with a vanished temp log is not installed", async (t) 
   assert.equal(monitorPlistNeedsRepair(durablePlist), false);
   assert.equal(monitorPlistNeedsRepair(join(liveAgentsDir, "not-a-plist")), true);
   assert.equal(reloadPairingHelper()?.status, "already");
-  assert.equal(reloadPairingHelper({ firstPairing: true })?.status, "manual");
+  // A sandboxed home is refused on macOS; on Linux the first pairing writes the systemd unit into the test's own
+  // HOME (npm test sets one) and GRANTTAP_SKIP_LAUNCHCTL keeps it away from the user manager.
+  assert.equal(reloadPairingHelper({ firstPairing: true })?.status, process.platform === "linux" ? "installed" : "manual");
 });
