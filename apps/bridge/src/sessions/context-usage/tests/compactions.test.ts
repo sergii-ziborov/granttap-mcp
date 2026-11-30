@@ -55,8 +55,16 @@ test("a compaction reads as one status line in the chat and the summary is not t
   const session = { sessionId: id, agent: "claude", lastActivityAt: 1 } as SessionInfo;
   const out: ActivityEntry[] = [];
   appendClaudeActivity({ out, seen: new Set(), session, lines: compactedChat(), observations: new Map() });
-  assert.deepEqual(out.filter(entry => entry.kind === "status").map(entry => entry.text),
-    ["The context was compacted: 612k → 31k tokens.", "/compact", "Compacted"]);
+  // Not also "/compact" and "Compacted": three cards after a finished answer read as a chat stuck in compaction.
+  assert.deepEqual(out.filter(entry => entry.kind !== "message").map(entry => `${entry.kind}: ${entry.text}`),
+    ["user: Synthetic request", "status: The context was compacted: 612k → 31k tokens."]);
+  const other = { sessionId: id, cwd: "/tmp/project", type: "user", timestamp: at(0) };
+  const kept: ActivityEntry[] = [];
+  appendClaudeActivity({ out: kept, seen: new Set(), session, observations: new Map(), lines: [
+    JSON.stringify({ ...other, uuid: "r1", message: { role: "user", content: "<command-name>/review</command-name>\n<command-args></command-args>" } }),
+    JSON.stringify({ ...other, uuid: "r2", message: { role: "user", content: "<local-command-stdout>Reviewed 3 files</local-command-stdout>" } }),
+  ] });
+  assert.deepEqual(kept.map(entry => entry.text), ["/review", "Reviewed 3 files"], "other commands still read as status lines");
   assert.equal(out.some(entry => /being continued/.test(entry.text)), false);
   assert.equal(claudeCompactionNotice({ type: "system", subtype: "compact_boundary", timestamp: at(0),
     compactMetadata: { trigger: "auto", preTokens: 967_500 } }), "Claude Code compacted the context by itself.");

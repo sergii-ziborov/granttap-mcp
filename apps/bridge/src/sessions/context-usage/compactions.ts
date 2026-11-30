@@ -62,6 +62,15 @@ export function tokenScale(value: number): string {
 }
 
 /**
+ * `/compact` and its `Compacted` output, which Claude Code writes around a compaction as "user" rows. The
+ * compaction's own status line says it all; three status cards after a finished answer read as a chat
+ * stuck in compaction (30 November 2026).
+ */
+export function claudeCompactionEcho(text: unknown): boolean {
+  return typeof text === "string" && /^\s*(?:<command-name>\/compact<\/command-name>|<local-command-stdout>\s*Compacted\b)/.test(text);
+}
+
+/**
  * The status line a Claude compaction shows in the chat, or `""` for the summary Claude writes after
  * one: it is Claude's note to itself, not something the person said. Undefined for any other row.
  */

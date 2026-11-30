@@ -1,5 +1,5 @@
 import { claudeMessageIdentity } from "./message-identity";
-import { claudeCompactionNotice } from "../../context-usage/compactions";
+import { claudeCompactionEcho, claudeCompactionNotice } from "../../context-usage/compactions";
 import { createClaudeUsageRecorder } from './recorded-usage';
 import { readFileSync, statSync } from "node:fs";
 import type { ActivityEntry, ChildThreadInfo, SessionInfo } from "../../../../../../packages/protocol/schema";
@@ -296,6 +296,8 @@ export function appendClaudeActivity(input: {
       return;
     }
     if (d.type === "user" || d.message?.role === "user") {
+      if (claudeCompactionEcho(typeof content === "string" ? content
+        : Array.isArray(content) ? content.find((block: any) => block?.type === "text")?.text : undefined)) return;
       if (typeof content === "string") {
         pushEntry({ out: out, seen: seen, sessionId: session.sessionId, kind: "user", text: content, createdAt: createdAt, ordinal: index, extras: childFields,
             idOverride: claudeMessageIdentity(sourceThreadId, d, line) });
