@@ -55,8 +55,12 @@ test("a hung account service never holds the QR past the step's time limit", asy
   const hung: typeof fetch = (_input, init) => new Promise((_resolve, reject) => {
     init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
   });
+  // A real hung request holds its socket open; this one holds nothing, and AbortSignal.timeout does not keep
+  // the event loop alive, so the test keeps it alive until the step's limit fires.
+  const keepAlive = setInterval(() => {}, 1_000);
   const started = Date.now();
-  const prepared = await prepareQrAccount(MANAGED_RELAY, { origin: ORIGIN, request: hung, timeoutMs: 50 });
+  const prepared = await prepareQrAccount(MANAGED_RELAY, { origin: ORIGIN, request: hung, timeoutMs: 50 })
+    .finally(() => clearInterval(keepAlive));
   assert.ok(Date.now() - started < 2_000);
   assert.deepEqual(prepared, { account: { state: "existing", link: loadAccountLink() }, grant: null });
 });
