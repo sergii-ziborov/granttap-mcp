@@ -13,6 +13,8 @@ import { TaskTransferContinue, TaskTransferContinueResult } from "./task-transfe
 export * from "./task-transfer";
 import { TaskDispatch } from "./task-dispatch";
 export { TaskDispatch } from "./task-dispatch";
+import { TaskQueueReorder, TaskQueueReorderResult } from "./task-dispatch/reorder";
+export * from "./task-dispatch/reorder";
 import { SessionImageQuery, SessionImageChunk } from './messages/session-images';
 import { SessionPulses, SessionPulsesSubscription } from './messages/live-map';
 export * from './messages/live-map';
@@ -144,6 +146,8 @@ export const MachineHeartbeat = z.object({
   taskActivityPreviews: z.boolean().optional(),
   /** Runs GrantTap's own automations in any agent's chat and answers `task.automations`. */
   taskAutomations: z.boolean().optional(),
+  /** Reorders a chat's queued messages it holds and has not started, and answers `task.queue.reorder`. */
+  taskQueueReorder: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -243,6 +247,8 @@ export const Payload = z.union([
   ProjectTransportSet,
   ProjectTransportAck,
   TaskDispatch,
+  TaskQueueReorder,
+  TaskQueueReorderResult,
 ]).superRefine((payload, ctx) => {
   if (payload.type !== "user.message") return;
   const encodedCharacters = payload.attachments?.reduce(

@@ -246,7 +246,10 @@ can reject a submission with an explicit error. A controller does not need to
 wait for the execution computer before showing a confirmed relay save.
 
 Use **Queue** to inspect waiting deliveries, **Send now** for an eligible queued
-entry, and the available cancel action to stop a pending delivery. Delivery IDs
+entry, and the available cancel action to stop a pending delivery. Dragging a
+waiting message to a new place also reorders messages the computer already
+holds, as long as none of them has started; the computer answers with the order
+it will use. Delivery IDs
 survive retries so a transport retry is not a request to run the prompt twice.
 An already accepted or completed provider operation cannot be undone by deleting
 its local queue card. Provider-wide deny rules always take precedence over a

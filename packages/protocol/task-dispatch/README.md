@@ -22,3 +22,12 @@ Licensed under the GrantTap Commercial Source License. See LICENSE and NOTICE.
 ID or workspace override. MCP 0.8.75 resolves it using the authenticated sender
 and room before normal provider and Project validation. Older receivers reject
 the unknown operation; it can never be interpreted as a new task.
+
+## Reordering what the computer holds
+
+`reorder.ts`: `task.queue.reorder` names two to 32 queued jobs of one chat, in the order the phone wants
+them to start. `task.queue.reorder.result` answers only that phone: `completed`, or `refused` with a
+`reason` (`started`, `missing`, `unavailable`; a code a phone does not know is still a refusal), and the
+chat's queue on the computer afterwards: each job, its message, its place (`queuedAt`, a creation time in
+milliseconds the phone sorts by) and whether it started. Computers that take it advertise
+`taskQueueReorder: true` in `machine.heartbeat`. Tests: `tests/reorder.test.ts`.
