@@ -60,13 +60,27 @@ export async function checkForRuntimeUpdate(options:Options):Promise<string|unde
 }
 
 type LoopOptions={root:string;directory:string;idle:()=>boolean;check?:typeof checkForRuntimeUpdate;
-  now?:()=>number;schedule?:typeof setTimeout;report?:()=>void;activate?:()=>void;
-  latest?:()=>Promise<unknown>;drain?:UpdateDrain};
+  now?:()=>number;schedule?:typeof setTimeout;report?:(stalled?:boolean)=>void;activate?:()=>void;
+  latest?:()=>Promise<unknown>;drain?:UpdateDrain;stallMs?:number};
 
 /** The registry is asked at most this often while it answers. */
 export const CHECK_EVERY_MS=60*60_000;
 /** After a failed check the next waits 5, 10, 20, 40, then 60 minutes. */
 export const RETRY_FIRST_MS=5*60_000;
+/**
+ * A check still unfinished after this is given up as a failure; its lock is stale by then. Each step has its own
+ * limit, yet a 0.8.212 monitor checked nothing for four days: three releases came out and none was downloaded.
+ */
+export const CHECK_STALL_MS=15*60_000;
+class StalledCheck extends Error {}
+
+function withinStallLimit<T>(work:Promise<T>,ms:number):Promise<T> {
+  let limit:NodeJS.Timeout|undefined;
+  const stalled=new Promise<never>((_resolve,reject)=>{
+    limit=setTimeout(()=>reject(new StalledCheck('Runtime update check stalled')),ms);limit.unref();
+  });
+  return Promise.race([work,stalled]).finally(()=>clearTimeout(limit));
+}
 
 /**
  * Check failure never stops sync; timers are owned and cancellation prevents another check. The registry
@@ -89,15 +103,17 @@ export function runtimeUpdateLoop(options:LoopOptions):()=>void {
       if(!automaticUpdatesAllowed(options.directory)){nextCheck=0;known=undefined;drain?.cancel();return;}
       removeStaleLock(join(options.directory,'install.lock'),now());
       if(drain?.holding()?options.idle():now()>=nextCheck) {
-        await (options.check??checkForRuntimeUpdate)({root:options.root,stateDirectory:options.directory,idle:options.idle,
-          latest,drain,activate:()=>options.activate?.()});
+        await withinStallLimit((options.check??checkForRuntimeUpdate)({root:options.root,stateDirectory:options.directory,
+          idle:options.idle,latest,drain,activate:()=>options.activate?.()}),options.stallMs??CHECK_STALL_MS);
         failures=0;
         // Busy: look again next minute, from the release already known; idle: the next hour's question.
         nextCheck=options.idle()?knownAt+CHECK_EVERY_MS:0;
       }
-    } catch {
+    } catch (error) {
       failures++;nextCheck=now()+Math.min(CHECK_EVERY_MS,RETRY_FIRST_MS*2**(failures-1));
-      drain?.failed();options.report?.();
+      // A stalled request is asked again, not reused.
+      if(error instanceof StalledCheck)known=undefined;
+      drain?.failed();options.report?.(error instanceof StalledCheck);
     }
     finally {if(!stopped){timer=schedule(()=>void tick(),drain?.holding()?HOLD_POLL_MS:60_000);timer.unref();}}
   };
@@ -146,5 +162,7 @@ export function startRuntimeUpdates(idle:()=>boolean,drain?:UpdateDrain):()=>voi
   if(!root.includes('node_modules'))return ()=>{};
   return runtimeUpdateLoop({root,directory:join(configDir(),'runtime-updates'),idle,drain,
     activate:()=>process.send?.({type:'granttap.runtime-update-ready'},()=>{}),
-    report:()=>process.stderr.write('[granttap-mcp] Automatic runtime update deferred; current version retained.\n')});
+    report:stalled=>process.stderr.write(stalled
+      ? `[granttap-mcp] An automatic runtime update check did not finish in ${CHECK_STALL_MS/60_000} min; it was given up and is tried again.\n`
+      : '[granttap-mcp] Automatic runtime update deferred; current version retained.\n')});
 }

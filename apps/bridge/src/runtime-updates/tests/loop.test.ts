@@ -62,3 +62,22 @@ test('the default periodic check handles a normal no-update registry response',a
   tick();await new Promise(r=>setTimeout(r,20));stop();
   assert.equal(existsSync(join(directory,'active.json')),false);
 });
+
+test('a check that never finishes is given up, reported, and the next one runs', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'granttap-update-stall-'));
+  const callbacks: Array<() => void> = [];
+  let now = 30_000_000, calls = 0, stalled = 0, other = 0;
+  const stop = runtimeUpdateLoop({ root: directory, directory, idle: () => true, now: () => now, stallMs: 20,
+    schedule: ((cb: () => void) => { callbacks.push(cb); return setTimeout(() => {}, 100_000); }) as typeof setTimeout,
+    report: wasStalled => { if (wasStalled) stalled++; else other++; },
+    // Up to 0.8.216 one such check left a monitor on its version for days, checking nothing more.
+    check: async () => { calls++; return calls === 1 ? new Promise<undefined>(() => {}) : undefined; }, activate: () => {} });
+  callbacks.shift()!();
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(stalled, 1, 'the monitor log says the check was given up');
+  assert.equal(other, 0);
+  assert.equal(callbacks.length, 1, 'the loop goes on');
+  now += 5 * 60_000; callbacks.shift()!(); await setImmediate();
+  assert.equal(calls, 2, 'after the usual five-minute wait the registry is asked again');
+  stop();
+});
