@@ -27,6 +27,9 @@ import { createClaudeLineageCalls, promptLead, type LineageCalls, type LineageFa
 import { addTokenHour, combineTokenHours, createTokenHours, tokenHourRows, uniqueChildTokenHours,
   type TokenHour, type TokenHours } from "../../token-usage";
 
+/** Lineage commands kept per chat, its subagents' included: the 32 the transcript reader keeps, twice over. */
+const LINEAGE_CALLS = 64;
+
 /** Claude Code's own prompts around a usage limit: a grace notice, and the continue after it reset. */
 const LIMIT_PROMPT = /^(?:\[Usage limit reached; a short grace allowance remains|I hit my usage limit while you were working)/;
 
@@ -190,7 +193,7 @@ export type ClaudeParseProgress = {
 };
 
 type ClaudeChildRead = { fingerprint: string; summary: ChildThreadInfo; observations: ReturnType<typeof claudeCapabilityUsage>;
-  hours?: TokenHour[] };
+  hours?: TokenHour[]; calls?: LineageFact["calls"] };
 
 function newProgress(device: number, inode: number, fallbackSessionId: string): ClaudeParseProgress {
   const state: ClaudeParseState = {
@@ -326,7 +329,7 @@ export function* parseClaudeFileSteps(file: string): Generator<void, ClaudeParse
   const observations = progress.capabilities.snapshot();
   const children = yield* readChildren(actualChildPaths, ownSession, progress, observations);
   const session = aggregateChildThreads(ownSession, children.map((child) => child.summary));
-  const lineage = claudeLineage(state, ownSession, progress.lineage.snapshot(), progress.lineage.launches());
+  const lineage = claudeLineage(state, ownSession, chatLineageCalls(progress, children), progress.lineage.launches());
   claudeSummaryCache.set(file, {
     mtimeMs: fileStat.mtimeMs,
     size: fileStat.size,
@@ -343,6 +346,16 @@ export function* parseClaudeFileSteps(file: string): Generator<void, ClaudeParse
     progress: Date.now() - session.lastActivityAt <= LIVE_MS ? progress : undefined,
   });
   return { session, tokensSession: session.tokensSession, childPaths: actualChildPaths, lineage };
+}
+
+/**
+ * The chat's commands that start another provider headless, its subagents' included: on 30 November 2026
+ * thirteen pictures a subagent made with `codex exec` stood apart on the phone, because only the chat's own
+ * transcript was read for them.
+ */
+function chatLineageCalls(progress: ClaudeParseProgress, children: readonly ClaudeChildRead[]): LineageFact["calls"] {
+  return [...progress.lineage.snapshot() ?? [], ...children.flatMap((child) => child.calls ?? [])]
+    .sort((left, right) => left.startedAt - right.startedAt).slice(-LINEAGE_CALLS);
 }
 
 /** Where the chat came from, for `startedBy`: never published itself. */

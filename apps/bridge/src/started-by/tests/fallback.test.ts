@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { transcriptParent } from "../attach";
 import { createClaudeLineageCalls, createCodexLineageCalls, type LineageFact } from "../facts";
 import { promptLead } from "../headless";
+import { parseClaudeFile } from "../../sessions/scan/claude/parse";
 
 const T0 = Date.parse("2026-11-17T01:46:12.000Z");
 const NOW = T0 + 60 * 60_000;
@@ -132,4 +133,29 @@ test("a script that reads its request from a file names that file, and the child
   const other = { ...child("6340413a-f7a5-4543-8c6b-fb33dd8cc0bd", T0 + 1_500, "A different request about the engine and its vendored analyzer crate."),
     agent: "claude" as const };
   assert.equal(transcriptParent(other, [parent, other], NOW), undefined, "a file that holds another request links nothing");
+});
+
+test("a run a subagent started is matched to the subagent's chat", (t) => {
+  // On 30 November 2026 thirteen pictures a subagent made with `codex exec` stood apart on the phone.
+  const folder = mkdtempSync(join(tmpdir(), "granttap-subagent-lineage-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const chat = "f15f2ebf-c840-46a0-89cb-dc5c647ab569";
+  const request = "Use your built-in image generation tool to create one wide 16:9 landscape editorial illustration of a card drawer.";
+  writeFileSync(join(folder, `${chat}.jsonl`), [
+    { type: "user", sessionId: chat, cwd: "/Users/me/dev", timestamp: iso(T0 - 60_000), entrypoint: "sdk-cli",
+      message: { role: "user", content: "Write five articles with pictures" } },
+    { type: "assistant", sessionId: chat, cwd: "/Users/me/dev", timestamp: iso(T0 - 59_000),
+      message: { role: "assistant", content: [{ type: "text", text: "Starting a writer." }] } },
+  ].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  mkdirSync(join(folder, chat, "subagents"), { recursive: true });
+  writeFileSync(join(folder, chat, "subagents", "agent-a1b2c3.jsonl"), [
+    { type: "assistant", sessionId: chat, isSidechain: true, agentId: "a1b2c3", timestamp: iso(T0), message: { role: "assistant",
+      content: [{ type: "tool_use", id: "toolu_art", name: "Bash", input: { command: `cd /tmp/site-art && codex exec -C /tmp/site-art/notes "${request}"` } }] } },
+    { type: "user", sessionId: chat, isSidechain: true, agentId: "a1b2c3", timestamp: iso(T0 + 90_000), message: { role: "user",
+      content: [{ type: "tool_result", tool_use_id: "toolu_art", content: "saved" }] } },
+  ].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const parent = parseClaudeFile(join(folder, `${chat}.jsonl`))!.lineage!;
+  assert.deepEqual(parent.calls?.map((call) => call.targets), [["codex"]], "the subagent's command is the chat's");
+  const art = child("01a22dc8-0000-7000-8000-000000000001", T0 + 2_000, request);
+  assert.deepEqual(transcriptParent(art, [{ ...parent, startedAt: T0 - 120_000 }, art], NOW), { agent: "claude", sessionId: chat });
 });

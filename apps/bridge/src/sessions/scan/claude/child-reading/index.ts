@@ -5,9 +5,12 @@ import { createClaudeCapabilityCollector } from '../activity';
 import { createClaudeChildSummary } from '../shared';
 import { readTranscriptRows } from '../transcript-reading';
 import type { TokenHour } from '../../../token-usage';
+import { createClaudeLineageCalls, type LineageFact } from '../../../../started-by';
 
 type ChildRead = { summary: ChildThreadInfo; observations: ReturnType<ReturnType<typeof createClaudeCapabilityCollector>['snapshot']>;
-  hours: TokenHour[] };
+  hours: TokenHour[];
+  /** Commands the subagent ran that start another provider headless: its chat started those runs. */
+  calls: NonNullable<LineageFact['calls']> };
 
 /** Two bounded passes preserve the native child identity without retaining its whole transcript. */
 export function* readClaudeChild(path: string, parent: SessionInfo): Generator<void, ChildRead | undefined> {
@@ -23,12 +26,13 @@ export function* readClaudeChild(path: string, parent: SessionInfo): Generator<v
     });
     const child = summary.finish();
     const collector = createClaudeCapabilityCollector(() => parent, child.threadId);
+    const lineage = createClaudeLineageCalls();
     yield* readTranscriptRows(fd, { offset: 0, tail: Buffer.alloc(0) }, size, line => {
       const row = line ? safeParse(line) : null;
       if (!row) return false;
-      collector.add(row); return true;
+      collector.add(row); lineage.add(row); return true;
     });
-    return { summary: child, observations: collector.snapshot(), hours: summary.tokenHours() };
+    return { summary: child, observations: collector.snapshot(), hours: summary.tokenHours(), calls: lineage.snapshot() };
   } catch { return undefined; }
   finally { closeSync(fd); }
 }
