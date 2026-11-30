@@ -38,7 +38,7 @@ This is the same on Cursor, Codex, and Claude Code.
    one (the card offers it for an automatic account). Give them the returned
    `passkeyUrl`: on that granttap.com page they give this computer's automatic
    account its first passkey or login, or sign it in to an account they already
-   have (an automatic account is merged into it). The link works once, for 15 minutes;
+   have (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). The link works once, for 15 minutes;
    show it only to that person.
 7. If the host asks to authorize the MCP client, complete that host flow.
 8. Never print a pairing URI, manual token, or QR in chat, and never ask for

@@ -23,7 +23,7 @@ async function afterSignIn(origin: string): Promise<void> {
  * Start the optional granttap.com page for this computer (`sign_in`; the card's Add a passkey or login, its Sign in
  * while a QR on it only pairs, and Sign in again while the account service is unreachable; `granttap sign-in`;
  * `connect` when its QR carries no sign-in). There a passkey or a login gives this computer's automatic account its
- * first credential, or signs this computer in to an existing account (an automatic account is merged into it). No
+ * first credential, or signs this computer in to an existing account (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). No
  * account credential enters MCP output: the site hands a new computer's machine token only to this process's
  * watcher, which saves it privately; a merged or moved computer keeps its own token.
  */

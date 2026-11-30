@@ -181,7 +181,7 @@ test('the tool descriptions say what each tool does and returns', async t => {
     assert.match(tools.get('connection_status')!, /pass ids of unused ones to remove_phones/);
     assert.match(tools.get('remove_phones')!, /The phone that answers, any phone that reaches this computer while the question is open, and the last phone always stay/);
     assert.match(tools.get('remove_phones')!, /it comes back with a new QR scan \(reconnect, after the person confirms\), or by itself while it is signed in to this computer's GrantTap account/);
-    assert.match(tools.get('sign_in')!, /^Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an existing account with its passkey or login \(an automatic account is merged into it\)\./);
+    assert.match(tools.get('sign_in')!, /^Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an existing account with its passkey or login \(its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone\)\./);
     assert.match(tools.get('sign_in')!, /with an older app, or a QR that carries no sign-in, this page is how this computer signs in/);
     assert.match(tools.get('connect')!, /it also returns passkeyUrl, the sign-in page of sign_in/);
     assert.match(tools.get('sign_in')!, /Returns passkeyUrl/);

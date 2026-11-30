@@ -66,7 +66,7 @@ logs. `granttap sign-in` opens the optional passkey or login page.
 at `granttap.com/connect` offers approval through a fresh GrantTap account
 passkey on the Mac, or through the existing phone/QR flow. Passkey approval
 authorizes this coding app to use this computer's local MCP and also signs this
-computer in to that GrantTap account (an automatic account is merged into it),
+computer in to that GrantTap account (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone),
 so a phone signed in to it links this computer without a QR.
 The page also shows phone observations;
 the connection card shows the pairing QR. The website does not receive pairing
@@ -138,7 +138,7 @@ healthy pairing and never rotates one merely to display a new QR.
 
 - `connection_status` opens read-only connection controls and diagnostics.
 - `set_runtime_auto_update` saves this computer's automatic runtime update setting.
-- `sign_in` optionally gives this computer's automatic GrantTap account its first passkey or login, or signs it in to an account you already have (an automatic account is merged into it).
+- `sign_in` optionally gives this computer's automatic GrantTap account its first passkey or login, or signs it in to an account you already have (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone).
 - `connect` shows the one-time QR that pairs a phone and signs in, or reuses the current pairing.
 - `reconnect` shows a new QR to restore the same phone or add another; it creates a fresh pairing only after explicit confirmation.
 - `remove_phones` asks the person on a phone to remove paired phones that are no longer used.

@@ -115,7 +115,7 @@ function renderAccount(state, meta) {
   $("account-alert-title").textContent = alert.title;
   $("account-alert-detail").textContent = !passkeyUrl ? alert.detail : signedIn(account)
     ? "Open granttap.com to give this computer's automatic GrantTap account its first passkey or login, or to sign it "
-      + "in to an account you already have (an automatic account is merged into it). The page is valid for 15 minutes; "
+      + "in to an account you already have (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). The page is valid for 15 minutes; "
       + "the passkey or password is entered only there."
     : "Open granttap.com to sign this computer in with your GrantTap passkey or login. The page is valid for 15 "
       + "minutes; the passkey or password is entered only there.";

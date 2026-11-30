@@ -127,7 +127,7 @@ test("an automatic account reads Signed in automatically; Add a passkey or login
   assert.equal(ui.calls.at(-1)?.name, "sign_in");
   assert.equal(hidden(ui, "account-alert"), false);
   assert.equal(ui.el("account-alert-title").textContent, "Add a passkey or login");
-  assert.match(ui.el("account-alert-detail").textContent || "", /give this computer's automatic GrantTap account its first passkey or login, or to sign it in to an account you already have \(an automatic account is merged into it\)/);
+  assert.match(ui.el("account-alert-detail").textContent || "", /give this computer's automatic GrantTap account its first passkey or login, or to sign it in to an account you already have \(its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone\)/);
   assert.match(ui.el("account-alert-detail").textContent || "", /valid for 15 minutes/);
   assert.equal(ui.el("passkey-link").getAttribute("href"), PASSKEY_URL);
   assert.equal(hidden(ui, "passkey-link"), false);

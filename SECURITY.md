@@ -60,18 +60,20 @@ account is automatic (no passkey and no password):
   purchase, a tester grant, a sign-in token or a web key stays where it is, so a
   person who scans a QR they saw never receives the owner's other devices or
   subscription;
-- the phone's account is automatic and the computer's is not: the phone's
-  account is merged into the computer's, with its other computers. When it
-  holds a computer or a purchase, the account service first answers
-  `409 confirm_merge` and the phone asks the person; only a second redemption
-  with `confirm: true` merges, since a merge cannot be undone;
+- the phone's account is automatic and the computer's is not: when the
+  phone's account holds nothing but this phone, it is merged into the
+  computer's. When it also holds a computer or a purchase, the account service
+  answers `409 sign_in_to_merge` and nothing changes: whoever scans a QR they
+  saw must not bring their devices into the owner's account. Signing in to the
+  computer's account on the phone with its passkey or login brings everything
+  along;
 - both have a passkey or login and differ: nothing changes, and the grant stays
   unused until it expires.
 
 Only a full phone session can join accounts: a delegated session or a sign-in
 token is refused (`full_session_required`). An expired or used grant, or one
 from a computer since removed from its account, is refused. A refused
-redemption, including `confirm_merge` and `different_account`, changes no
+redemption, including `sign_in_to_merge` and `different_account`, changes no
 account, leaves the grant usable until it expires and leaves the pairing in
 place. Only a GrantTap app with QR sign-in redeems the grant; an
 older app ignores it, and the scan only pairs.
@@ -112,7 +114,7 @@ optional: it gives this computer's automatic account its first passkey or
 login, or signs this computer in to an existing account; with an older GrantTap
 app that cannot sign in by QR, it is how this computer signs in. It works
 once, for 15 minutes, and whoever confirms it with their passkey or login signs
-this computer in to their account (an automatic account is merged into theirs);
+this computer in to their account (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone);
 share it only with the person at this computer. The page merges, moves or adds
 a credential only for the computer that proved itself with its machine token
 when it published the page; a page published by anyone else for this

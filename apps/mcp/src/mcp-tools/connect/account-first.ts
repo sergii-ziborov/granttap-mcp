@@ -104,7 +104,7 @@ function withPasskeyUrl(result: CallToolResult, passkeyUrl: string): CallToolRes
 
 const PASSKEY_PAGE = (url: string) => `Optional sign-in page: give the person ${url} (one use, valid 15 minutes; also on `
   + "the GrantTap card). There they give this computer's automatic GrantTap account its first passkey or login, or sign "
-  + "this computer in to an account they already have (an automatic account is merged into it). The passkey or password "
+  + "this computer in to an account they already have (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). The passkey or password "
   + "is entered only on that page, never in chat.";
 const SIGN_IN_NOW = (url: string) => ` To sign this computer in now, give the person ${url} (one use, valid 15 minutes; `
   + "also on the GrantTap card): there they sign in with their GrantTap passkey or login, entered only on that page, "

@@ -37,7 +37,7 @@ function accounts(before: SavedAccount | null, after: SavedAccount | null): () =
 
 test("granttap sign-in is optional: it prints the page, opens it, waits, and says what is next", async () => {
   assert.match(SIGN_IN_USAGE, /^Usage: granttap sign-in \[--no-open\]\n\nOptional\./);
-  assert.match(SIGN_IN_USAGE, /an automatic account is merged into it, with its phones/);
+  assert.match(SIGN_IN_USAGE, /its automatic account goes along when it holds nothing but this computer; otherwise this computer/);
   assert.match(SIGN_IN_USAGE, /scanning the pairing QR \(granttap phone add\) signs this computer in/);
   assert.match(SIGN_IN_USAGE, /automatic GrantTap account its first passkey or login/, "a credentialed account gets no second one here");
   assert.match(SIGN_IN_USAGE, /older GrantTap app, this page is how this computer signs in\./);

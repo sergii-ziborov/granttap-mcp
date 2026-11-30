@@ -57,9 +57,11 @@ granttap setup
    and use your account's passkey or login to sign this computer in.
 
    Otherwise a passkey or login is optional and can come later, in the app or
-   with `granttap sign-in`. It is added to the automatic account, or, when it
-   belongs to an account you already have, the automatic account is merged into
-   that one. GrantTap's relay needs a subscription for the account this computer
+   with `granttap sign-in`. While this computer is alone in its automatic
+   account it is added to that account, or, when it belongs to an account you
+   already have, the automatic account is merged into that one. Once a phone or
+   another computer shares the automatic account, add the passkey or login on
+   the phone: entered on this computer it moves only this computer. GrantTap's relay needs a subscription for the account this computer
    is in. An automatic account has none until the phone subscribes, or until you
    scan with a phone signed in to your subscribed account, which moves this
    computer there. With your own relay a QR alone is enough, and no account is
@@ -266,9 +268,12 @@ A passkey or login is optional and can come later, on either device: in the app,
 or on this computer with `granttap sign-in`, `sign_in`, or **Add a passkey or
 login** on the connection card (shown next to "Signed in automatically · no
 passkey or login yet."). If it belongs to
-an existing account, the automatic account is merged into it: its computers,
-phones and subscription move there, and each computer keeps its machine
-identity. If it does not, it is added to the current account. A merge only ever
+an existing account and is entered on the phone, the phone's automatic account
+is merged into it: its computers, phones and subscription move there, and each
+computer keeps its machine identity. Entered on this computer, it merges the
+automatic account only when it holds nothing but this computer; otherwise this
+computer moves alone, and a first passkey or login can be added on this computer
+only while it is alone in its account. If it does not, it is added to the current account. A merge only ever
 folds an automatic account away; a scan never merges an account that has a
 passkey or login. Entering the passkey or login of account X on a device that is
 in another such account Y moves only that device to X; Y keeps its other
@@ -857,8 +862,9 @@ that page you add a first passkey or login to this computer's automatic GrantTap
 account, or sign this computer in to an account you already have with its
 passkey or login; with an older GrantTap app that cannot sign in by QR, this is
 how the computer signs in. An automatic
-account is merged into that account, with its phones; from an account that
-already has a passkey or login, only this computer moves. `reset` moves active
+account that holds nothing but this computer is merged into that account;
+otherwise, or from an account that already has a passkey or login, only this
+computer moves. `reset` moves active
 pairing files to recoverable local backups before a new pairing can be created.
 
 Cursor setup is automatic in the normal flow. The advanced repair command is:
@@ -880,7 +886,7 @@ trust.
 | `set_runtime_auto_update` | When the user asks, turn automatic GrantTap runtime updates on this computer on or off; saves the preference without restarting services or changing pairing, tasks, or provider policy, and returns the connection state |
 | `computer_load` | Read-only: this computer's memory, swap, CPU, free disk and heaviest apps, and the last summary of where its disk space went (agent folders, simulators and VM disks, package and build caches, project build output), each entry marked regenerable, history, protected or user data; `scan: true` measures again now. It deletes nothing |
 | `connection_status` | Read-only: this computer's GrantTap account sign-in (`accountLink`: `state` none, ok, revoked, seat_limit, no_subscription or unreachable, `reason`, `checkedAt`, and `answeredBy`, the process answering phones; it also says when the account is automatic, with no passkey or login yet), saved pairing and every paired phone with its id and when it last reached this computer, QR expiry, relay observations, provider readiness, a newer runtime waiting to take over and why, and for the calling chat (Claude Code, Codex, Grok Build, Cursor) the phone messages queued behind its turn and its continuation after a subscription limit |
-| `sign_in` | Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an existing account with its passkey or login (an automatic account is merged into it); with a GrantTap app that cannot sign in by QR, or a QR that carries no sign-in, it is how this computer signs in; returns `passkeyUrl`, a one-use granttap.com page valid 15 minutes where the passkey or password is entered, and existing QR pairings stay unchanged |
+| `sign_in` | Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an existing account with its passkey or login (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone); with a GrantTap app that cannot sign in by QR, or a QR that carries no sign-in, it is how this computer signs in; returns `passkeyUrl`, a one-use granttap.com page valid 15 minutes where the passkey or password is entered, and existing QR pairings stay unchanged |
 | `connect_with_passkey` | Deprecated alias of `sign_in`, kept one more release |
 | `connect` | QR first: unpaired, shows a one-time QR on the connection card (never in chat) whose scan in GrantTap pairs the phone and, with a GrantTap app that has QR sign-in, signs in with no passkey: this computer joins the phone's account, the phone joins this computer's, or both share the automatic account this computer created; paired but not signed in, or signed out, gives this computer an automatic account and shows a reconnect QR on the card; when the account service gives the QR no sign-in and this computer is not signed in, it also returns `passkeyUrl`, the `sign_in` page; paired and signed in, shows the existing pairing on the connection card |
 | `reconnect` | After explicit confirmation, show a new one-time QR on the card to reconnect the same phone or add an independent controller device while retaining the current room; its scan signs in the same way as `connect`'s |

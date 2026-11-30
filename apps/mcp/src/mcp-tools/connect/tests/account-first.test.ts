@@ -186,7 +186,7 @@ test("sign_in and its old name offer one optional page to add a passkey or login
   assert.equal(signedIn.meta.passkeyUrl, signedIn.state.passkeyUrl);
   assert.equal(alias.state.passkeyUrl, signedIn.state.passkeyUrl, "one sign-in page at a time");
   assert.ok(signedIn.text.includes(`Optional sign-in page: give the person ${String(signedIn.state.passkeyUrl)} (one use, valid 15 minutes`));
-  assert.match(signedIn.text, /give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an account they already have \(an automatic account is merged into it\)\. The passkey or password is entered only on that page, never in chat\./);
+  assert.match(signedIn.text, /give this computer's automatic GrantTap account its first passkey or login, or sign this computer in to an account they already have \(its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone\)\. The passkey or password is entered only on that page, never in chat\./);
   const connected = await call("connect");
   assert.equal(connected.state.status, "paired", "signed in (automatically): connect shows the card, no QR");
   assert.equal(asked.some(line => line.includes("/pair/")), false);

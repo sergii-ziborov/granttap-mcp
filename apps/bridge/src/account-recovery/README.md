@@ -10,7 +10,7 @@ authorized loopback connection; the provider MCP consent flow can enroll after
 a verified passkey assertion. When this computer is signed in to another
 account, `enroll.ts` asks `POST /api/account/machine/sign-in` with its machine
 token and the app's session: the machine keeps its id and token and moves to
-the app's account (an automatic account is merged into it). An account service
+the app's account (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). An account service
 without that endpoint (404) keeps the old refusal; a machine token GrantTap
 no longer accepts (401) registers this computer anew. `phone-link.ts` accepts a legacy QR room's
 machine-scoped credential only when it matches the Mac's existing account

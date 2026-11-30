@@ -102,7 +102,7 @@ callout, and the account line says so. An older server's `accountLinkSaved` alon
 
 **Add a passkey or login** calls `sign_in` (`passkey.ts`): a short-lived, authenticated website request, an
 optional step. On granttap.com the person gives this computer's automatic account its first passkey or login,
-or signs it in to an account they already have (an automatic account is merged into it); the site returns a machine
+or signs it in to an account they already have (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone); the site returns a machine
 token only to the local MCP watcher when it registered this computer anew, which saves it privately, checks
 it once (`verifyAccountLink`, which follows a merge or move) and, after the page moved on, tells
 `onAccountSignedIn` listeners (the tool process restarts its relay link). The QR pairing room and provider

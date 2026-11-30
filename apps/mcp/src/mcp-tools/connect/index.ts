@@ -23,7 +23,7 @@ const changes = {
 };
 
 const SIGN_IN = "Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this "
-  + "computer in to an existing account with its passkey or login (an automatic account is merged into it). Pairing "
+  + "computer in to an existing account with its passkey or login (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). Pairing "
   + "needs neither: with a GrantTap app that has QR sign-in, scanning the QR from connect signs this computer in; with an "
   + "older app, or a QR that carries no sign-in, this page is how this computer signs in. Use it when the person asks "
   + "to add a passkey or login, or to move this computer into an account they already have; connection_status shows "
