@@ -1,7 +1,10 @@
 import {ts} from '../../../support/common';
 
-/** Background work the chat started and has not heard back from, keyed by the launching tool call. */
-export type ClaudeBackgroundWork = {taskId?: string; until: number};
+/**
+ * Background work the chat started and has not heard back from, keyed by the launching tool call. `wakeup`: a
+ * ScheduleWakeup, which keeps `claude -p` running until it fires though nothing runs meanwhile.
+ */
+export type ClaudeBackgroundWork = {taskId?: string; until: number; wakeup?: true};
 /** The subscription window that refused the chat's last request. */
 export type ClaudeUsageLimit = {resetsAt: number; window?: string};
 export type ClaudeWaits = {background?: Record<string, ClaudeBackgroundWork>; limit?: ClaudeUsageLimit};
@@ -12,7 +15,9 @@ const LIMIT_STALE_MS = 3_600_000;
 const BASH_LAUNCH = /^Command running in background with ID: ([\w-]+)/;
 const AGENT_LAUNCH = /^Async agent launched/;
 const AGENT_ID = /agentId: ([\w-]+)/;
-const launched = new Map<string, {name: string; timeout?: number}>();
+/** ScheduleWakeup's answer; the chat is re-invoked when it fires, with no notification row. */
+const WAKEUP_SCHEDULED = /^Next wakeup scheduled for [^\n(]*\(in (\d+)s\)/;
+const launched = new Map<string, {name: string; timeout?: number; stop?: boolean}>();
 
 function text(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -27,12 +32,23 @@ function bound(name: string | undefined, timeout: unknown): number {
   return typeof timeout === 'number' && timeout > 0 ? Math.min(timeout, LONGEST_MS) : BASH_DEFAULT_MS;
 }
 
+/** A later wakeup replaces the one pending, and `stop` ends the loop: neither leaves an earlier one waiting. */
+function clearWakeups(waits: ClaudeWaits): void {
+  for (const [id, work] of Object.entries(waits.background ?? {})) if (work.wakeup) delete waits.background![id];
+}
+
 function noteLaunch(block: any, at: number, waits: ClaudeWaits): void {
   const id = String(block.tool_use_id ?? ''), body = text(block.content);
   if (!id || block.is_error === true) { if (id && waits.background) delete waits.background[id]; return; }
+  const call = launched.get(id);
+  if (call?.name === 'ScheduleWakeup') {
+    clearWakeups(waits);
+    const wakeup = call.stop ? null : WAKEUP_SCHEDULED.exec(body);
+    if (wakeup) (waits.background ??= {})[id] = {until: at + Math.min(Number(wakeup[1]) * 1_000, LONGEST_MS), wakeup: true};
+    return;
+  }
   const bash = BASH_LAUNCH.exec(body), agent = AGENT_LAUNCH.test(body) ? AGENT_ID.exec(body) : null;
   if (!bash && !AGENT_LAUNCH.test(body)) return;
-  const call = launched.get(id);
   const background = waits.background ??= {};
   background[id] = {taskId: bash?.[1] ?? agent?.[1], until: at + bound(call?.name ?? (bash ? 'Bash' : 'Agent'), call?.timeout)};
   const ids = Object.keys(background);
@@ -71,7 +87,8 @@ export function observeClaudeWaits(row: any, waits: ClaudeWaits): void {
     waits.limit = usageLimit(row);
     for (const block of Array.isArray(content) ? content : []) {
       if (block?.type === 'tool_use' && typeof block.id === 'string') {
-        launched.set(block.id, {name: String(block.name ?? ''), timeout: block.input?.timeout});
+        launched.set(block.id, {name: String(block.name ?? ''), timeout: block.input?.timeout,
+          ...(block.input?.stop === true ? {stop: true} : {})});
         while (launched.size > 512) launched.delete(launched.keys().next().value!);
       }
     }

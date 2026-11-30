@@ -31,6 +31,12 @@ Background commands are not bounded by the ceiling: Claude Code 2.1.330 waited f
 `sleep 90` past a 40-second ceiling. They hold the run until they end or the phone run's own six-hour
 deadline, as before.
 
+A `ScheduleWakeup` (Claude Code's self-paced `/loop` tool, which a chat may call outside `/loop`) also keeps
+`claude -p` running until it fires, up to an hour, with nothing running meanwhile. The catalog counts it as
+background work until then (`../../sessions/scan/claude/turn-state/waits.ts`; a later wakeup or `stop`
+replaces it), so a waiting message stops that run ten minutes after the turn as well. Before, on
+30 November 2026, a phone chat's next messages waited behind such a wakeup for over a quarter hour.
+
 The monitor log has one line per stop, naming the chat by the start of its id.
 
 Tests: `tests/background-wait.test.ts`, and `../survival/tests/adoption.test.ts` for a run taken over.

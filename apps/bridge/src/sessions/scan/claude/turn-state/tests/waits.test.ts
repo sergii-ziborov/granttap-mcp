@@ -132,3 +132,39 @@ test("a limit that reset more than an hour ago is no longer something the chat w
     assert.equal(session?.usageLimit, undefined, "the phone must not say it is continuing after a limit from last week");
   } finally { log.done(); }
 });
+
+test("a scheduled wakeup keeps claude -p running after the turn, so the chat waits on it until it fires", () => {
+  const wakeup = (offsetMs: number, id: string, input: Record<string, unknown>) =>
+    row("assistant", offsetMs, { role: "assistant", stop_reason: "tool_use",
+      content: [{ type: "tool_use", id, name: "ScheduleWakeup", input }] });
+  const log = transcript([
+    row("user", -20 * 60_000, { role: "user", content: "Synthetic request" }),
+    wakeup(-19 * 60_000, "toolu_wake1", { delaySeconds: 1200, prompt: "check the agents" }),
+    result(-19 * 60_000 + 500, "toolu_wake1", "Next wakeup scheduled for 15:13:00 (in 1225s). If you owe the user a status update this tick, write it now."),
+    wakeup(-12 * 60_000, "toolu_wake2", { delaySeconds: 1200, prompt: "check again" }),
+    result(-12 * 60_000 + 500, "toolu_wake2", "Next wakeup scheduled for 15:20:00 (in 1214s). If you owe the user a status update this tick, write it now."),
+    ended(-11 * 60_000),
+  ]);
+  try {
+    // On 30 November 2026 a phone chat's next messages waited behind such a wakeup.
+    assert.equal(parseClaudeFile(log.file)?.session?.backgroundTasks, 1, "the later wakeup replaces the earlier one");
+    appendFileSync(log.file, [
+      row("user", -10 * 60_000, { role: "user", content: "Synthetic follow-up" }),
+      wakeup(-9 * 60_000, "toolu_stop", { stop: true }),
+      result(-9 * 60_000 + 500, "toolu_stop", "Loop stopped."),
+      ended(-8 * 60_000),
+    ].join("\n") + "\n");
+    assert.equal(parseClaudeFile(log.file)?.session?.backgroundTasks, undefined, "stop leaves nothing to wait for");
+  } finally { log.done(); }
+});
+
+test("a wakeup that has fired no longer holds the chat", () => {
+  const log = transcript([
+    row("user", -30 * 60_000, { role: "user", content: "Synthetic request" }),
+    row("assistant", -29 * 60_000, { role: "assistant", stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "toolu_wake", name: "ScheduleWakeup", input: { delaySeconds: 600 } }] }),
+    result(-29 * 60_000 + 500, "toolu_wake", "Next wakeup scheduled for 14:50:00 (in 600s)."),
+    ended(-28 * 60_000),
+  ]);
+  try { assert.equal(parseClaudeFile(log.file)?.session?.backgroundTasks, undefined); } finally { log.done(); }
+});
