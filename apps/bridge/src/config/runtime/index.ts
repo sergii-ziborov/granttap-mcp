@@ -149,6 +149,12 @@ export function verifiableEngine(
   return path && sha256 ? { path, sha256 } : null;
 }
 
+/**
+ * Marks the defaults returned when the settings file exists but could not be read (an I/O error, not a missing
+ * or malformed file). Saving them would reset every chat's approval rule, so `saveRuntimeConfig` refuses.
+ */
+const UNREADABLE = Symbol("unreadable runtime config");
+
 export function loadRuntimeConfig(): RuntimeConfig {
   try {
     const raw = JSON.parse(readFileSync(runtimeConfigPath(), "utf8"));
@@ -178,8 +184,8 @@ export function loadRuntimeConfig(): RuntimeConfig {
       enginePath: parseEnginePath(raw.enginePath),
       engineSha256: parseEngineChecksum(raw.engineSha256),
     };
-  } catch {
-    return {
+  } catch (error) {
+    const defaults: RuntimeConfig = {
       ...DEFAULT_RUNTIME,
       sessionAccess: {},
       autoAcceptBySession: {},
@@ -193,6 +199,9 @@ export function loadRuntimeConfig(): RuntimeConfig {
       contextCompilerEnabled: false,
       cortexByProject: {},
     };
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code && code !== "ENOENT") Object.defineProperty(defaults, UNREADABLE, { value: true });
+    return defaults;
   }
 }
 
@@ -212,7 +221,11 @@ export function isContextCompilerEnabled(): boolean {
 }
 
 export function saveRuntimeConfig(cfg: Partial<RuntimeConfig>): void {
-  const merged: RuntimeConfig = { ...loadRuntimeConfig(), ...cfg };
+  const current = loadRuntimeConfig();
+  if (UNREADABLE in current || UNREADABLE in cfg) {
+    throw new Error("GrantTap could not read its settings file, so this change was not saved over it");
+  }
+  const merged: RuntimeConfig = { ...current, ...cfg };
   writePrivateFile(runtimeConfigPath(), JSON.stringify(merged, null, 2) + "\n");
 }
 
