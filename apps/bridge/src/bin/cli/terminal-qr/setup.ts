@@ -1,5 +1,5 @@
 import type { ComputerAccount } from "../../../account-pairing";
-import { CODEX_TRUST_INSTRUCTION } from "../../../install";
+import { CODEX_TRUST_INSTRUCTION, type InstallResult } from "../../../install";
 
 /**
  * What `granttap setup` did about pairing: `paired` (a QR was shown), `failed` (no QR could be made),
@@ -38,6 +38,24 @@ export async function setupPairing(deps: SetupPairingDeps): Promise<SetupPairing
   } catch {
     return "failed";
   }
+}
+
+/**
+ * Pairing first, then the background helper. The QR writes the pairing without touching the helper, so a helper
+ * started before it would begin with nothing to run, and a Linux service could give up before the pairing came.
+ * A pairing step that throws still leaves the helper installed.
+ */
+export async function pairThenInstallHelper<T>(pair: () => Promise<SetupPairing>, install: () => T):
+  Promise<{ pairing: SetupPairing; helper: T }> {
+  const pairing = await pair().catch((error: unknown) => { install(); throw error; });
+  return { pairing, helper: install() };
+}
+
+/** Why the background helper could not be installed: without it GrantTap does not start with this computer. */
+export function helperNote(helper: InstallResult): string[] {
+  return helper.status === "manual"
+    ? [`Background helper not installed, so GrantTap will not start by itself when you sign in to this computer: ${helper.detail}`]
+    : [];
 }
 
 export type SetupState = { paired: boolean; pairing: SetupPairing; codex: boolean; cursor: boolean; codexReady: boolean };

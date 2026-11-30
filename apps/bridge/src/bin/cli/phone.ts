@@ -54,8 +54,8 @@ async function main(): Promise<number> {
     ...(result.account.grant ? ["The scan pairs the phone and, with a GrantTap app that has QR sign-in, signs in with "
       + "no passkey; with an older app it only pairs (then run granttap sign-in). Show the QR only to the person at "
       + "this computer."] : []),
-    ...(helper?.status === "manual" || mcp.status === "manual"
-      ? ["Background connection needs attention. Run granttap setup after scanning."] : []),
+    ...[helper, mcp].flatMap(result => result?.status === "manual"
+      ? [`Background connection needs attention: ${result.detail} Run granttap setup after scanning.`] : []),
     "",
   ].join("\n"));
   const interrupt = stopOnInterrupt();

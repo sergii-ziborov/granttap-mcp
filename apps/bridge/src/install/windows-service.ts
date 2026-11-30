@@ -33,7 +33,10 @@ export function windowsTaskDefinition(job: WindowsJob, node: string, launcher: s
     '<?xml version="1.0" encoding="UTF-16"?>',
     '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
     `<RegistrationInfo><Description>GrantTap ${xml(version)} ${job}</Description></RegistrationInfo>`,
-    "<Triggers><TimeTrigger>", `<StartBoundary>${start}</StartBoundary>`,
+    // Started when this user signs in, and every minute after that if it is not running (IgnoreNew below), which
+    // also brings it back after it exits to reread a pairing or hand over to an updated runtime.
+    "<Triggers><LogonTrigger><Enabled>true</Enabled>", `<UserId>${xml(owner)}</UserId></LogonTrigger>`,
+    "<TimeTrigger>", `<StartBoundary>${start}</StartBoundary>`,
     "<Enabled>true</Enabled><Repetition><Interval>PT1M</Interval></Repetition>",
     "</TimeTrigger></Triggers>",
     `<Principals><Principal id="Author"><UserId>${xml(owner)}</UserId>`,
@@ -65,9 +68,19 @@ function owned(job: WindowsJob, data: string): boolean {
     && data.includes(`internal ${job === "http" ? "serve" : "monitor"}`);
 }
 
-function identity(): string | null {
+/**
+ * DOMAIN\user for the task. Node reads the environment as Unicode; whoami.exe writes in the console code page, so a
+ * non-Latin user name read back as UTF-8 would name nobody and schtasks would refuse the task. whoami is the fallback.
+ */
+export function windowsTaskUser(env: NodeJS.ProcessEnv = process.env,
+  whoami: () => string | null = whoamiUser): string | null {
+  const domain = env.USERDOMAIN?.trim(), user = env.USERNAME?.trim();
+  return domain && user ? `${domain}\\${user}` : whoami();
+}
+
+function whoamiUser(): string | null {
   const result = spawnSync("whoami.exe", [], { encoding: "utf8", windowsHide: true });
-  return result.status === 0 ? result.stdout.trim() : null;
+  return result.status === 0 ? result.stdout.trim() || null : null;
 }
 
 function taskFile(job: WindowsJob): string { return join(configDir(), `windows-${job}-task.xml`); }
@@ -90,7 +103,7 @@ export function installWindowsTask(job: WindowsJob, node: string, launcher: stri
   if (previous && !owned(job, previous)) {
     return { status: "manual", detail: `The existing ${names[job]} task is not owned by GrantTap.` };
   }
-  const owner = identity();
+  const owner = windowsTaskUser();
   if (!owner) return { status: "manual", detail: "Could not identify the current Windows user." };
   let version: string;
   try {
@@ -107,6 +120,7 @@ export function installWindowsTask(job: WindowsJob, node: string, launcher: stri
   const already = previousCommand === xml(node)
     && normalizedArgs === `"${launcher}" internal ${job === "http" ? "serve" : "monitor"}`
     && previous?.includes("<Interval>PT1M</Interval>") === true
+    && /<LogonTrigger[\s>]/.test(previous)
     && previous.includes(`<Description>GrantTap ${version} ${job}</Description>`);
   if (already && !forceReload && inspectWindowsTask(job).running) return { status: "already", detail: names[job] };
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -116,7 +130,10 @@ export function installWindowsTask(job: WindowsJob, node: string, launcher: stri
     encoding: "utf8", windowsHide: true,
   });
   unlinkSync(path);
-  if (created.status !== 0) return { status: "manual", detail: `${names[job]} could not be registered for this Windows user.` };
+  if (created.status !== 0) {
+    const reason = `${created.stderr ?? ""}`.trim().split(/\r?\n/)[0];
+    return { status: "manual", detail: `${names[job]} could not be registered for this Windows user${reason ? `: ${reason}` : "."}` };
+  }
   if (previous && (forceReload || !already)) {
     spawnSync("schtasks.exe", ["/End", "/TN", names[job]], { windowsHide: true });
   }

@@ -243,6 +243,21 @@ test("this computer shows its version, a waiting update in plain words, and unpa
   assert.equal(ui.calls.length, before, "the card cannot unpair; it shows the command");
 });
 
+test("a QR whose background helper could not be installed says so under the QR, with the commands to run", async t => {
+  const ui = await card(t, [live]);
+  assert.equal(ui.$("#helper-alert")!.classList.contains("hidden"), true);
+  ui.set({ status: "pairing", expiresAt: Date.now() + 60_000, backgroundHelper: "The user service manager refused it." });
+  ui.click("#refresh");
+  await ui.settle();
+  assert.equal(ui.$("#helper-alert")!.classList.contains("hidden"), false);
+  assert.equal(ui.$("#helper-alert")!.textContent, "GrantTap will not start by itself when you sign in to this computer: "
+    + "The user service manager refused it. Run npm install -g granttap-mcp, then granttap setup, in Terminal.");
+  ui.set({ status: "connected", expiresAt: null, backgroundHelper: undefined });
+  ui.click("#refresh");
+  await ui.settle();
+  assert.equal(ui.$("#helper-alert")!.classList.contains("hidden"), true);
+});
+
 test("the served card inlines its style and every script in order", () => {
   const html = connectionCardHtml();
   assert.equal(html.includes("{{STYLE}}") || html.includes("{{SCRIPT}}"), false);

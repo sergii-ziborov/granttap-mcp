@@ -46,3 +46,44 @@ test("failed service registration restores the previous owned unit and refuses u
   assert.equal(commands, 0); assert(readFileSync(path, "utf8").includes("unrelated"));
   assert.equal(installLinuxService("monitor", node, launcher, { ...options, uid: 0 }).status, "manual");
 });
+
+test("units name their working directory literally and are always started again, with no start limit", () => {
+  const root = "/home/someone/odd 100% dir";
+  const launcher = `${root}/lib/node_modules/granttap-mcp/bin/granttap-mcp.mjs`;
+  const monitor = linuxServiceDefinition("monitor", "/usr/bin/node", launcher, "/home/someone/config", "0.8.216");
+  const http = linuxServiceDefinition("http", "/usr/bin/node", launcher, "/home/someone/config", "0.8.216");
+  for (const unit of [monitor, http]) {
+    // systemd does not unquote WorkingDirectory=; a quoted path is not absolute and the unit does not load.
+    const workingDirectory = /^WorkingDirectory=(.*)$/m.exec(unit)?.[1];
+    assert.equal(workingDirectory, `${root.replace("%", "%%")}/lib/node_modules/granttap-mcp`);
+    assert.ok(workingDirectory?.startsWith("/"));
+    assert.match(unit, /^Restart=always$/m);
+    assert.match(unit, /^StartLimitIntervalSec=0$/m);
+    assert.doesNotMatch(unit, /StartLimitBurst|Restart=on-failure/);
+  }
+  assert.match(monitor, /^RestartSec=5$/m);
+  assert.match(http, /^RestartSec=30$/m);
+  assert.throws(() => linuxServiceDefinition("monitor", "/usr/bin/node", "/home/x /bin/granttap-mcp.mjs", "/home/x"),
+    /Invalid character/, "edge whitespace systemd would strip is refused");
+});
+
+test("an npx run is told how to install, and the test switch writes the unit without reaching systemd", t => {
+  const root = mkdtempSync(join(tmpdir(), "granttap-systemd-"));
+  const previous = process.env.GRANTTAP_SKIP_LAUNCHCTL;
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.GRANTTAP_SKIP_LAUNCHCTL; else process.env.GRANTTAP_SKIP_LAUNCHCTL = previous;
+  });
+  const npx = installLinuxService("monitor", process.execPath, "/home/x/.npm/_npx/1a2b/node_modules/granttap-mcp/bin/granttap-mcp.mjs",
+    { directory: root, uid: 1000, configDirectory: root, command: () => assert.fail("no systemctl for an npx run") });
+  assert.equal(npx.status, "manual");
+  assert.match(npx.detail, /npm install -g granttap-mcp and run granttap setup/);
+  mkdirSync(join(root, "bin")); writeFileSync(join(root, "package.json"), '{"version":"0.8.77"}');
+  const launcher = join(root, "bin", "granttap-mcp.mjs");
+  writeFileSync(launcher, "launcher");
+  process.env.GRANTTAP_SKIP_LAUNCHCTL = "1";
+  const options = { directory: root, uid: 1000, configDirectory: root };
+  assert.equal(installLinuxService("monitor", process.execPath, launcher, options).status, "installed");
+  assert.match(readFileSync(join(root, "granttap-monitor.service"), "utf8"), /^Restart=always$/m);
+  assert.equal(installLinuxService("monitor", process.execPath, launcher, options).status, "already");
+});

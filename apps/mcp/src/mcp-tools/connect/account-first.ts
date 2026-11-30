@@ -40,6 +40,8 @@ async function issueQr(state: ConnectionState, options: ConnectOptions): Promise
     qrDataUrl: `data:image/png;base64,${png.toString("base64")}`,
     peerPublicKey: pairing.phoneCfg.myPublicKey,
     signsIn: pairing.account.grant,
+    // Making the QR also installs the background helper; when it cannot, the card and the text say why.
+    ...(pairing.monitor?.status === "manual" ? { helperProblem: pairing.monitor.detail } : {}),
   });
   resetRelay();
   void relay();
@@ -113,6 +115,9 @@ const SCAN_SIGNS_IN = " The scan pairs the phone and, with a GrantTap app that h
   + "the scan only pairs; sign_in then signs this computer in. Show the QR only to the person at this computer.";
 const PAIRED = "The GrantTap card shows the saved pairing room on this computer and last confirmed activity. Add another phone "
   + "to start a new enrollment attempt. A Mesh link shares Mesh only.";
+const HELPER = (detail: string) => `Background helper not installed, so GrantTap will not start by itself when the person `
+  + `signs in to this computer: ${detail} To fix it, the person runs npm install -g granttap-mcp and then granttap setup `
+  + "in a terminal on this computer (also on the GrantTap card).";
 
 /** What the person does with the QR on the card, what its scan does about the account, and the page when it cannot. */
 function scanStep(managed: boolean, qr: QrAccount | undefined, passkeyUrl: string | undefined): string {
@@ -149,14 +154,15 @@ function instructions(status: string, signedIn: boolean, managed: boolean, extra
 
 export function connectionResult(state: ConnectionState, caller?: CallingChat, extras: ResultExtras = {}): CallToolResult {
   const snapshot = caller ? state.snapshot(Date.now(), caller) : state.snapshot();
-  const { status, computer, relay, version, relayStatus, runtimeUpdates, phones, pendingUpdate, chat, accountLink } =
-    snapshot.structuredContent;
+  const { status, computer, relay, version, relayStatus, runtimeUpdates, phones, pendingUpdate, chat, accountLink,
+    backgroundHelper } = snapshot.structuredContent;
   const managed = thisComputerUsesManagedRelay();
   const details = [
     accountLine(accountLink, managed, status !== "disconnected"),
     phoneSummary(phones),
     pendingUpdate ? `Runtime ${pendingUpdate.version} is waiting: ${pendingUpdate.detail}` : undefined,
     chatStatusLine(chat),
+    backgroundHelper ? HELPER(backgroundHelper) : undefined,
   ].filter(Boolean).join("\n");
   return {
     ...snapshot,

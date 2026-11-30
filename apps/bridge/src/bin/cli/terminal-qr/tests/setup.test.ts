@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setupNextStep, setupPairing, type SetupPairingDeps, type SetupState } from "../setup";
+import {
+  helperNote, pairThenInstallHelper, setupNextStep, setupPairing, type SetupPairingDeps, type SetupState,
+} from "../setup";
 
 /** Setup's pairing step with fakes, and what it did: QRs shown and accounts ensured. */
 function step(overrides: Partial<SetupPairingDeps>) {
@@ -59,4 +61,23 @@ test("setup ends with the one next action: the scan first, then hooks, then read
     assert.doesNotMatch(step.replace("With a GrantTap app that has no QR sign-in yet, run granttap sign-in instead.", ""),
       /granttap sign-in|passkey/, "the passkey is optional and never the first step");
   }
+});
+
+test("the background helper is installed after the QR wrote the pairing, and also when pairing throws", async () => {
+  const order: string[] = [];
+  const done = await pairThenInstallHelper(async () => { order.push("pairing written"); return "paired"; },
+    () => { order.push("helper installed"); return { status: "installed" as const, detail: "unit" }; });
+  assert.deepEqual(order, ["pairing written", "helper installed"]);
+  assert.deepEqual(done, { pairing: "paired", helper: { status: "installed", detail: "unit" } });
+  let installed = 0;
+  await assert.rejects(pairThenInstallHelper(async () => { throw new Error("relay"); }, () => { installed++; }), /relay/);
+  assert.equal(installed, 1);
+});
+
+test("setup says why the helper is missing, and nothing when it is installed", () => {
+  assert.deepEqual(helperNote({ status: "installed", detail: "x" }), []);
+  assert.deepEqual(helperNote({ status: "already", detail: "x" }), []);
+  assert.deepEqual(helperNote({ status: "manual", detail: "GrantTap runs from npm's temporary npx cache." }),
+    ["Background helper not installed, so GrantTap will not start by itself when you sign in to this computer: "
+      + "GrantTap runs from npm's temporary npx cache."]);
 });

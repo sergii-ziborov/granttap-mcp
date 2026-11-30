@@ -89,6 +89,10 @@ function render(value) {
   $("status").textContent = statusText(state);
   show("pairing", Boolean(pairingText));
   if (pairingText) [$("heading").textContent, $("detail").textContent] = pairingText;
+  // Making this QR could not install the background helper: the phone pairs, but GrantTap will not start by itself.
+  $("helper-alert").textContent = state.backgroundHelper ? "GrantTap will not start by itself when you sign in to this "
+    + `computer: ${state.backgroundHelper} Run npm install -g granttap-mcp, then granttap setup, in Terminal.` : "";
+  show("helper-alert", Boolean(state.backgroundHelper));
   show("connect", state.status === "disconnected");
   show("new-qr", state.status === "expired");
   show("actions-section", paired);

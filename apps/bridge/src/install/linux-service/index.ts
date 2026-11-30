@@ -20,6 +20,17 @@ function command(args: string[]): { status: number | null } {
   return spawnSync("/usr/bin/systemctl", ["--user", ...args], { stdio: "ignore", timeout: 10_000 });
 }
 
+/**
+ * `GRANTTAP_SKIP_LAUNCHCTL=1`, the switch tests set to keep away from the live service manager, writes the unit
+ * as setup would and reaches no user manager: changes report success, and nothing reports as running.
+ */
+function skippedCommand(args: string[]): { status: number | null } {
+  return { status: args[0] === "is-active" || args[0] === "is-enabled" ? 1 : 0 };
+}
+
+const NPX_CACHE = "GrantTap runs from npm's temporary npx cache, which a Linux service cannot start from. Install it "
+  + "with npm install -g granttap-mcp and run granttap setup.";
+
 function readOwned(job: LinuxJob, path: string): string | null {
   let metadata;
   try { metadata = lstatSync(path); } catch (error) {
@@ -75,12 +86,12 @@ function writeUnit(path: string, contents: string): void {
 export function installLinuxService(job: LinuxJob, node: string, launcher: string, options: LinuxServiceOptions = {}): InstallResult {
   if ((options.uid ?? process.getuid?.()) === 0) return { status: "manual", detail: "Install GrantTap as your regular Linux user." };
   const path = linuxServicePath(job, options.directory), name = linuxServiceName(job);
-  const run = options.command ?? command;
+  const run = options.command ?? (process.env.GRANTTAP_SKIP_LAUNCHCTL === "1" ? skippedCommand : command);
+  if (launcher.replaceAll("\\", "/").includes("/_npx/")) return { status: "manual", detail: NPX_CACHE };
   let before: string | null;
   let definition: string;
   try {
     accessSync(node, constants.X_OK); accessSync(launcher, constants.R_OK);
-    if (launcher.replaceAll("\\", "/").includes("/_npx/")) throw new Error("A stable GrantTap installation is required");
     before = readOwned(job, path);
     const version: unknown = JSON.parse(readFileSync(join(dirname(launcher), "..", "package.json"), "utf8")).version;
     if (typeof version !== "string") throw new Error("Installed GrantTap version is missing");

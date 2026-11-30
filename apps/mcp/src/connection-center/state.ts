@@ -68,6 +68,9 @@ export const connectionOutput = {
   qrSignsIn: z.boolean().optional().describe("While a QR is on the card: true when it carries a one-time account grant, "
     + "so its scan can also sign in; false when it only pairs (no grant: an own relay, or GrantTap's account service "
     + "gave none)"),
+  backgroundHelper: z.string().optional().describe("While a QR is on the card: why the background helper, which starts "
+    + "GrantTap with this computer, could not be installed when the QR was made (for example a run from npm's temporary "
+    + "npx cache, or a user service manager that refused it); fixed with npm install -g granttap-mcp and granttap setup"),
 };
 
 export type PendingCode = {
@@ -78,6 +81,8 @@ export type PendingCode = {
   qrDataUrl: string;
   /** The sealed mailbox carries a one-time account grant (`OneTimePairing.account.grant`). */
   signsIn?: boolean;
+  /** Why the background helper could not be installed when this QR was made (`OneTimePairing.monitor`). */
+  helperProblem?: string;
 };
 
 /** Ephemeral transfer material never enters logs, structured output, or disk. */
@@ -128,6 +133,7 @@ export class ConnectionState {
         pendingUpdate: pendingRuntimeUpdate(packageVersion()) ?? null,
         chat: chatStatus(config?.room, caller),
         ...(code && code.signsIn !== undefined ? { qrSignsIn: code.signsIn } : {}),
+        ...(code?.helperProblem ? { backgroundHelper: code.helperProblem } : {}),
       },
       _meta: { granttap: code ? { pairingUri: code.pairingUri, qrDataUrl: code.qrDataUrl } : {} },
     };

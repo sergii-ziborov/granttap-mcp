@@ -107,8 +107,8 @@ test("published launcher resolves hoisted dependencies and runs setup/serve in i
   const setup = run(["setup", "--engine", engine]);
   assert.equal(setup.status, 0, setup.stderr);
   assert.match(setup.stdout, /Project Governance\s+Ready/);
-  const helperState = process.platform === "darwin" ? "Ready" : "Needs attention";
-  assert.match(setup.stdout, new RegExp(`Background helper\\s+${helperState}`));
+  // macOS and Linux write their helper under the test switch without reaching launchd or systemd; Windows has none.
+  if (process.platform !== "win32") assert.match(setup.stdout, /Background helper\s+Ready/);
   assert.match(setup.stdout, /Claude Code\s+(?:Authorize in Claude Code|Not installed)/);
   assert.match(setup.stdout, /Codex\s+(?:Needs connection|Not installed)/);
   assert.match(

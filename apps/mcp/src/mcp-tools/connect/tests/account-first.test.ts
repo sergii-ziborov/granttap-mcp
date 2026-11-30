@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -16,6 +16,8 @@ import { resetRelay } from "../relay";
 import { resetPasskeyAccountLink } from "../../../connection-center/passkey";
 import { AccountPollLease } from "../../../../../bridge/src/account-recovery/lease";
 import { desktopStatusSnapshot } from "../../../status/desktop-status";
+import { ConnectionState } from "../../../connection-center/state";
+import { connectionResult } from "../account-first";
 
 const PAGE = /^https:\/\/granttap\.com\/connect#request=[0-9a-f-]{36}$/;
 const MANAGED = "wss://relay.granttap.com";
@@ -229,4 +231,23 @@ test("a sign-in page the account service does not accept is an error that says s
   const { result, text } = await call("sign_in");
   assert.equal(result.isError, true);
   assert.equal(text, "GrantTap could not start the sign-in. Check that granttap.com is reachable and try again.");
+});
+
+test("a QR whose helper could not be installed says why, and what the person runs, while it is on the card", t => {
+  const { relayUrl } = computer(t);
+  paired(relayUrl);
+  const state = new ConnectionState();
+  const room = (JSON.parse(readFileSync(machineConfigPath(), "utf8")) as { room: string }).room;
+  const detail = "GrantTap runs from npm's temporary npx cache, which a Linux service cannot start from.";
+  state.remember({ room, expiresAt: Date.now() + 60_000, pairingUri: "u", qrDataUrl: "q", helperProblem: detail });
+  const shown = connectionResult(state);
+  assert.equal((shown.structuredContent as { backgroundHelper?: string }).backgroundHelper, detail);
+  assert.ok(textResult(shown).includes(`Background helper not installed, so GrantTap will not start by itself when the `
+    + `person signs in to this computer: ${detail} To fix it, the person runs npm install -g granttap-mcp and then `
+    + "granttap setup in a terminal on this computer"));
+  const later = connectionResult(state, undefined, {});
+  assert.ok(textResult(later).includes(detail), "connection_status repeats it while the QR is open");
+  state.remember({ room, expiresAt: Date.now() + 60_000, pairingUri: "u", qrDataUrl: "q" });
+  assert.equal("backgroundHelper" in (connectionResult(state).structuredContent ?? {}), false);
+  assert.doesNotMatch(textResult(connectionResult(state)), /Background helper/);
 });

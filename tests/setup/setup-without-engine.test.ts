@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -36,10 +36,16 @@ test("setup completes the helper, hooks and summary when no Engine can be prepar
   const hostEngine = ["/usr/local/bin/granttap-engine", "/opt/homebrew/bin/granttap-engine"].some(usableEngineBinary);
   const first = setup();
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, new RegExp(`Background helper\\s+${process.platform === "darwin" ? "Ready" : "Needs attention"}`));
+  // A Linux unit the user manager cannot load used to read as an expected "Needs attention" here.
+  if (process.platform !== "win32") assert.match(first.stdout, /Background helper\s+Ready/);
+  assert.doesNotMatch(first.stdout, /Background helper not installed/);
   assert.match(first.stdout, /Next: /);
   assert.ok(existsSync(join(directory, "cursor", "hooks.json")), "provider hooks are still installed");
   if (process.platform === "darwin") assert.ok(readdirSync(join(directory, "agents")).length > 0, "the helper is still installed");
+  if (process.platform === "linux") {
+    const unit = readFileSync(join(directory, "home", ".config", "systemd", "user", "granttap-monitor.service"), "utf8");
+    assert.match(unit, /^WorkingDirectory=\//m, "the unit names its working directory as systemd reads it");
+  }
   if (!hostEngine) {
     assert.match(first.stdout, /Project Governance\s+No engine found/);
     assert.match(first.stdout, /^Graph Engine unavailable on this computer: (?:Verified Engine download is unavailable|No verified Engine release is available for this computer yet)\. Graph and Project Governance stay off\.$/m);

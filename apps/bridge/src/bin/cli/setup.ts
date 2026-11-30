@@ -18,7 +18,7 @@ import { installHttpMcpService, waitForHttpMcpHealth } from "../../../../mcp/src
 import { accountLinkNow, accountStateLine, thisComputerUsesManagedRelay } from "../../../../mcp/src/status/account-status";
 import { accountLinkStatus, needsSignIn } from "../../account-link-state";
 import { ensureComputerAccount } from "../../account-pairing";
-import { setupNextStep, setupPairing, type SetupPairing } from "./terminal-qr/setup";
+import { helperNote, pairThenInstallHelper, setupNextStep, setupPairing, type SetupPairing } from "./terminal-qr/setup";
 
 const SETUP_USAGE = [
   "Usage: granttap setup [--engine <path>]",
@@ -106,7 +106,6 @@ async function main(): Promise<void> {
   // up in the same run rather than needing a second one. A missing Engine never
   // stops the helper, HTTP service, Codex trust or pairing below.
   const engine = await prepareSetupEngine(explicitEngine);
-  const helper = installMonitorHelper();
   let httpService: InstallResult | null = null;
   let cursorConfig: InstallResult | null = null;
   const mcpClientInstalled = before.agents.some((item) => item.installed);
@@ -121,7 +120,7 @@ async function main(): Promise<void> {
     }
   }
   const codexTrust = await refreshCodexHooks(true);
-  const pairingResult = await pairIfNeeded();
+  const { pairing: pairingResult, helper } = await pairThenInstallHelper(pairIfNeeded, installMonitorHelper);
   const paired = isMachineConfigured();
   const installed = new Set(before.agents.filter((item) => item.installed).map((item) => item.agent));
   const cursorReady = cursorHook.status !== "manual"
@@ -151,6 +150,7 @@ async function main(): Promise<void> {
     `Project Governance  ${engine.declaration ? "Ready" : "No engine found"}`,
     "",
     ...engineNote(engine),
+    ...helperNote(helper),
     setupNextStep({ paired, pairing: pairingResult, codex: installed.has("codex"), cursor: before.cursor.installed,
       codexReady: codexHooksReady(codexTrust.hooks) }),
     "",

@@ -80,6 +80,12 @@ grant and the snapshot says so as `qrSignsIn`; a QR GrantTap's account service g
 service, the rate limit, no answer) reads "This QR only pairs", and `connect` then also returns the sign-in
 page (`passkeyUrl`).
 
+**The helper behind the QR.** Making the QR also installs the background helper, which starts GrantTap with
+this computer (a LaunchAgent, a per-user systemd unit, or a Task Scheduler task). When it cannot, for example a
+run from npm's temporary `npx` cache or a user service manager that refuses it, `state.ts` keeps the installer's
+reason with the open QR and the snapshot says it as `backgroundHelper`: the card shows it under the QR with
+`npm install -g granttap-mcp` and `granttap setup`, and the tool text says the same. The phone still pairs.
+
 **The account callout** (`account.js`) reads `accountLink` on a paired computer on GrantTap's relay: `none`
 ("This computer is not signed in") and `revoked` ("Signed out of GrantTap", with the server's reason) show
 **Show a QR**, which calls `connect`: it gives this computer an automatic account and shows a reconnect QR

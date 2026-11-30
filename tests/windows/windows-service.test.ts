@@ -3,7 +3,9 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { inspectWindowsTask, installWindowsTask, restoreWindowsTask, snapshotWindowsTask, windowsTaskDefinition } from "../../apps/bridge/src/install/windows-service";
+import {
+  inspectWindowsTask, installWindowsTask, restoreWindowsTask, snapshotWindowsTask, windowsTaskDefinition, windowsTaskUser,
+} from "../../apps/bridge/src/install/windows-service";
 
 test("Cursor marketplace uses the orange GrantTap mark", () => {
   const root = join(import.meta.dirname, "../..");
@@ -21,6 +23,17 @@ test("Windows service restarts after logon and a crashed process without elevati
   assert.match(definition, /<Command>C:\\Program Files\\nodejs\\node\.exe<\/Command>/);
   assert.match(definition, /<WorkingDirectory>C:\\Users\\Alice\\AppData\\Roaming\\npm\\node_modules\\granttap-mcp<\/WorkingDirectory>/);
   assert.match(definition, /internal serve/);
+  // Started at this user's sign-in, not only by the minute trigger.
+  assert.match(definition, /<Triggers><LogonTrigger><Enabled>true<\/Enabled>\n<UserId>TestUser<\/UserId><\/LogonTrigger>\n<TimeTrigger>/);
+  assert.match(windowsTaskDefinition("monitor", "C:\\node.exe", "C:\\g\\bin\\granttap-mcp.mjs", "PC\\Сергій & Co"),
+    /<UserId>PC\\Сергій &amp; Co<\/UserId><\/LogonTrigger>/);
+});
+
+test("the task names the user from the Unicode environment, and asks whoami only without it", () => {
+  const whoami = () => "garbled\uFFFD";
+  assert.equal(windowsTaskUser({ USERDOMAIN: "DESKTOP-7Q", USERNAME: "Сергій" }, whoami), "DESKTOP-7Q\\Сергій");
+  assert.equal(windowsTaskUser({ USERNAME: "Сергій" }, whoami), "garbled\uFFFD");
+  assert.equal(windowsTaskUser({ USERDOMAIN: " ", USERNAME: "x" }, () => null), null);
 });
 
 test("Windows installer preserves foreign tasks, registers a reusable user job, and rolls back only its own", {
@@ -70,6 +83,10 @@ if (args[0] === '/Query') {
   assert.deepEqual(inspectWindowsTask("http"), { configured: true, running: true });
   assert.equal(installWindowsTask("http", node, launcher).status, "already");
   assert.match(snapshotWindowsTask("http") ?? "", /InteractiveToken/);
+  // A task registered before the logon trigger existed is registered again with it.
+  writeFileSync(record, readFileSync(record, "utf8").replace(/<LogonTrigger>[\s\S]*?<\/LogonTrigger>\n?/, ""));
+  assert.equal(installWindowsTask("http", node, launcher).status, "installed");
+  assert.match(snapshotWindowsTask("http") ?? "", /<LogonTrigger>/);
   writeFileSync(join(root, "package.json"), '{"version":"0.8.16"}');
   assert.equal(installWindowsTask("http", node, launcher).status, "installed");
   assert.match(snapshotWindowsTask("http") ?? "", /GrantTap 0\.8\.16 http/);
