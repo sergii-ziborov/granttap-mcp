@@ -1,6 +1,6 @@
 /** Per-user Windows Task Scheduler jobs for the loopback MCP and phone monitor. */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { configDir } from "../config";
 import type { InstallResult } from ".";
@@ -155,4 +155,43 @@ export function restoreWindowsTask(job: WindowsJob, previous: string | null): bo
   const restored = spawnSync("schtasks.exe", ["/Create", "/TN", names[job], "/XML", path, "/F"], { windowsHide: true });
   unlinkSync(path);
   return restored.status === 0 && spawnSync("schtasks.exe", ["/Run", "/TN", names[job]], { windowsHide: true }).status === 0;
+}
+
+/** Where the phone monitor writes what it says on Windows: `logs/monitor.log` in the GrantTap config directory. */
+export function windowsMonitorLogPath(dir = configDir()): string { return join(dir, "logs", "monitor.log"); }
+
+/**
+ * Task Scheduler starts the monitor with no console, so everything it wrote to stderr was lost and a PC that
+ * stopped publishing said nothing about why. Each write now also goes to a log file with its time; past `limit`
+ * bytes the file moves to `monitor.log.1` (replacing the older one) and a new one starts. Returns the undo.
+ */
+export function teeStderrToFile(path = windowsMonitorLogPath(), stream: NodeJS.WriteStream = process.stderr,
+  limit = 5 * 1024 * 1024): () => void {
+  try { mkdirSync(dirname(path), { recursive: true, mode: 0o700 }); } catch { return () => {}; }
+  let size = 0;
+  try { size = statSync(path).size; } catch { /* a first run has no log yet */ }
+  const write = stream.write;
+  stream.write = function (this: NodeJS.WriteStream, chunk: unknown, ...rest: unknown[]) {
+    try {
+      const text = typeof chunk === "string" ? chunk : Buffer.from(chunk as Uint8Array).toString("utf8");
+      const line = `${new Date().toISOString()} ${text}${text.endsWith("\n") ? "" : "\n"}`;
+      const bytes = Buffer.byteLength(line);
+      if (size > 0 && size + bytes > limit) { renameSync(path, `${path}.1`); size = 0; }
+      appendFileSync(path, line, { mode: 0o600 });
+      size += bytes;
+    } catch { /* a full disk or a locked file must not stop the monitor */ }
+    return (write as (...args: unknown[]) => boolean).call(this, chunk, ...rest);
+  } as NodeJS.WriteStream["write"];
+  return () => { stream.write = write; };
+}
+
+/**
+ * Claude Code on Windows runs its commands in Git Bash, so a PC without Git for Windows starts no chat from the
+ * phone (seen on a PC on 30 November 2026). Setup says so; null when Git is there or this is not Windows.
+ */
+export function windowsGitNote(platform: string = process.platform, env: NodeJS.ProcessEnv = process.env,
+  gitFound = () => spawnSync("where.exe", ["git"], { windowsHide: true }).status === 0): string | null {
+  if (platform !== "win32" || env.CLAUDE_CODE_GIT_BASH_PATH || gitFound()) return null;
+  return "Git for Windows is not installed, and Claude Code on Windows needs it to run commands. "
+    + "Install it from https://git-scm.com/downloads/win, then run granttap setup again.";
 }

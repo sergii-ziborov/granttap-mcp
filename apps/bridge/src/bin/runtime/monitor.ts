@@ -22,12 +22,16 @@ import { startEndpointPublisher } from "../../device-network/directory";
 import { managedAdmissionOptions } from "../../managed-admission";
 import { publishStableNode } from "../../install/stable-node/index";
 import { startRuntimeWatchdog } from "../../runtime-watchdog";
+import { teeStderrToFile } from "../../install/windows-service";
 
 import { startTaskDispatchMonitor } from "../../task-dispatch/worker/monitor";
 import { startTaskNetworkMonitor } from '../../task-network/runtime';
 import { startTaskAutomations } from '../../task-automations';
 import { claimLinkRestart } from '../../monitor/relay-link';
 import { accountRefusalHint, startMonitorAccountRecovery } from '../../monitor/relay-link/account-phones';
+
+// Task Scheduler gives the Windows monitor no console; what it says also goes to logs/monitor.log in the config directory.
+if (process.platform === "win32" && !process.stderr.isTTY) teeStderrToFile();
 
 let client: RelayClient;
 let monitor: ReturnType<typeof startSessionMonitor>;
