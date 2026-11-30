@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { claudeObservation } from "../readers/claude";
-import { codexObservation, codexOutcome } from "../readers/codex";
+import { codexFirstModel, codexObservation, codexOutcome } from "../readers/codex";
 import { entriesObservation } from "../readers/entries";
 import { tailLines } from "../readers/shared";
 
@@ -158,4 +158,27 @@ test("a Claude call started in the background runs until the host's notice that 
 
   const forgotten = claudeObservation(started, [], Date.parse(at(1)) + 3 * 60 * 60_000);
   assert.deepEqual(forgotten.calls.filter(call => call.status === "run"), [], "a notice that never came stops counting after two hours");
+});
+
+test("a long Codex rollout keeps its model on the map although its tail holds no turn_context", () => {
+  const directory = mkdtempSync(join(tmpdir(), "granttap-live-codex-model-"));
+  const rollout = join(directory, "rollout.jsonl");
+  // On 30 November 2026 a few Codex turns were 5–6 MB: megabyte session_meta and world_state rows come first.
+  writeFileSync(rollout, rows(
+    { timestamp: at(1), type: "session_meta", payload: { id: "s", base_instructions: "x".repeat(1_200_000) } },
+    { timestamp: at(2), type: "turn_context", payload: { turn_id: "t1", cwd: "/tmp", model: "gpt-6.1-sol" } },
+    { timestamp: at(3), type: "world_state", payload: { state: "y".repeat(900_000) } },
+    { timestamp: at(4), type: "response_item", payload: { type: "function_call", name: "exec_command", call_id: "c1", arguments: "{}" } },
+  ).join("\n") + "\n");
+  const tail = tailLines(rollout, 768 * 1024) ?? [];
+  assert.equal(tail.some(line => line.includes("turn_context")), false);
+  assert.equal(codexObservation(tail).model, undefined, "the tail alone names no model");
+  assert.equal(codexFirstModel(rollout, 1), "gpt-6.1-sol");
+  const none = join(directory, "new.jsonl");
+  writeFileSync(none, rows({ timestamp: at(1), type: "session_meta", payload: { id: "n" } }).join("\n") + "\n");
+  assert.equal(codexFirstModel(none, 1), undefined);
+  writeFileSync(none, rows({ timestamp: at(1), type: "session_meta", payload: { id: "n" } },
+    { timestamp: at(2), type: "turn_context", payload: { model: "gpt-6.1-sol" } }).join("\n") + "\n");
+  assert.equal(codexFirstModel(none, 2), undefined, "a rollout without one yet is not read again at once");
+  assert.equal(codexFirstModel(none, 70_000), "gpt-6.1-sol", "but a minute later");
 });

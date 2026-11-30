@@ -8,7 +8,7 @@ import { activityForSession } from "../sessions/session-activity";
 import { localTaskTransfers } from "../task-transfer";
 import { pulseName } from "./classification/tools";
 import { claudeObservation } from "./readers/claude";
-import { codexObservation } from "./readers/codex";
+import { codexFirstModel, codexObservation } from "./readers/codex";
 import { entriesObservation } from "./readers/entries";
 import { emptyObservation, tailLines, type ObservedCall, type Observation } from "./readers/shared";
 
@@ -52,6 +52,13 @@ function claudeFallback(sessionId: string, now: number): string | undefined {
   return path;
 }
 
+/** The tail of a long rollout holds no `turn_context`; the model then comes from the rollout's first one. */
+function withCodexModel(observation: Observation, path: string): Observation {
+  if (observation.model) return observation;
+  const model = codexFirstModel(path);
+  return model ? { ...observation, model } : observation;
+}
+
 /** Where a chat's work is recorded, and the cheap revision that says whether it changed. */
 function sourceFor(session: SessionInfo, now: number): Source | undefined {
   const native = localTaskTransfers().nativeSession(session);
@@ -61,7 +68,7 @@ function sourceFor(session: SessionInfo, now: number): Source | undefined {
     const children = native.agent === "claude" ? recentChildren(path, native.sessionId, now) : [];
     return {
       revision: [path, ...children].map(file => `${file}\0${fileRevision(file)}`).join("\u0001"),
-      read: () => native.agent === "codex" ? codexObservation(tailLines(path, ROOT_BYTES) ?? [])
+      read: () => native.agent === "codex" ? withCodexModel(codexObservation(tailLines(path, ROOT_BYTES) ?? []), path)
         : claudeObservation(tailLines(path, ROOT_BYTES) ?? [], children.map(child => ({
           agentKey: basename(child, ".jsonl"), lines: tailLines(child, CHILD_BYTES) ?? [] }))),
     };

@@ -1,6 +1,50 @@
+import { closeSync, openSync, readSync } from "node:fs";
 import { codexContextReport } from "../../sessions/context-usage";
 import { classifyCall, modelName } from "../classification/tools";
 import { CallBook, failedStatus, parseRow, timeOf, type CallStatus, type Observation } from "./shared";
+
+/** How far into a rollout its first `turn_context` is looked for, and how much is read at a time. */
+const HEAD_LIMIT = 16 * 1024 * 1024, HEAD_CHUNK = 256 * 1024;
+const TURN_CONTEXT = '"type":"turn_context"';
+/** Found models are kept; a rollout with no `turn_context` yet is looked at again after a minute. */
+const firstModels = new Map<string, { model?: string; at: number }>();
+const MISS_RETRY_MS = 60_000;
+
+/**
+ * The model a rollout's first `turn_context` names. A Codex rollout of a few turns is already 5–6 MB (its
+ * session_meta and world_state rows are megabytes), so the tail the live map reads holds no `turn_context`
+ * and the map showed no model. Looked up once per rollout, without keeping its megabyte rows.
+ */
+export function codexFirstModel(path: string, now = Date.now()): string | undefined {
+  const known = firstModels.get(path);
+  if (known && (known.model || now - known.at < MISS_RETRY_MS)) return known.model;
+  let found: string | undefined, fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const chunk = Buffer.alloc(HEAD_CHUNK);
+    let carry = "";
+    for (let offset = 0; offset < HEAD_LIMIT && found === undefined;) {
+      const read = readSync(fd, chunk, 0, HEAD_CHUNK, offset);
+      if (read <= 0) break;
+      offset += read;
+      const text = carry + chunk.subarray(0, read).toString("utf8");
+      const at = text.indexOf(TURN_CONTEXT);
+      if (at < 0) { carry = text.slice(-TURN_CONTEXT.length); continue; }
+      // The row's own `model` comes before its next line; keep reading until that line is whole.
+      const end = text.indexOf("\n", at);
+      if (end < 0 && read === HEAD_CHUNK && text.length - at < HEAD_CHUNK) { carry = text.slice(text.lastIndexOf("\n", at) + 1); continue; }
+      const row = parseRow(text.slice(text.lastIndexOf("\n", at) + 1, end < 0 ? undefined : end));
+      found = modelName(row?.payload?.model) ?? modelName(/"model":"([^"]{1,64})"/.exec(text.slice(at, end < 0 ? undefined : end))?.[1]);
+      break;
+    }
+  } catch { /* An unreadable rollout simply has no model to show. */ } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  firstModels.delete(path);
+  firstModels.set(path, { model: found, at: now });
+  while (firstModels.size > 32) firstModels.delete(firstModels.keys().next().value!);
+  return found;
+}
 
 const CALLS = new Set(["function_call", "custom_tool_call", "local_shell_call"]);
 const OUTPUTS = new Set(["function_call_output", "custom_tool_call_output"]);
