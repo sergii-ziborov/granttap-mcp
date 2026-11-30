@@ -1,5 +1,5 @@
 import { configuredProjectMcpServers } from "../../../../bridge/src/mesh/catalog/project/configured-mcp";
-import { projectSharedSkills } from "../../../../bridge/src/capabilities/skills";
+import { meshSkills } from "../../../../bridge/src/capabilities/computer-skills";
 import { computerId } from "../../../../bridge/src/mesh/identity/computer";
 import { enrichMeshSnapshot } from "../../../../bridge/src/mesh/runtime/snapshot/enriched";
 import { localMeshStore } from "../../../../bridge/src/mesh/local-remote/local";
@@ -21,7 +21,7 @@ export async function desktopSelectedMesh(
     .filter((binding) => binding.endpointId === endpointId
       && binding.available && binding.localPathHint)
     .map((binding) => binding.localPathHint!);
-  const skills = projectSharedSkills(workspaces, endpointId).slice(0, 64);
+  const skills = meshSkills(workspaces, endpointId);
   const mcpServers = configuredProjectMcpServers(endpointId, workspaces).slice(0, 128);
   const local = MeshSnapshot.parse({
     ...snapshot,

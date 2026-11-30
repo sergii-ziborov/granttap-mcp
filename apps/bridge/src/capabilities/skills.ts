@@ -200,7 +200,7 @@ function skillDescription(header: string): string | undefined {
   return clipSkillText(parts.join(scalar.startsWith(">") ? " " : "\n"), 500);
 }
 
-function readSkillFile(path: string): {
+export function readSkillFile(path: string): {
   name: string;
   description?: string;
   version?: string;
