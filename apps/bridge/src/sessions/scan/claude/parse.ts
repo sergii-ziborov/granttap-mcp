@@ -27,6 +27,9 @@ import { createClaudeLineageCalls, promptLead, type LineageCalls, type LineageFa
 import { addTokenHour, combineTokenHours, createTokenHours, tokenHourRows, uniqueChildTokenHours,
   type TokenHour, type TokenHours } from "../../token-usage";
 
+/** Claude Code's own prompts around a usage limit: a grace notice, and the continue after it reset. */
+const LIMIT_PROMPT = /^(?:\[Usage limit reached; a short grace allowance remains|I hit my usage limit while you were working)/;
+
 type ClaudeParseState = ClaudeTurnClock & {
   sessionId: string;
   cwd?: string;
@@ -111,7 +114,9 @@ function applyClaudeLine(d: any, state: ClaudeParseState): void {
             : "";
     // Named by what the person wrote, without the host's wrappers around it.
     const clean = visibleUserText(raw).replace(/\s+/g, " ").trim();
-    if (clean) {
+    // Claude Code's own words around a usage limit are not what the chat is about; a chat continued after
+    // one was named "[Usage limit reached; a short…" or "I hit my usage limit while you…" (30 November 2026).
+    if (clean && !LIMIT_PROMPT.test(clean)) {
       state.title = clean.slice(0, 120);
       state.prompt = promptLead(clean);
     }
