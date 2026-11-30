@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { TaskDispatch } from '../../../../../packages/protocol/schema';
 import { TaskDispatchInbox, type StoredTaskDispatch } from '../index';
 import { queuedBehind } from './queue-depth';
+import { CREATION_ORDER, type TaskQueueOrder } from '../order/store';
+import { byPlace } from '../order/reorder';
 
 export interface TaskJobRemote {
   /** The relay state of a job; only its ID is read, so a job this computer never held can be asked about. */
@@ -30,6 +32,8 @@ export type WorkerOptions = {
    */
   deliver: (job: TaskDispatch, beforeStart: () => Promise<void>, peer: string,
     queued: () => number) => Promise<'accepted' | 'rejected'>;
+  /** The places the person gave queued jobs from the phone (`../order`). Without it, creation order. */
+  order?: TaskQueueOrder;
 };
 class DeferredLaunch extends Error {}
 const REFUSED_LOOKUP_MS = 10 * 60_000;
@@ -47,9 +51,8 @@ export class TaskDispatchWorker {
   async tick(now = Date.now()): Promise<void> {
     if (!this.options.connected()) return;
     const launched: Promise<void>[] = [];
-    const records = this.options.inbox.pendingRecords().sort((a, b) =>
-      Number(b.job.deliveryMode === 'immediate') - Number(a.job.deliveryMode === 'immediate')
-        || a.job.createdAt - b.job.createdAt);
+    const order = this.options.order?.read() ?? CREATION_ORDER;
+    const records = this.options.inbox.pendingRecords().sort(byPlace(order));
     const keyOf = (record: StoredTaskDispatch) => this.key(record.job, record.peerPublicKey);
     // A refusal is final for its message. It keeps holding the follow-ups that were already queued behind
     // it until the person cancels it; it used to hold every later message of the chat as well, for days.
@@ -74,7 +77,7 @@ export class TaskDispatchWorker {
       }
       if (this.conversations.has(key)) continue;
       this.conversations.add(key);
-      const work = this.process(record).catch(error => { this.options.onError?.(error); }).finally(() => {
+      const work = this.process(record, order.revision).catch(error => { this.options.onError?.(error); }).finally(() => {
         this.active.delete(record.job.jobId); this.conversations.delete(key);
       });
       this.active.set(record.job.jobId, work); launched.push(work);
@@ -86,7 +89,8 @@ export class TaskDispatchWorker {
     return this.options.conversationKey?.(job, peer) ?? job.sessionId ?? `new:${job.operation.agent ?? 'codex'}`;
   }
 
-  private async process(record: StoredTaskDispatch): Promise<void> {
+  /** `revision` is the order this pass sorted by; the job starts only while it still holds. */
+  private async process(record: StoredTaskDispatch, revision: number): Promise<void> {
     const { inbox, remote } = this.options, { job } = record;
     let claimId = record.claimId;
     if (record.phase === 'delivered' || record.phase === 'failed') return this.finish(record);
@@ -119,8 +123,8 @@ export class TaskDispatchWorker {
       const outcome = await this.options.deliver(job, async () => {
         if (!this.options.authorized(record.peerPublicKey)) throw new DeferredLaunch();
         inbox.ensureDurable(job.jobId);
-        claimId = inbox.reserveClaim(job.jobId);
-        if (!await remote.claim(job, claimId)) throw new DeferredLaunch();
+        claimId = this.takeTurn(job.jobId, revision);
+        if (!claimId || !await remote.claim(job, claimId)) throw new DeferredLaunch();
         if (record.phase === 'staged' && !inbox.transition(job.jobId, 'claimed')) throw new DeferredLaunch();
         if (!inbox.transition(job.jobId, 'running', { nativeAttemptId: `${process.pid}:${randomUUID()}` })) {
           throw new DeferredLaunch();
@@ -138,6 +142,15 @@ export class TaskDispatchWorker {
       this.options.onTerminal?.(job); return;
     }
     await this.finish(inbox.get(job.jobId));
+  }
+
+  /**
+   * The attempt is recorded under the order's lock, so a reorder from the phone either finds this job
+   * started or comes first; then the job waits for the next pass, which sorts the queue again.
+   */
+  private takeTurn(id: string, revision: number): string | undefined {
+    const reserve = () => this.options.inbox.reserveClaim(id);
+    return this.options.order ? this.options.order.takeTurn(revision, reserve) : reserve();
   }
 
   /**

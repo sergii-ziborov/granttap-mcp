@@ -49,6 +49,27 @@ continuation is not stuck behind an older message, and it is looked up on the re
 a cancellation from the phone still retires it. Send now, new tasks and continuations are never held.
 Regression cases: `../limit-queue-hold/tests/queue.test.ts`.
 
+## Order of a chat's queued messages
+
+The relay offers every queued job to this computer at once; `inbox.ts` keeps each one (`request.json` and
+its `events.jsonl` phases) until it is finished. `worker/index.ts` starts, per chat, the first job still
+waiting: one released with Send now, then the smallest place, then the job ID. A job's place is its
+creation time unless the person moved it from the phone after it arrived here.
+
+`task.queue.reorder` (`order/`, protocol in `packages/protocol/task-dispatch/reorder.ts`) names a chat's
+jobs from that phone in the order the person wants. The jobs listed trade the places they held, so jobs
+left out, and a message the phone moved before it reached this computer, keep their place among them.
+`order/store.ts` keeps the places in one file beside the queue (`.queue-order.json`), replaced whole and
+flushed under its lock, so the order outlives a monitor restart; an unreadable file means creation order.
+A job that started, was released with Send now, or is not held here for that chat and phone refuses the
+whole request (`started`, `missing`), and one that cannot be saved is refused as `unavailable`. The answer,
+to the asking phone only, lists the chat's jobs as they now stand, each with its place and whether it
+started, so the phone shows the computer's order. The worker records an attempt under the same lock and
+only while the order it sorted by is still current: a reorder either finds the job started or comes
+first, and then the job waits for the next pass. Computers that answer it say `taskQueueReorder: true` in
+`machine.heartbeat`; older ones drop the unknown message and older phones never send it.
+Regression cases: `order/tests/reorder.test.ts` and `order/tests/relay.test.ts`.
+
 ## License
 
 Licensed under the GrantTap Commercial Source License. See LICENSE and NOTICE.

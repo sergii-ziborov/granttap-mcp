@@ -21,6 +21,9 @@ import { continueStoppedWork, registerStoppedWorkHandler } from '../../backgroun
 import { phoneMessagesWaiting } from '../../reply/in-flight';
 import { messageWaitsBehindRun } from '../../reply/background-wait';
 import { queuedPhoneMessages } from './queue-depth';
+import { TaskQueueOrder } from '../order/store';
+import { reorderChatQueue } from '../order/reorder';
+import { registerTaskQueueReorder } from '../order/relay';
 
 /** The chat as this monitor last published it, from its live list or its history. */
 function listedSession(client: RelayClient, sessionId: string | undefined) {
@@ -73,8 +76,7 @@ function refusalCode(input: { client: RelayClient; room: string; orphans: Orphan
   return ORPHAN_CODE;
 }
 
-/** Only the persistent monitor advertises durable submission capability. */
-export function startTaskDispatchMonitor(input: {
+type DispatchMonitorInput = {
   config: PeerConfig; client: RelayClient; isLeader: () => boolean;
   peerAllowed: (peer: string) => boolean; publish: () => Promise<void>;
   remote?: TaskJobRemote; deliver?: WorkerOptions['deliver'];
@@ -82,12 +84,35 @@ export function startTaskDispatchMonitor(input: {
   held?: () => boolean;
   /** Counts a delivery as monitor work until its handler returns, so an update cannot cut it off. */
   track?: <T>(work: () => Promise<T>) => Promise<T>;
-}): () => void {
+};
+type ResolveJob = (job: TaskDispatch, peer: string) => ReturnType<typeof resolveTaskOriginJob>;
+
+/** Hands a queued job to its chat, or starts its new task, as monitor work. */
+function queuedDelivery(input: DispatchMonitorInput, resolve: ResolveJob,
+  track: NonNullable<DispatchMonitorInput['track']>): WorkerOptions['deliver'] {
+  return (original, beforeStart, peer, queued) => track(async () => {
+    // A continuation goes only to a chat that has not gone on since its limit stopped it.
+    const operation = original.operation;
+    if (operation.type === 'user.message' && limitContinuationUnwanted(operation,
+      () => dispatchSessionObservation(listedSession(input.client, operation.sessionId).session).session)) return 'rejected';
+    if (input.deliver) return input.deliver(original, beforeStart, peer, queued);
+    const job = resolve(original, peer).job;
+    if (!job || job.operation.type === 'user.message.continue') return 'rejected';
+    const outcome = job.operation.type === 'user.message'
+      ? await handleUserMessage(input.client, job.operation, beforeStart, peer, undefined, undefined, queued)
+      : (await handleTaskCreate(input.client, job.operation, beforeStart)).status;
+    void input.publish().catch(() => {});
+    return outcome;
+  });
+}
+
+/** Only the persistent monitor advertises durable submission capability. */
+export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => void {
   const inbox = new TaskDispatchInbox(join(configDir(), 'task-dispatch'), input.config.room);
-  const track = input.track ?? (work => work());
+  const order = new TaskQueueOrder(join(configDir(), 'task-dispatch'), input.config.room);
+  const track: NonNullable<DispatchMonitorInput['track']> = input.track ?? (work => work());
   const origins = localTaskOrigins();
-  const resolve = (job: Parameters<typeof resolveTaskOriginJob>[1], peer: string) =>
-    resolveTaskOriginJob(origins, job, input.config.room, peer);
+  const resolve: ResolveJob = (job, peer) => resolveTaskOriginJob(origins, job, input.config.room, peer);
   let stopped = false, maintainedAt = 0, refreshedAt = 0;
   const waitingSince = new Map<string, number>();
   const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: input.config });
@@ -98,12 +123,15 @@ export function startTaskDispatchMonitor(input: {
   const remote = input.remote ?? relayTaskJobRemote(input.config);
   const refusal = { client: input.client, room: input.config.room, told: new Set<string>(), orphans: new OrphanFollowUps(
     { registry: origins, relayState: jobId => remote.get({ jobId }), onError: error => reportFailure(error) }) };
-  const worker = new TaskDispatchWorker({ inbox, remote,
+  const keyOf = conversationKeyOf((job, peer) => resolve(job, peer).job);
+  registerTaskQueueReorder((request, peer) => stopped || !input.isLeader() || !peerAllowed(peer) ? undefined
+    : reorderChatQueue(request, { inbox, order, keyOf, peer }));
+  const worker = new TaskDispatchWorker({ inbox, remote, order,
     connected: () => !stopped && input.client.isConnected && input.isLeader(),
     authorized: peerAllowed,
     onTerminal: job => sender.confirmReceiverOutcome(job),
     onError: error => reportFailure(error),
-    conversationKey: conversationKeyOf((job, peer) => resolve(job, peer).job),
+    conversationKey: keyOf,
     validationCode: (job, peer, stagedAt) => refusalCode(refusal, job, peer, stagedAt, resolve(job, peer).state),
     limitHeld: (original, peer) => heldByLimit(input.client, resolve(original, peer).job),
     ready: (original, peer) => {
@@ -129,20 +157,7 @@ export function startTaskDispatchMonitor(input: {
       }
       return ready;
     },
-    deliver: (original, beforeStart, peer, queued) => track(async () => {
-      // A continuation goes only to a chat that has not gone on since its limit stopped it.
-      const operation = original.operation;
-      if (operation.type === 'user.message' && limitContinuationUnwanted(operation,
-        () => dispatchSessionObservation(listedSession(input.client, operation.sessionId).session).session)) return 'rejected';
-      if (input.deliver) return input.deliver(original, beforeStart, peer, queued);
-      const job = resolve(original, peer).job;
-      if (!job || job.operation.type === 'user.message.continue') return 'rejected';
-      const outcome = job.operation.type === 'user.message'
-        ? await handleUserMessage(input.client, job.operation, beforeStart, peer, undefined, undefined, queued)
-        : (await handleTaskCreate(input.client, job.operation, beforeStart)).status;
-      void input.publish().catch(() => {});
-      return outcome;
-    }),
+    deliver: queuedDelivery(input, resolve, track),
   });
   const reportFailure = queueFailureReporter().report;
   const tick = () => {
@@ -172,5 +187,6 @@ export function startTaskDispatchMonitor(input: {
   tick();
   return () => {
     stopped = true; clearInterval(interval); off(); registerLimitContinuationQueue(undefined); registerStoppedWorkHandler(undefined);
+    registerTaskQueueReorder(undefined);
   };
 }
