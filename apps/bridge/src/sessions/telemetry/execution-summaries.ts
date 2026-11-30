@@ -23,6 +23,7 @@ export function createExecutionSummaries() {
         row.durationMs = (row.durationMs ?? 0) + event.durationMs;
         row.durationCount = (row.durationCount ?? 0) + 1;
       }
+      addTokens(row, event.inputTokens, event.outputTokens);
       rows.set(key, row);
     },
     merge(summary: CapabilityExecutionSummary) {
@@ -37,9 +38,16 @@ export function createExecutionSummaries() {
         previous.durationCount = (previous.durationCount ?? 0) + summary.durationCount;
         previous.durationMs = (previous.durationMs ?? 0) + (summary.durationMs ?? 0);
       }
+      addTokens(previous, summary.inputTokens, summary.outputTokens);
     },
     rows: () => [...rows.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 128),
   };
+}
+
+/** Estimated tokens in and out, absent while none were counted. */
+function addTokens(row: CapabilityExecutionSummary, input: number | undefined, output: number | undefined): void {
+  if (input) row.inputTokens = (row.inputTokens ?? 0) + input;
+  if (output) row.outputTokens = (row.outputTokens ?? 0) + output;
 }
 
 export function budgetExecutionSummaries(rows: CapabilityExecutionSummary[],
