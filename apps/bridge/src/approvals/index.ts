@@ -19,7 +19,7 @@ import {
   type ApprovalRegistrationHandle,
 } from "./state";
 import { primeSessionKeys, sendSessionPayload } from "../host/session-keys";
-import { controllerPeerGate } from "../pairing/controllers";
+import { controllerRelayOptions } from "../pairing/controllers";
 import { applyNetworkRoute } from "../device-network/settings";
 import { managedAdmissionOptions } from "../managed-admission";
 import { attachApprovalCancellation } from "./cancellation";
@@ -51,7 +51,7 @@ export async function requestApproval(
   const timeoutMs = opts.timeoutMs ?? 60_000;
   const routed = applyNetworkRoute(cfg);
   const client = opts.client ?? new RelayClient(routed, {
-    ...managedAdmissionOptions(routed), peerAllowed: controllerPeerGate(cfg) });
+    ...managedAdmissionOptions(routed), ...controllerRelayOptions(cfg) });
   const ownsClient = !opts.client;
   let cancelDecisionWait = () => {};
   const registration = registerPendingApproval(req);

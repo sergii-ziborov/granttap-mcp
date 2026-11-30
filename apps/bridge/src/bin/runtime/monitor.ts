@@ -16,7 +16,7 @@ import { meshSnapshotsAsync } from "../../mesh/runtime";
 import { publishedCatalog } from "../../session-catalog";
 import { recoverLocalGraphBindings } from "../../mesh/runtime/graph/binding-sync";
 import { startSessionMonitor } from "../../monitor";
-import { controllerPeerGate } from "../../pairing/controllers";
+import { controllerPeerGate, controllerRelayOptions } from "../../pairing/controllers";
 import { applyNetworkRoute } from "../../device-network/settings";
 import { startEndpointPublisher } from "../../device-network/directory";
 import { managedAdmissionOptions } from "../../managed-admission";
@@ -62,7 +62,7 @@ try {
     ...managedAdmissionOptions(cfg),
     autoReconnect: true,
     replayPath: join(configDir(), `replay-${cfg.room}.json`),
-    peerAllowed: controllerPeerGate(cfg),
+    ...controllerRelayOptions(cfg),
   });
   monitor = startSessionMonitor(client, { primary: process.env.GRANTTAP_MONITOR_PRIMARY === "1", config: cfg });
   // Runs the previous monitor left running hold their chats before any queued message is started.

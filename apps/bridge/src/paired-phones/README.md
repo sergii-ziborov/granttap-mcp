@@ -17,6 +17,10 @@ removing them, and the place a new phone takes when the computer is full.
   stops receiving sealed broadcasts at once in every running process, the first pairing included. Removing the
   first pairing hands its place to the remaining phone heard from most recently (a scanned one before an open
   QR). At least one phone always stays. The enrollment journal and presence entries of a removed key go too.
+- A phone not heard from for a day keeps its place but is no longer sealed every catalog, chat head and load
+  report. Broadcasts reach the first pairing and phones seen within 24 hours, while approvals and wakes still
+  reach every phone (`controllerRelayOptions` in `../pairing/controllers.ts`, rule in
+  `packages/core/outbound-scheduler`). Removing a stale phone still matters: it takes the key off approvals too.
 - `admission.ts` authorizes a new phone key against the pairing as it is on disk at that moment.
 - `device-actions.ts` carries out the phone's `device.manage` requests below.
 

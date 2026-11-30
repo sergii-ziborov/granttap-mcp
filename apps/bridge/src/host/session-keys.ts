@@ -1,4 +1,5 @@
 import { retainedPayloadOptions } from "../../../../packages/core/retained-state";
+import { broadcastReach } from "../../../../packages/core/outbound-scheduler/audience";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadSessionKeys, persistedSessionKey } from "./session-key-store";
@@ -91,7 +92,7 @@ async function sendScopedPayload(input: {
     key,
     purpose,
     createdAt: Date.now(),
-  }, to, { ttlMs: options.ttlMs, peerPublicKey: options.peerPublicKey,
+  }, to, { ttlMs: options.ttlMs, peerPublicKey: options.peerPublicKey, reach: broadcastReach(payload, options),
     ...(options.urgent ? { urgent: true } : {}), ...grantOptions });
   await client.sendSession(payload, sessionId, to, options);
 }

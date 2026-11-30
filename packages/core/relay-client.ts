@@ -4,7 +4,8 @@ import { RetainedStateLedger } from "./retained-state/ledger";
 import WebSocket from "ws";
 import { ManagedRelayLease, RelaySocketHealth, RelayReconnectBackoff, RelayConnectionNotifications, relayUpgradeHeaders } from "./socket-lifecycle";
 import { RelayLinkWatch, type LinkStuckReport } from "./socket-lifecycle/link-watch";
-import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload } from "./outbound-scheduler";
+import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, PeerAudience }
+  from "./outbound-scheduler";
 import { openRelayMessage, parseRelayControl, waitForRelayPayload, type UnreadableFrame } from "./relay-inbound";
 import { consumeTaskJobOffer, type TaskDispatchListener } from "./task-dispatch";
 import { Payload, type Role } from "../protocol/schema";
@@ -42,6 +43,10 @@ export class RelayClient {
   private readonly replay: RelayMessageAcceptance;
   /** Read state this connection already handed to the relay, which replays it to joining phones. */
   private readonly retainedSent = new RetainedStateLedger();
+  /** The phones a broadcast is sealed for: those that listen, not every key the pairing still accepts. */
+  private readonly audience = new PeerAudience({ allowed: key => this.peerIsAllowed(key),
+    peers: () => peerPublicKeys(this.cfg.peerPublicKey, this.cfg.extraPeerPublicKeys),
+    presence: () => this.opts.peerPresence?.(), joined: () => this.retainedSent.forget() });
 
   constructor(
     private readonly cfg: PeerConfig,
@@ -181,6 +186,7 @@ export class RelayClient {
     });
     if (!opened || opened.payload.type === "task.dispatch") return;
     const { env, payload, peerPublicKey, fingerprint } = opened;
+    this.audience.heardFrom(peerPublicKey);
     if (this.replay.hasAccepted(fingerprint)) {
       this.ackDelivery(env.deliveryId);
       return;
@@ -223,7 +229,8 @@ export class RelayClient {
       await this.sendToPeer(payload, options.peerPublicKey, options);
       return;
     }
-    await sendEncryptedPayload(this.frames, this.cfg, key => this.peerIsAllowed(key),
+    const audience = new Set(this.audience.peers(broadcastReach(payload, options)));
+    await sendEncryptedPayload(this.frames, this.cfg, key => audience.has(key),
       { payload, to, options: { ...options, recipientRouting: this.recipientRouting } });
   }
 
@@ -251,7 +258,7 @@ export class RelayClient {
       || !this.peerIsAllowed(peerPublicKey)) throw new Error("controller peer is not authorized");
     if (!this.frames) throw new Error("relay not connected");
     await this.frames.send(sealEnvelope({ ...this.cfg, peerPublicKey }, payload, this.otherRole(), { ...retainedPayloadOptions(payload), ...options, retainedState: this.retainedState, recipientRouting: this.recipientRouting }),
-      priorityControlPayload(payload.type) || options.urgent === true || options.wake === true);
+      directLane(payload, options));
   }
 
   setSessionKey(sessionId: string, key: string): void {
@@ -268,7 +275,9 @@ export class RelayClient {
    * would only spend upload. A reply to one phone is never skipped.
    */
   retainedUnchanged(payload: Payload, to: Role | "all" = this.otherRole(), peerPublicKey?: string): boolean {
-    return this.retainedState && !peerPublicKey && this.retainedSent.unchanged(payload, to);
+    if (!this.retainedState || peerPublicKey) return false;
+    this.audience.peers("listening"); // a phone that just came back holds no current copy: everything goes again
+    return this.retainedSent.unchanged(payload, to);
   }
 
   /** Add an independent authenticated-encryption layer for one task. */
@@ -279,7 +288,7 @@ export class RelayClient {
     options: SendOptions = {},
   ): Promise<void> {
     await this.send(sealSessionPayload(payload, sessionId, this.sessionKeys.get(sessionId)), to, { ...retainedPayloadOptions(payload), ...options,
-      urgent: options.urgent === true || priorityControlPayload(payload.type) });
+      urgent: options.urgent === true || priorityControlPayload(payload.type), reach: broadcastReach(payload, options) });
     if (this.retainedState && !options.peerPublicKey) this.retainedSent.remember(payload, to);
   }
 

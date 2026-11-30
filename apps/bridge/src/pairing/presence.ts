@@ -30,6 +30,12 @@ export function readPhoneLastSeenAt(): number | null {
   return typeof at === "number" && Number.isFinite(at) ? at : null;
 }
 
+/** Every phone's last-seen time in one read, for a broadcast deciding which phones it reaches. */
+export function readControllersLastSeen(): Map<string, number> {
+  return new Map(Object.entries(readPresence().controllers ?? {})
+    .filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])));
+}
+
 export function readControllerLastSeenAt(peerPublicKey: string): number | null {
   const at = readPresence().controllers?.[peerPublicKey];
   return typeof at === "number" && Number.isFinite(at) ? at : null;

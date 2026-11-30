@@ -11,7 +11,7 @@ import { applyPairingJoin } from "../../../../bridge/src/pairing";
 import { installMonitorHelper, reloadMonitorHelper } from "../../../../bridge/src/install";
 import { recordPhoneSeen } from "../../../../bridge/src/pairing/presence";
 import { completeEnrollment } from "../../connection-center/enrollment";
-import { confirmPendingController, controllerPeerGate } from "../../../../bridge/src/pairing/controllers";
+import { confirmPendingController, controllerRelayOptions } from "../../../../bridge/src/pairing/controllers";
 import { applyNetworkRoute } from "../../../../bridge/src/device-network/settings";
 import { startEndpointPublisher } from "../../../../bridge/src/device-network/directory";
 import { managedAdmissionOptions } from "../../../../bridge/src/managed-admission";
@@ -41,7 +41,7 @@ export async function relay(): Promise<RelayClient | null> {
     if (!client) {
       const config = applyNetworkRoute(loadConfig(machineConfigPath()));
       client = new RelayClient(config, { ...managedAdmissionOptions(config),
-        autoReconnect: true, peerAllowed: controllerPeerGate(config) });
+        autoReconnect: true, ...controllerRelayOptions(config) });
       client.onMessage((payload, peerPublicKey) => {
         if (payload.type === "pairing.join") {
           const result = applyPairingJoin(payload);
