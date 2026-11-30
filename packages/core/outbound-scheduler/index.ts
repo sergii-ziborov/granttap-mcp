@@ -4,6 +4,9 @@ import type { Payload, Role } from "../../protocol/schema";
 import { peerPublicKeys } from "../crypto";
 import { sealEnvelope } from "../relay-envelope";
 
+export { broadcastAudience, broadcastReach, PeerAudience, LISTENING_WINDOW_MS,
+  type BroadcastReach, type PeerPresence } from "./audience";
+
 type Job = { frame: string; bytes: number; resolve: () => void; reject: (error: Error) => void };
 const CLOSED = () => new Error("relay connection closed before delivery");
 export const MAX_QUEUED_BYTES = 8 * 1024 * 1024;
@@ -11,8 +14,12 @@ export const MAX_QUEUED_FRAMES = 2_048;
 /** A queued snapshot is replaceable: a newer frame takes its place rather than being refused. */
 const SUPERSEDED = () => new Error("relay outbound snapshot superseded by newer traffic");
 
-/** Bound bursts below the managed relay cap; explicit decisions precede replaceable snapshots. */
+/**
+ * Bound bursts below the managed relay cap. An answer sealed for the one phone that asked goes first, then
+ * explicit decisions and broadcast controls (catalogs, heartbeats), then replaceable snapshots.
+ */
 export class OutboundFrameQueue {
+  private answers: Job[] = [];
   private controls: Job[] = [];
   private snapshots: Job[] = [];
   private bytes = 0;
@@ -45,7 +52,8 @@ export class OutboundFrameQueue {
     return this.ingressWindow === undefined || this.sentFrames - this.receivedFrames < this.ingressWindow;
   }
 
-  send(frame: string, urgent = false): Promise<void> {
+  /** `true` is a control, `"answer"` an answer one phone waits on; anything else a replaceable snapshot. */
+  send(frame: string, urgent: boolean | "answer" = false): Promise<void> {
     if (this.closed) return Promise.reject(CLOSED());
     const bytes = Buffer.byteLength(frame);
     // The oldest replaceable snapshots make room; only a queue of decisions and answers is full.
@@ -57,7 +65,7 @@ export class OutboundFrameQueue {
     }
     if (this.full(bytes)) return Promise.reject(new Error("relay outbound queue is full"));
     return new Promise((resolve, reject) => {
-      (urgent ? this.controls : this.snapshots).push({ frame, bytes, resolve, reject });
+      (urgent === "answer" ? this.answers : urgent ? this.controls : this.snapshots).push({ frame, bytes, resolve, reject });
       this.bytes += bytes;
       this.schedule();
     });
@@ -67,7 +75,8 @@ export class OutboundFrameQueue {
   superseded = 0;
 
   private full(bytes: number): boolean {
-    return this.bytes + bytes > MAX_QUEUED_BYTES || this.controls.length + this.snapshots.length >= MAX_QUEUED_FRAMES;
+    return this.bytes + bytes > MAX_QUEUED_BYTES
+      || this.answers.length + this.controls.length + this.snapshots.length >= MAX_QUEUED_FRAMES;
   }
 
   cancel(): void {
@@ -75,7 +84,8 @@ export class OutboundFrameQueue {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.inFlight?.reject(CLOSED());
-    for (const job of [...this.controls, ...this.snapshots]) job.reject(CLOSED());
+    for (const job of [...this.answers, ...this.controls, ...this.snapshots]) job.reject(CLOSED());
+    this.answers = [];
     this.controls = [];
     this.snapshots = [];
     this.bytes = 0;
@@ -83,14 +93,14 @@ export class OutboundFrameQueue {
 
   private schedule(): void {
     if (this.closed || this.running || this.timer || !this.hasIngressCredit
-      || (!this.controls.length && !this.snapshots.length)) return;
+      || (!this.answers.length && !this.controls.length && !this.snapshots.length)) return;
     this.timer = setTimeout(() => { this.timer = undefined; void this.pump(); },
       Math.max(0, this.nextAt - performance.now()));
   }
 
   private async pump(): Promise<void> {
     if (this.closed || !this.hasIngressCredit) return;
-    const job = this.controls.shift() ?? this.snapshots.shift();
+    const job = this.answers.shift() ?? this.controls.shift() ?? this.snapshots.shift();
     if (!job) return;
     this.running = true;
     this.inFlight = job;
@@ -121,6 +131,14 @@ const PHONE_ANSWERS = new Set<Payload["type"]>(["session.image.chunk", "session.
 export const priorityControlPayload = (type: Payload["type"]) => type === "hello" || PHONE_ANSWERS.has(type)
   || type.startsWith("approval.") || type.startsWith("config.") || type.startsWith("pairing.") || type === "session.key.grant"
   || type === "delivery.receipt" || type === "sessions.status" || type === "machine.heartbeat" || type === "approvals.status";
+
+/**
+ * A control sealed for the one phone that asked (a `device.manage` status, its key grant, a chat's changes) is
+ * an answer it waits on with a short timeout: it goes ahead of broadcast controls such as catalogs, which on a
+ * busy Mac filled the control lane while the phone's "Refresh status" gave up after fifteen seconds.
+ */
+export const directLane = (payload: Payload, options: SendOptions): boolean | "answer" =>
+  priorityControlPayload(payload.type) || options.urgent === true || options.wake === true ? "answer" : false;
 
 export async function sendEncryptedPayload(queue: OutboundFrameQueue, config: PeerConfig,
   allowed: (key: string) => boolean,

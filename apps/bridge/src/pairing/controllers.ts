@@ -1,8 +1,10 @@
 /** A QR may authorize a new phone key only for its one-time enrollment window. */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PeerConfig } from "../../../../packages/core/relay-client";
+import type { PeerConfig, RelayClientOptions } from "../../../../packages/core/relay-client";
+import type { PeerPresence } from "../../../../packages/core/outbound-scheduler/audience";
 import { saveConfig } from "../config/access/pairing";
+import { readControllersLastSeen } from "./presence";
 import { writePrivateFile } from "../config/access/write-private";
 import { configDir, machineConfigPath } from "../config/runtime/paths";
 
@@ -76,6 +78,26 @@ export function controllerPeerGate(config: PeerConfig, now = Date.now): (peerPub
     const record = pending.find((item) => item.room === config.room && item.peerPublicKey === peerPublicKey);
     return record === undefined || record.expiresAt > now();
   };
+}
+
+/**
+ * What a machine-side RelayClient knows of its phones when it broadcasts, read once per broadcast: the first
+ * pairing as this room's file names it now, and each phone's last-seen time from `presence.json`,
+ * which the monitor and every MCP server write when a phone speaks. Broadcasts then reach only phones that
+ * listen (`packages/core/outbound-scheduler/audience.ts`); a phone that comes back says `hello` and is heard.
+ */
+export function controllerPresence(config: PeerConfig): () => PeerPresence | undefined {
+  return () => {
+    if (config.role !== "machine") return undefined;
+    const seen = readControllersLastSeen();
+    return { primary: liveRoomConfig(config)?.peerPublicKey ?? config.peerPublicKey,
+      lastSeenAt: (key) => seen.get(key) ?? null };
+  };
+}
+
+/** The options every machine-side RelayClient takes from its pairing: who may speak, and who listens. */
+export function controllerRelayOptions(config: PeerConfig): Pick<RelayClientOptions, "peerAllowed" | "peerPresence"> {
+  return { peerAllowed: controllerPeerGate(config), peerPresence: controllerPresence(config) };
 }
 
 /** A QR shown for this key is still open: its phone may not have scanned it yet. */

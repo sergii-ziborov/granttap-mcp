@@ -10,7 +10,7 @@ import {
 } from "../../approvals/state";
 import { isProviderEnabled, loadConfig, machineConfigPath } from "../../config";
 import { cursorRootSessionId } from "../../sessions/cursor";
-import { controllerPeerGate } from "../../pairing/controllers";
+import { controllerRelayOptions } from "../../pairing/controllers";
 import { applyNetworkRoute } from "../../device-network/settings";
 
 const SHELL_TOOLS = new Set([
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     try {
       const config = loadConfig(machineConfigPath());
       const routed = applyNetworkRoute(config);
-      const client = new RelayClient(routed, { ...managedAdmissionOptions(routed), peerAllowed: controllerPeerGate(config) });
+      const client = new RelayClient(routed, { ...managedAdmissionOptions(routed), ...controllerRelayOptions(config) });
       await client.connect();
       try {
         for (const { request, accepted } of cancelled) {

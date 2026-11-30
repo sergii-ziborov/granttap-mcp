@@ -6,7 +6,7 @@ import { applyNetworkRoute } from "../../../../bridge/src/device-network/setting
 import { observedComputerId } from "../../../../bridge/src/mesh/identity/computer";
 import { prepareMeshHandoff } from "../../../../bridge/src/mesh/runtime";
 import { readStoreState } from "../../../../bridge/src/mesh/store/state";
-import { controllerPeerGate } from "../../../../bridge/src/pairing/controllers";
+import { controllerRelayOptions } from "../../../../bridge/src/pairing/controllers";
 import { managedAdmissionOptions } from "../../../../bridge/src/managed-admission";
 
 type Prepare = (request: HandoffRequest) => Promise<boolean>;
@@ -14,7 +14,7 @@ type Prepare = (request: HandoffRequest) => Promise<boolean>;
 async function prepareThroughRelay(request: HandoffRequest): Promise<boolean> {
   const config = applyNetworkRoute(loadConfig(machineConfigPath()));
   const client = new RelayClient(config, { ...managedAdmissionOptions(config),
-    peerAllowed: controllerPeerGate(config) });
+    ...controllerRelayOptions(config) });
   try {
     await client.connect();
     return await prepareMeshHandoff(client, request);

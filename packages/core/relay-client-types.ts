@@ -1,4 +1,5 @@
 import type { TaskDispatchListener } from "./task-dispatch";
+import type { BroadcastReach, PeerPresence } from "./outbound-scheduler/audience";
 import type { Role } from "../protocol/schema";
 
 /** Public pairing material for one encrypted machine/phone endpoint. */
@@ -43,6 +44,11 @@ export type RelayClientOptions = {
   replayPath?: string;
   /** Refuse a revoked or expired controller before handling or sending payloads. */
   peerAllowed?: (peerPublicKey: string) => boolean;
+  /**
+   * The phones' recent activity, read once per broadcast, so a broadcast is sealed only for phones that
+   * listen (`outbound-scheduler/audience.ts`). Absent: every authorized peer hears every broadcast.
+   */
+  peerPresence?: () => PeerPresence | undefined;
 };
 
 export type SendOptions = {
@@ -71,4 +77,9 @@ export type SendOptions = {
   reliable?: boolean;
   /** Ask the relay for a content-neutral APNs wake. Never carries a message kind. */
   wake?: boolean;
+  /**
+   * Local only: which phones a broadcast reaches. Absent, it follows the payload (approvals and `wake`
+   * reach every phone the pairing accepts, the rest only phones that listen); a key grant takes its payload's.
+   */
+  reach?: BroadcastReach;
 };
