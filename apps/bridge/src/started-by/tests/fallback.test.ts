@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { transcriptParent } from "../attach";
 import { createClaudeLineageCalls, createCodexLineageCalls, type LineageFact } from "../facts";
@@ -106,4 +109,27 @@ test("a Codex chat's command is read from exec_command, shell and code-mode exec
     prompt: promptLead("Draw a lighthouse at dusk over a calm sea with gulls overhead") };
   assert.deepEqual(transcriptParent(grok, [parent, grok], T0 + 120_000), { agent: "codex", sessionId: "codex-parent-0001" },
     "a call still running is open for its child");
+});
+
+test("a script that reads its request from a file names that file, and the child is matched to the chat by it", (t) => {
+  // On 30 November 2026 a chat started three `claude -p` runs from a Python script reading each prompt from /tmp,
+  // and the phone listed them on their own.
+  const folder = mkdtempSync(join(tmpdir(), "granttap-prompt-file-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const request = "Обнови Cortex Loom на свежие версии Weavatrix, которые вышли сегодня, и прогони все проверки репозитория.";
+  writeFileSync(join(folder, "ask.txt"), request + "\nДальше подробности.\n");
+  const calls = createClaudeLineageCalls();
+  for (const row of [
+    { type: "assistant", timestamp: iso(T0), message: { content: [{ type: "tool_use", id: "toolu_py", name: "Bash", input: {
+      command: `cd ~/dev/cortex-loom && python3 -I -c 'import os, subprocess\nprompt = open("${folder}/ask.txt").read()\n`
+        + `subprocess.Popen([os.path.expanduser("~/.local/bin/claude"), "-p", prompt, "--output-format", "json"], start_new_session=True)'` } }] } },
+    { type: "user", timestamp: iso(T0 + 2_000), message: { content: [{ type: "tool_result", tool_use_id: "toolu_py", content: "started" }] } },
+  ]) calls.add(row);
+  const parent: LineageFact = { agent: "claude", sessionId: PARENT, cwd: "/Users/me/dev", startedAt: T0 - 3_600_000, calls: calls.snapshot() };
+  assert.deepEqual(parent.calls?.map((call) => call.targets), [["claude"]], "a provider path wrapped in a call still starts it");
+  const run = { ...child("5340413a-f7a5-4543-8c6b-fb33dd8cc0bd", T0 + 1_500, request), agent: "claude" as const };
+  assert.deepEqual(transcriptParent(run, [parent, run], NOW), { agent: "claude", sessionId: PARENT });
+  const other = { ...child("6340413a-f7a5-4543-8c6b-fb33dd8cc0bd", T0 + 1_500, "A different request about the engine and its vendored analyzer crate."),
+    agent: "claude" as const };
+  assert.equal(transcriptParent(other, [parent, other], NOW), undefined, "a file that holds another request links nothing");
 });

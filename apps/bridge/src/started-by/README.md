@@ -74,7 +74,9 @@ transcript, conservatively: by its request, and failing that by its folder.
 The scanners already read each chat's transcript row by row; while they do,
 they keep the commands that start another provider headless (Claude `Bash`
 calls, Codex `exec_command`, `shell` and code-mode `exec` calls), in one
-spelling with shell quoting and escapes dropped, with the time each ran: from
+spelling with shell quoting and escapes dropped (a call around a provider's
+path, `os.path.expanduser("~/.local/bin/claude")`, reads as that path), with
+the time each ran: from
 the call to its result, or for a Claude command sent to the background, until
 Claude's notification that it finished. At most 32 such commands of 8 KB per
 chat are held, in memory only. A script's argument list starts the provider it
@@ -85,8 +87,10 @@ all of these hold, and to none when more than one chat qualifies:
 
 - the child is headless and started in the last 48 hours;
 - its first request has at least 40 characters, and its first 64 (the whole
-  request when shorter) appear in the command: a script that fills a template
-  per picture keeps the template's opening;
+  request when shorter) appear in the command, or in a small file (256 KB at
+  most, at most eight per command) the command names by an absolute path: a
+  script that fills a template per picture keeps the template's opening, and
+  one that reads its prompt (`open("/tmp/ask.txt").read()`) names the file;
 - the command starts the child's provider headless;
 - the child started between 3 s before the command and 10 s after it ended (a
   command never seen to end counts for six hours);

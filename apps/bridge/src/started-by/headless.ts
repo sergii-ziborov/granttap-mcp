@@ -105,6 +105,9 @@ export function headlessRun(agent: LineageAgent, command: string): HeadlessRun {
   return promptRun(words, ["-p", "--prompt", "--print"], ["--resume", "--continue"]);
 }
 
+/** A call around one string literal, such as `os.path.expanduser("~/bin/claude")` or `Path('…')`. */
+const WRAPPED_STRING = /\b[A-Za-z_][\w.]*\(\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*\)/g;
+
 /** One command of a shell line: a pipeline stage, a list item, a subshell. */
 const SEGMENTS = /[;&|\n()]|\$\(|`/;
 
@@ -124,7 +127,9 @@ function searched(text: string, at: number): boolean {
  */
 export function headlessTargets(command: string): LineageAgent[] {
   const found = new Set<LineageAgent>();
-  const text = command.slice(0, 16_384);
+  // A provider path a script wraps in a call (`os.path.expanduser("~/.local/bin/claude")`) is that path: the
+  // call's parentheses would otherwise split it from its `-p` (30 November 2026).
+  const text = command.slice(0, 16_384).replace(WRAPPED_STRING, "$1");
   const quoted = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
   // A quoted request is one word to the shell, however many flags its text mentions; a quoted command
   // (`bash -lc "…"`, a code-mode call's string) is read as the command it is.

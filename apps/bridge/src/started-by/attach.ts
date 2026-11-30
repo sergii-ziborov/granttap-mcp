@@ -4,7 +4,8 @@
  * Three sources, in this order: a link already written down; a run a process sample captured, joined
  * to the session it started by provider, folder and start time (or by the id its command gave it);
  * and, for a run whose process was never seen, the parent's transcript: a command that starts the
- * child's provider headless, that carries the opening of the child's first request, and that was
+ * child's provider headless, that carries the opening of the child's first request (itself or in a small file
+ * it names), and that was
  * running when the child started, on the same computer; failing that, the one chat that started the
  * child's provider headless naming the child's own folder (`folders/`). A child that more than one chat
  * could have started is left unlinked. A session never names itself, and a link that would close a loop
@@ -22,6 +23,7 @@ import {
   type StartedByLink,
   type StartedRun,
 } from "./links";
+import { requestInNamedFile } from "./prompt-files";
 
 /** A session starts within this long of its process; its first record waits for the provider to load. */
 const RUN_BEFORE_MS = 5_000;
@@ -78,7 +80,8 @@ export function transcriptParent(child: LineageFact, facts: readonly LineageFact
     for (const call of parent.calls) {
       const end = call.endedAt ?? Math.min(now, call.startedAt + OPEN_CALL_MS);
       if (!call.targets.includes(child.agent) || child.startedAt < call.startedAt - CALL_BEFORE_MS
-        || child.startedAt > end + CALL_AFTER_MS || !call.command.includes(prompt.lead)) continue;
+        || child.startedAt > end + CALL_AFTER_MS
+        || !(call.command.includes(prompt.lead) || requestInNamedFile(call.command, prompt.lead))) continue;
       parents.set(startedByKey(parent), { agent: parent.agent, sessionId: parent.sessionId });
     }
   }
