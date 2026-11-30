@@ -1,50 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { generateKeyPair } from '../../../../../../packages/core/crypto';
-import type { TaskDispatch, TaskQueueReorder } from '../../../../../../packages/protocol/schema';
-import { TaskDispatchInbox } from '../../index';
-import { TaskDispatchWorker } from '../../worker';
-import { TaskQueueOrder, reorderChatQueue } from '..';
+import { ids, queueFixture as fixture } from './fixture';
 
-const room = 'queue-order-room';
-
-/** A computer's queue for one chat, opened again on demand as a restarted monitor would. */
-function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'granttap-queue-order-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const phone = generateKeyPair().publicKey, base = Date.now() - 60_000, relay = new Map<string, string>();
-  const open = () => ({ inbox: new TaskDispatchInbox(root, room), order: new TaskQueueOrder(root, room) });
-  let queue = open();
-  const job = (n: number, chat = 'chat', extra: Partial<TaskDispatch> = {}): TaskDispatch => ({
-    type: 'task.dispatch', jobId: `order-job-0${n}`, token: 'a'.repeat(64), sessionId: chat,
-    notBefore: base + n * 1_000, expiresAt: base + 86_400_000, createdAt: base + n * 1_000,
-    operation: { type: 'user.message', sessionId: chat, messageId: `order-message-0${n}`, text: `Synthetic ${n}`,
-      createdAt: base + n * 1_000 }, ...extra });
-  const stage = (n: number, chat = 'chat', peer = phone, extra: Partial<TaskDispatch> = {}) =>
-    queue.inbox.stage(job(n, chat, extra), peer);
-  const reorder = (order: number[], peer = phone, sessionId = 'chat') => reorderChatQueue({
-    type: 'task.queue.reorder', requestId: `reorder-${Math.random()}`, sessionId,
-    order: order.map(n => `order-job-0${n}`), createdAt: Date.now() } satisfies TaskQueueReorder,
-  { ...queue, keyOf: job => job.sessionId ?? 'new', peer });
-  const delivered: string[] = [];
-  /** `during` runs while a job is handed over, before its attempt is recorded. */
-  let during: ((job: TaskDispatch) => void) | undefined, after: ((job: TaskDispatch) => void) | undefined;
-  const worker = () => new TaskDispatchWorker({ ...queue, connected: () => true, authorized: () => true, ready: () => true,
-    remote: { get: async item => relay.get(item.jobId) ?? 'queued',
-      claim: async item => { relay.set(item.jobId, 'accepted'); return true; },
-      finish: async (item, outcome) => { relay.set(item.jobId, outcome); } },
-    deliver: async (item, beforeStart) => {
-      during?.(item); await beforeStart(); after?.(item); delivered.push(item.jobId); return 'accepted';
-    } });
-  const drain = async (passes: number) => { const running = worker(); for (let pass = 0; pass < passes; pass++) await running.tick(); };
-  return { base, phone, stage, reorder, delivered, drain, queue: () => queue, restart: () => { queue = open(); },
-    during: (hook: typeof during) => { during = hook; }, after: (hook: typeof after) => { after = hook; } };
-}
-
-const ids = (numbers: number[]) => numbers.map(n => `order-job-0${n}`);
 
 test("a chat's messages start in the order the person gave them, and the answer reports that order", async t => {
   const f = fixture(t);

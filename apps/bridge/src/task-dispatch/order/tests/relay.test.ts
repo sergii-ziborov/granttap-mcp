@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { generateKeyPair } from '../../../../../../packages/core/crypto';
-import type { TaskDispatch, TaskQueueReorder, TaskQueueReorderResult } from '../../../../../../packages/protocol/schema';
+import type { TaskDispatch, TaskQueueEdit, TaskQueueEditResult, TaskQueueReorder, TaskQueueReorderResult }
+  from '../../../../../../packages/protocol/schema';
 import { rememberPublishedCatalog } from '../../../session-catalog';
 import { TaskDispatchInbox } from '../../index';
 import { startTaskDispatchMonitor } from '../../worker/monitor';
-import { handleTaskQueueReorder } from '..';
+import { handleTaskQueueEdit, handleTaskQueueReorder } from '..';
 
 /** A paired computer's dispatch monitor, which a test can stop and start again over the same queue. */
 function computer(t: TestContext) {
@@ -20,12 +21,14 @@ function computer(t: TestContext) {
     deviceName: 'Fixture', senderId: 'fixture', myPublicKey: own.publicKey, mySecretKey: own.secretKey, peerPublicKey: phone };
   let incoming!: (job: TaskDispatch, key: string) => void;
   const answers: { value: TaskQueueReorderResult; session: string; options: unknown }[] = [];
+  const edits: { value: TaskQueueEditResult; session: string; options: unknown }[] = [];
   const client = { room: config.room, isConnected: true, setSessionKey: () => {}, send: async () => {},
     sendSession: async (value: { type: string }, session: string, _to: string, options: unknown) => {
       if (value.type === 'task.queue.reorder.result') answers.push({ value: value as TaskQueueReorderResult, session, options });
+      if (value.type === 'task.queue.edit.result') edits.push({ value: value as TaskQueueEditResult, session, options });
     },
     onTaskDispatch: (callback: typeof incoming) => { incoming = callback; return () => {}; } };
-  const relay = new Map<string, string>(), delivered: string[] = [];
+  const relay = new Map<string, string>(), delivered: string[] = [], texts: string[] = [];
   let stop = () => {};
   const start = (held: boolean) => {
     rememberPublishedCatalog(client as never, { type: 'sessions.status', machine: 'Fixture', sessions: [], generatedAt: Date.now() });
@@ -34,7 +37,9 @@ function computer(t: TestContext) {
       remote: { get: async job => relay.get(job.jobId) ?? 'queued',
         claim: async job => { relay.set(job.jobId, 'accepted'); return true; },
         finish: async (job, outcome) => { relay.set(job.jobId, outcome); } },
-      deliver: async (job, beforeStart) => { await beforeStart(); delivered.push(job.jobId); return 'accepted'; } });
+      deliver: async (job, beforeStart) => {
+        await beforeStart(); delivered.push(job.jobId); texts.push(job.operation.text); return 'accepted';
+      } });
   };
   t.after(() => {
     stop();
@@ -52,7 +57,7 @@ function computer(t: TestContext) {
     assert.ok(predicate());
   };
   const staged = () => new TaskDispatchInbox(join(root, 'task-dispatch'), config.room).pendingRecords().length;
-  return { client, phone, answers, delivered, offer, until, staged, start, stop: () => stop() };
+  return { client, phone, answers, edits, delivered, texts, offer, until, staged, start, stop: () => stop() };
 }
 
 const request = (order: number[], extra: Partial<TaskQueueReorder> = {}): TaskQueueReorder => ({
@@ -83,4 +88,32 @@ test('a phone reorders the queue its computer holds, hears back alone, and the o
   f.start(false);
   await f.until(() => f.delivered.length === 3);
   assert.deepEqual(f.delivered, ['relay-order-03', 'relay-order-01', 'relay-order-02']);
+});
+
+const edit = (n: number, text: string, extra: Partial<TaskQueueEdit> = {}): TaskQueueEdit => ({
+  type: 'task.queue.edit', requestId: `edit-${Math.random()}`, sessionId: 'chat', jobId: `relay-order-0${n}`, text,
+  createdAt: Date.now(), ...extra });
+
+test('a phone edits a queued message its computer holds, hears back alone, and the agent gets the new text', async t => {
+  const f = computer(t);
+  f.start(true);
+  for (const n of [1, 2]) f.offer(n);
+  await f.until(() => f.staged() === 2);
+  assert.equal(await handleTaskQueueEdit(f.client as never, edit(2, 'Rewritten'), generateKeyPair().publicKey), false,
+    'a phone that is not paired is not answered');
+  assert.equal(await handleTaskQueueEdit(f.client as never, edit(2, 'Stale', { createdAt: Date.now() - 180_000 }), f.phone),
+    false, 'a request the phone has given up on changes nothing');
+  assert.equal(f.edits.length, 0);
+  assert.equal(await handleTaskQueueEdit(f.client as never, edit(2, 'Rewritten'), f.phone), true);
+  const [answer] = f.edits;
+  assert.deepEqual([answer?.value.phase, answer?.value.job?.text], ['completed', 'Rewritten']);
+  assert.deepEqual([answer?.session, answer?.options], ['chat',
+    { peerPublicKey: f.phone, reliable: false, urgent: true, ttlMs: 30_000 }]);
+
+  f.stop();
+  assert.equal(await handleTaskQueueEdit(f.client as never, edit(1, 'Nobody'), f.phone), false,
+    'with no monitor holding the queue, nothing answers');
+  f.start(false);
+  await f.until(() => f.texts.length === 2);
+  assert.deepEqual(f.texts, ['Synthetic 1', 'Rewritten']);
 });

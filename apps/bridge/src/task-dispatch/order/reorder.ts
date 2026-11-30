@@ -9,6 +9,13 @@ export type ReorderContext = { inbox: TaskDispatchInbox; order: TaskQueueOrder; 
 
 /** Phases of a job this computer holds for its chat and has not finished. */
 const HELD = new Set(['staged', 'claimed', 'running']);
+export const heldHere = (record: StoredTaskDispatch) => HELD.has(record.phase);
+
+/** A job from this phone for the chat a request names: its own session, or the chat its new task became. */
+export function ownJob(sessionId: string, peer: string, keyOf: ChatKeyOf) {
+  return (record: StoredTaskDispatch) => record.peerPublicKey === peer
+    && (record.job.sessionId === sessionId || keyOf(record.job, record.peerPublicKey) === sessionId);
+}
 
 /**
  * The order jobs start in: one the person released with Send now first, then by place, then by ID, so
@@ -26,15 +33,18 @@ export function movable(record: StoredTaskDispatch): boolean {
   return record.phase === 'staged' && !record.claimId && record.job.deliveryMode !== 'immediate';
 }
 
+/** A held job as the phone is told about it: its message, its place and whether it started. */
+export function queueEntry(record: StoredTaskDispatch, view: QueueOrderView): TaskQueueEntry {
+  const operation = record.job.operation;
+  return { jobId: record.job.jobId, ...('messageId' in operation && operation.messageId
+    ? { messageId: operation.messageId } : {}), queuedAt: view.placeOf(record.job), started: !movable(record) };
+}
+
 /** The chat's jobs from one phone that this computer holds, in the order they start. */
 export function chatQueue(records: StoredTaskDispatch[], view: QueueOrderView, ours: (record: StoredTaskDispatch) => boolean):
   TaskQueueEntry[] {
-  return records.filter(record => HELD.has(record.phase) && ours(record)).sort(byPlace(view)).slice(0, 64)
-    .map(record => {
-      const operation = record.job.operation;
-      return { jobId: record.job.jobId, ...('messageId' in operation && operation.messageId
-        ? { messageId: operation.messageId } : {}), queuedAt: view.placeOf(record.job), started: !movable(record) };
-    });
+  return records.filter(record => heldHere(record) && ours(record)).sort(byPlace(view)).slice(0, 64)
+    .map(record => queueEntry(record, view));
 }
 
 /**
@@ -59,8 +69,7 @@ function placesAfter(current: StoredQueueOrder, listed: StoredTaskDispatch[], pe
  */
 export function reorderChatQueue(request: TaskQueueReorder, context: ReorderContext): TaskQueueReorderResult {
   const { inbox, order, keyOf, peer } = context;
-  const ours = (record: StoredTaskDispatch) => record.peerPublicKey === peer
-    && (record.job.sessionId === request.sessionId || keyOf(record.job, record.peerPublicKey) === request.sessionId);
+  const ours = ownJob(request.sessionId, peer, keyOf);
   const answer = (reason: string | undefined, queue: TaskQueueEntry[]): TaskQueueReorderResult => ({
     type: 'task.queue.reorder.result', requestId: request.requestId, sessionId: request.sessionId,
     phase: reason ? 'refused' : 'completed', ...(reason ? { reason } : {}), queue, createdAt: Date.now() });
