@@ -21,6 +21,9 @@ export function meshSkills(paths: Array<string | undefined>, endpointId?: string
   return [...project, ...computerSkills(endpointId).filter(skill => !names.has(skill.name))].slice(0, SNAPSHOT_SKILLS);
 }
 
+/** After a Skill is shared or written here, the next snapshot reads the folders again. */
+export function forgetComputerSkills(): void { cached = undefined; }
+
 /** This computer's Skills for every project, read at most every five minutes. */
 export function computerSkills(endpointId?: string, home = homedir(), now = Date.now()): SharedSkill[] {
   if (!cached || cached.home !== home || now - cached.at > CACHE_MS) cached = { home, at: now, skills: readComputerSkills(home) };
