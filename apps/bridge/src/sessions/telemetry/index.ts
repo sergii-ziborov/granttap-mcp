@@ -47,6 +47,9 @@ export type CapabilityObservation = {
   inputPreview?: string;
   estimatedContextTokens?: number;
   estimatedBaselineTokens?: number;
+  /** Estimated tokens of the call's arguments (the agent's output) and of its result (the agent's next input). */
+  inputTokens?: number;
+  outputTokens?: number;
   durationMs?: number;
   outcome: CapabilityOutcome;
   errorClass?: string;
@@ -107,6 +110,7 @@ export function pendingCapabilityObservation(
     ...identity,
     ...(identity.cli ? {} : { inputPreview: inputPreviewFromInput(pending.input) ?? undefined }),
     estimatedContextTokens: clampTokens(estimateTokens(pending.input)) || undefined,
+    inputTokens: clampTokens(estimateTokens(pending.input)) || undefined,
   };
 }
 
@@ -123,15 +127,17 @@ export function observeCapability(
 ): CapabilityObservation | null {
   const observation = pendingCapabilityObservation(pending);
   if (!observation) return null;
-  const contextTokens = clampTokens(
-    estimateTokens(pending.input) + estimateTokens(resultContent),
-  );
+  const inputTokens = clampTokens(estimateTokens(pending.input));
+  const outputTokens = clampTokens(estimateTokens(resultContent));
+  const contextTokens = clampTokens(inputTokens + outputTokens);
   const elapsed = resultAt >= pending.createdAt ? resultAt - pending.createdAt : -1;
   return {
     ...observation,
     outcome: completion?.outcome ?? inferredOutcome(resultContent),
     errorClass: boundedErrorClass(completion?.errorClass),
     estimatedContextTokens: contextTokens || undefined,
+    inputTokens: inputTokens || undefined,
+    outputTokens: outputTokens || undefined,
     estimatedBaselineTokens: supportsFileReadBaseline(pending.toolName)
       ? estimateBaselineTokens(pending.input, contextTokens, pending.cwd)
       : undefined,
@@ -236,6 +242,8 @@ export function toObservedCapability(
     inputPreview: kind === "cli" ? undefined : boundedInputPreview(observation.inputPreview),
     estimatedContextTokens: observation.estimatedContextTokens,
     estimatedBaselineTokens: observation.estimatedBaselineTokens,
+    inputTokens: observation.inputTokens,
+    outputTokens: observation.outputTokens,
     durationMs: observation.durationMs,
     outcome: observation.outcome,
     errorClass: observation.errorClass,
@@ -286,6 +294,8 @@ export function toRemoteCapabilityUsageEvent(
     createdAt: observation.createdAt,
     estimatedContextTokens: observation.estimatedContextTokens,
     estimatedBaselineTokens: observation.estimatedBaselineTokens,
+    inputTokens: observation.inputTokens,
+    outputTokens: observation.outputTokens,
     durationMs: observation.durationMs,
     outcome: observation.outcome,
     errorClass: observation.errorClass,

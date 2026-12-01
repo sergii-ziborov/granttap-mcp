@@ -114,6 +114,7 @@ export function codexCapabilityUsage(
         createdAt: item.createdAt,
         outcome: "unknown",
         estimatedContextTokens: perCapability,
+        inputTokens: perCapability,
       });
     }
   }
@@ -191,6 +192,9 @@ function ingestCodexCapabilityRow(input: {
         Math.max(1, estimateTokens(item.input) + estimateTokens(payload.output ?? payload.content ?? payload.result)),
       );
       const perCapability = Math.max(1, Math.ceil(total / nested.length));
+      // One exec call's arguments and output, shared evenly among the MCP calls its source names.
+      const inputShare = Math.ceil(estimateTokens(item.input) / nested.length);
+      const outputShare = Math.ceil(estimateTokens(payload.output ?? payload.content ?? payload.result) / nested.length);
       const resultAt = rowAt || item.createdAt;
       for (const [nestedIndex, tool] of nested.entries()) {
         rememberCapabilityObservation(out, {
@@ -202,6 +206,8 @@ function ingestCodexCapabilityRow(input: {
           outcome: observation?.outcome ?? "unknown",
           errorClass: observation?.errorClass,
           estimatedContextTokens: perCapability,
+          inputTokens: Math.min(100_000, inputShare) || undefined,
+          outputTokens: Math.min(100_000, outputShare) || undefined,
           durationMs: resultAt >= item.createdAt
             ? Math.min(60 * 60_000, resultAt - item.createdAt)
             : undefined,

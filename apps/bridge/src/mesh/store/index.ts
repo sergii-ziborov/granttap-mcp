@@ -24,7 +24,7 @@ import { receiptMovesOwnership, taskAfterEvent, taskAfterLocalReading, recordExe
 import { workspaceForRepository as boundWorkspace } from "../catalog/binding-state";
 import { mergeSnapshotState } from "../snapshot/merge";
 import { selectSnapshotTasks } from "../snapshot/window";
-import { projectSharedSkills } from "../../capabilities/skills";
+import { meshSkills } from "../../capabilities/computer-skills";
 import { loadExecutionPolicy } from "../runtime/execution-policy";
 import { loadEnvironment, redactEnvironment } from "../context/env";
 import { loadRestrictions } from "../restrictions";
@@ -324,7 +324,7 @@ export class MeshStore extends MeshRepositoryStore {
     const verifiedRoot = localEndpointId == null || bindings.some((binding) =>
       binding.endpointId === localEndpointId && binding.localPathHint === project.repositoryRoot)
       ? project.repositoryRoot : undefined;
-    const skills = projectSharedSkills([
+    const skills = meshSkills([
       verifiedRoot,
       ...bindings.filter((binding) => binding.endpointId === localEndpointId)
         .map((binding) => binding.localPathHint),

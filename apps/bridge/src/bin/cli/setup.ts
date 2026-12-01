@@ -19,6 +19,7 @@ import { accountLinkNow, accountStateLine, thisComputerUsesManagedRelay } from "
 import { accountLinkStatus, needsSignIn } from "../../account-link-state";
 import { ensureComputerAccount } from "../../account-pairing";
 import { helperNote, pairThenInstallHelper, setupNextStep, setupPairing, type SetupPairing } from "./terminal-qr/setup";
+import { windowsGitNote } from "../../install/windows-service";
 
 const SETUP_USAGE = [
   "Usage: granttap setup [--engine <path>]",
@@ -151,6 +152,7 @@ async function main(): Promise<void> {
     "",
     ...engineNote(engine),
     ...helperNote(helper),
+    ...[windowsGitNote()].flatMap(note => note ? [note, ""] : []),
     setupNextStep({ paired, pairing: pairingResult, codex: installed.has("codex"), cursor: before.cursor.installed,
       codexReady: codexHooksReady(codexTrust.hooks) }),
     "",

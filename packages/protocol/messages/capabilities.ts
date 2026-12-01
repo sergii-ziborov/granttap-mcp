@@ -56,6 +56,9 @@ export const ObservedCapability = z.object({
   inputPreview: z.string().trim().min(1).max(120).optional(),
   estimatedContextTokens: z.number().int().nonnegative().optional(),
   estimatedBaselineTokens: z.number().int().nonnegative().optional(),
+  /** Estimated tokens of what the agent sent the tool (its arguments) and of what came back into the chat. */
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional(),
   outcome: CapabilityOutcome.default("unknown"),
   errorClass: z.string().trim().min(1).max(80).optional(),
@@ -121,6 +124,9 @@ export const CapabilityUsageEvent = z.object({
   createdAt: z.number(),
   estimatedContextTokens: z.number().int().nonnegative().optional(),
   estimatedBaselineTokens: z.number().int().nonnegative().optional(),
+  /** Estimated tokens of what the agent sent the tool (its arguments) and of what came back into the chat. */
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional(),
   outcome: CapabilityOutcome.default("unknown"),
   errorClass: z.string().trim().min(1).max(80).optional(),
@@ -148,6 +154,9 @@ export const CapabilityUsageTotal = z.object({
   failures: z.number().int().nonnegative(),
   cancelled: z.number().int().nonnegative(),
   lastUsedAt: z.number().nonnegative(),
+  /** Estimated tokens sent to and returned by the calls counted; absent before 0.8.222. */
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
 }).strict();
 export type CapabilityUsageTotal = z.infer<typeof CapabilityUsageTotal>;
 
@@ -163,6 +172,8 @@ export const CapabilityExecutionSummary = z.object({
   lastUsedAt: z.number().nonnegative(),
   durationMs: z.number().int().nonnegative().optional(),
   durationCount: z.number().int().nonnegative().optional(),
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
   source: z.enum(["native-history", "transcript"]),
 }).strict();
 export type CapabilityExecutionSummary = z.infer<typeof CapabilityExecutionSummary>;
