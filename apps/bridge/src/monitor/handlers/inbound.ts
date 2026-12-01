@@ -2,7 +2,7 @@ import { handleTaskTransferCommand } from "../../task-transfer/runtime";
 import { handleDeviceManagement } from '../../device-management';
 import { handleTaskSchedules } from '../../task-schedules/relay';
 import { handleTaskAutomations } from '../../task-automations';
-import { handleTaskQueueReorder } from '../../task-dispatch/order';
+import { handleTaskQueueEdit, handleTaskQueueReorder } from '../../task-dispatch/order';
 import { handleProjectTransportConfiguration } from '../../task-network/runtime';
 import { handleHookTrust } from "../../codex-hook-trust";
 import { handleConfigurationCommand } from "../../configuration-delivery";
@@ -74,6 +74,7 @@ export async function handleMonitorMessage(
     if (payload.type === 'task.schedules') return handleTaskSchedules(client, payload, input.peerPublicKey);
     if (payload.type === 'task.automations') return handleTaskAutomations(client, payload, input.peerPublicKey);
     if (payload.type === 'task.queue.reorder') return handleTaskQueueReorder(client, payload, input.peerPublicKey);
+    if (payload.type === 'task.queue.edit') return handleTaskQueueEdit(client, payload, input.peerPublicKey);
     if (payload.type === "knowledge.write") {
       return handleInboundKnowledgeWrite(client, payload, input.peerPublicKey, publish);
     }

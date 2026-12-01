@@ -31,3 +31,9 @@ them to start. `task.queue.reorder.result` answers only that phone: `completed`,
 chat's queue on the computer afterwards: each job, its message, its place (`queuedAt`, a creation time in
 milliseconds the phone sorts by) and whether it started. Computers that take it advertise
 `taskQueueReorder: true` in `machine.heartbeat`. Tests: `tests/reorder.test.ts`.
+
+`edit.ts`: `task.queue.edit` gives one such job new text (up to 32,000 characters, whitespace kept);
+its attachments and everything else stay. `task.queue.edit.result` answers only that phone: `completed`
+with the job and its new text, or `refused` with a `reason` (`started`, `missing`, `unavailable`,
+`invalid`) and, while the computer still holds the job, the job with the text it keeps. Computers that
+take it advertise `taskQueueEdit: true`. Tests: `tests/edit.test.ts`.

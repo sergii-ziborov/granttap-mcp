@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { TaskDispatch } from '../../../../../packages/protocol/schema';
 import { TaskDispatchInbox, type StoredTaskDispatch } from '../index';
 import { queuedBehind } from './queue-depth';
-import { CREATION_ORDER, type TaskQueueOrder } from '../order/store';
+import { CREATION_ORDER, type QueueOrderView, type TaskQueueOrder } from '../order/store';
 import { byPlace } from '../order/reorder';
 
 export interface TaskJobRemote {
@@ -77,7 +77,7 @@ export class TaskDispatchWorker {
       }
       if (this.conversations.has(key)) continue;
       this.conversations.add(key);
-      const work = this.process(record, order.revision).catch(error => { this.options.onError?.(error); }).finally(() => {
+      const work = this.process(record, order).catch(error => { this.options.onError?.(error); }).finally(() => {
         this.active.delete(record.job.jobId); this.conversations.delete(key);
       });
       this.active.set(record.job.jobId, work); launched.push(work);
@@ -89,8 +89,11 @@ export class TaskDispatchWorker {
     return this.options.conversationKey?.(job, peer) ?? job.sessionId ?? `new:${job.operation.agent ?? 'codex'}`;
   }
 
-  /** `revision` is the order this pass sorted by; the job starts only while it still holds. */
-  private async process(record: StoredTaskDispatch, revision: number): Promise<void> {
+  /**
+   * `order` is the reading this pass sorted by and takes the job's text from; the job starts only while
+   * that reading is still current, so it is handed over with the text the person last gave it.
+   */
+  private async process(record: StoredTaskDispatch, order: QueueOrderView): Promise<void> {
     const { inbox, remote } = this.options, { job } = record;
     let claimId = record.claimId;
     if (record.phase === 'delivered' || record.phase === 'failed') return this.finish(record);
@@ -120,10 +123,10 @@ export class TaskDispatchWorker {
     if (!this.options.ready(job, record.peerPublicKey)) return;
     let started = false;
     try {
-      const outcome = await this.options.deliver(job, async () => {
+      const outcome = await this.options.deliver(order.edited(job), async () => {
         if (!this.options.authorized(record.peerPublicKey)) throw new DeferredLaunch();
         inbox.ensureDurable(job.jobId);
-        claimId = this.takeTurn(job.jobId, revision);
+        claimId = this.takeTurn(job.jobId, order.revision);
         if (!claimId || !await remote.claim(job, claimId)) throw new DeferredLaunch();
         if (record.phase === 'staged' && !inbox.transition(job.jobId, 'claimed')) throw new DeferredLaunch();
         if (!inbox.transition(job.jobId, 'running', { nativeAttemptId: `${process.pid}:${randomUUID()}` })) {

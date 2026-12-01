@@ -23,7 +23,8 @@ import { messageWaitsBehindRun } from '../../reply/background-wait';
 import { queuedPhoneMessages } from './queue-depth';
 import { TaskQueueOrder } from '../order/store';
 import { reorderChatQueue } from '../order/reorder';
-import { registerTaskQueueReorder } from '../order/relay';
+import { editQueuedJob } from '../order/edit';
+import { registerTaskQueueEdit, registerTaskQueueReorder } from '../order/relay';
 
 /** The chat as this monitor last published it, from its live list or its history. */
 function listedSession(client: RelayClient, sessionId: string | undefined) {
@@ -124,8 +125,9 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   const refusal = { client: input.client, room: input.config.room, told: new Set<string>(), orphans: new OrphanFollowUps(
     { registry: origins, relayState: jobId => remote.get({ jobId }), onError: error => reportFailure(error) }) };
   const keyOf = conversationKeyOf((job, peer) => resolve(job, peer).job);
-  registerTaskQueueReorder((request, peer) => stopped || !input.isLeader() || !peerAllowed(peer) ? undefined
-    : reorderChatQueue(request, { inbox, order, keyOf, peer }));
+  const answers = (peer: string) => !stopped && input.isLeader() && peerAllowed(peer);
+  registerTaskQueueReorder((request, peer) => answers(peer) ? reorderChatQueue(request, { inbox, order, keyOf, peer }) : undefined);
+  registerTaskQueueEdit((request, peer) => answers(peer) ? editQueuedJob(request, { inbox, order, keyOf, peer }) : undefined);
   const worker = new TaskDispatchWorker({ inbox, remote, order,
     connected: () => !stopped && input.client.isConnected && input.isLeader(),
     authorized: peerAllowed,
@@ -187,6 +189,6 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   tick();
   return () => {
     stopped = true; clearInterval(interval); off(); registerLimitContinuationQueue(undefined); registerStoppedWorkHandler(undefined);
-    registerTaskQueueReorder(undefined);
+    registerTaskQueueReorder(undefined); registerTaskQueueEdit(undefined);
   };
 }

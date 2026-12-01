@@ -249,7 +249,8 @@ Use **Queue** to inspect waiting deliveries, **Send now** for an eligible queued
 entry, and the available cancel action to stop a pending delivery. Dragging a
 waiting message to a new place also reorders messages the computer already
 holds, as long as none of them has started; the computer answers with the order
-it will use. Delivery IDs
+it will use. The text of such a message can be edited the same way; its
+attachments stay as they were sent. Delivery IDs
 survive retries so a transport retry is not a request to run the prompt twice.
 An already accepted or completed provider operation cannot be undone by deleting
 its local queue card. Provider-wide deny rules always take precedence over a

@@ -70,6 +70,18 @@ first, and then the job waits for the next pass. Computers that answer it say `t
 `machine.heartbeat`; older ones drop the unknown message and older phones never send it.
 Regression cases: `order/tests/reorder.test.ts` and `order/tests/relay.test.ts`.
 
+`task.queue.edit` (`order/edit.ts`, protocol in `packages/protocol/task-dispatch/edit.ts`) gives one such
+job new text. Only the text changes: attachments, place, model and the rest stay. The relay keeps the job
+as it was sent, so the new text lives in `.queue-texts.json` beside the order file, saved under the same
+lock, and the edit moves the order's revision on; a runtime from before edits reads the order and ignores
+the texts. The worker hands the agent the text of the reading it sorted by and records the start only while
+that reading is current, so an edit either finds the job started or comes first, and the job goes on the
+next pass with its new text. A started, released or foreign job is refused as for a reorder, text the job
+cannot carry (none without attachments, over 32,000 characters) as `invalid`, and a save that fails as
+`unavailable`. The answer carries the job as it is now held, with its text. Text equal to the job's own
+removes the edit. Computers that take it say `taskQueueEdit: true`. Regression cases:
+`order/tests/edit.test.ts` and `order/tests/relay.test.ts`.
+
 ## License
 
 Licensed under the GrantTap Commercial Source License. See LICENSE and NOTICE.
