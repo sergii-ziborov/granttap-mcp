@@ -28,6 +28,8 @@ import { SessionChangesQuery, SessionChangesResult, SessionCommit, SessionCommit
 export { SessionWorkingTree, SessionWorktree, SessionChangesQuery, SessionChangesResult, SessionCommit, SessionCommitResult } from './messages/sessions/working-tree';
 export { SessionImageQuery, SessionImageChunk } from './messages/session-images';
 import { ProviderHookTrust, ProviderHookTrustResult } from "./messages/provider-hooks";
+import { SkillShare, SkillShareResult } from "./messages/skill-share";
+export * from "./messages/skill-share";
 import { SignInRequest, SignInResult } from "./messages/sign-in";
 export * from "./messages/sign-in";
 import {
@@ -152,6 +154,8 @@ export const MachineHeartbeat = z.object({
   taskQueueReorder: z.boolean().optional(),
   /** Changes the text of a chat's queued message it holds and has not started, and answers `task.queue.edit`. */
   taskQueueEdit: z.boolean().optional(),
+  /** Makes a repository's Skill one every project here can use, or writes a new one (`skill.share`). */
+  skillShare: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -216,6 +220,8 @@ export const Payload = z.union([
   ToolUpdateResult,
   ProviderHookTrust,
   ProviderHookTrustResult,
+  SkillShare,
+  SkillShareResult,
   SignInRequest,
   SignInResult,
   MeshEvent,

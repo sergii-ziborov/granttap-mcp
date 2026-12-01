@@ -5,6 +5,7 @@ import { handleTaskAutomations } from '../../task-automations';
 import { handleTaskQueueEdit, handleTaskQueueReorder } from '../../task-dispatch/order';
 import { handleProjectTransportConfiguration } from '../../task-network/runtime';
 import { handleHookTrust } from "../../codex-hook-trust";
+import { handleSkillShare } from "../../capabilities/skill-share";
 import { handleConfigurationCommand } from "../../configuration-delivery";
 import type { Payload } from "../../../../../packages/protocol/schema";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
@@ -174,6 +175,7 @@ function handlePeerConfiguration(client: RelayClient, payload: Payload, peerPubl
   if (payload.type === 'provider.hook.trust') {
     return handleHookTrust(client, payload, peerPublicKey, publish);
   }
+  if (payload.type === 'skill.share') return handleSkillShare(client, payload, peerPublicKey, publish);
   return undefined;
 }
 
