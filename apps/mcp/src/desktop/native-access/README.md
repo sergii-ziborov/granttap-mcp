@@ -33,6 +33,10 @@ to the app's account instead (`POST /api/account/machine/sign-in`): an
 automatic account is merged into it, and from an account with a passkey or
 login only this Mac moves. It keeps its machine id and token. An account
 service without that endpoint keeps the earlier refusal.
+`/desktop/account/grant` signs the Mac app in to this computer's account the way scanning its pairing QR
+signs a phone in: with the native grant it returns the same one-time account grant (`mintPairingGrant`, 15
+minutes, single use), which the app redeems with granttap.com (`pairing-grants/redeem`). 401 without the native
+grant, 409 when this computer has no GrantTap sign-in.
 `/desktop/account/authorize` exchanges the Mac app's account session for the
 same scoped local grant. The relay verifies the account and existing machine
 identity, or enrolls this Mac if it has not been linked. The account session

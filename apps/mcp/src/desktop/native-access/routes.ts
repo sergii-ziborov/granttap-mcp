@@ -4,11 +4,12 @@ import { DesktopNativeAccess } from './access';
 import { invokeDesktop } from './invoke';
 import { DESKTOP_OPERATIONS, desktopOperationTimeout } from '../engine-bridge';
 import { enrollMacAccount } from '../../../../bridge/src/account-recovery/enroll';
+import { mintPairingGrant } from '../../../../bridge/src/account-pairing/grant';
 import { websiteOrigin } from '../../oauth/consent/website-session';
 import { desktopConsentPage, desktopConsentStyles } from './consent-page';
 
 export function installDesktopNativeRoutes(app: Express, socketPath: string, origin: string,
-  access = new DesktopNativeAccess(), enroll = enrollMacAccount): void {
+  access = new DesktopNativeAccess(), enroll = enrollMacAccount, mintGrant = mintPairingGrant): void {
   app.use('/desktop', (_req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'self'; form-action 'self' granttap:; frame-ancestors 'none'; base-uri 'none'" });
@@ -54,6 +55,16 @@ export function installDesktopNativeRoutes(app: Express, socketPath: string, ori
     } catch {
       res.status(403).json({ error: 'Account link could not be verified' });
     }
+  });
+  // Signs the Mac app in to this computer's GrantTap account the way a phone does by scanning its QR: the same
+  // one-time grant (15 minutes, single use), only for the app that already holds this Mac's native grant.
+  app.post('/desktop/account/grant', async (req, res) => {
+    if (!access.verify(String(req.headers.authorization ?? '').replace(/^Bearer /, ''))) {
+      res.status(401).json({ error: 'Authorize GrantTap for Mac first' }); return;
+    }
+    const grant = await mintGrant({ origin: websiteOrigin() ?? 'https://granttap.com' });
+    if (!grant) { res.status(409).json({ error: 'This computer is not signed in to a GrantTap account' }); return; }
+    res.json({ account: grant });
   });
   app.post('/desktop/account/authorize', express.json({ limit: '2kb' }), async (req, res) => {
     try {
