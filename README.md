@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.230 on npm and GrantTap 1.0.10 on the App
+Available now, with GrantTap MCP 0.8.231 on npm and GrantTap 1.0.10 on the App
 Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
 
 - **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
