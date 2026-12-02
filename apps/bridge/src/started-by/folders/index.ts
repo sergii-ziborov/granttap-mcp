@@ -8,7 +8,9 @@
  * command naming it. A run that started from that chat's first such command until `FOLDER_WINDOW_MS`
  * after the chat last named the folder is that chat's. A folder two chats named links nothing.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname } from "node:path";
 import { insideCheckout, plainFolder } from "../../helper-runs/kinds";
 import type { LineageFact } from "../facts";
 import type { StartedBy } from "../links";
@@ -24,15 +26,29 @@ const CHECK_AGAIN_MS = 60_000;
 const checks = new Map<string, { at: number; own: boolean }>();
 
 /**
- * Whether runs were made to work in a folder: it is gone, or it holds no checkout and lies in none.
- * Asked once a minute per folder; hundreds of runs share one.
+ * A workspace, not a folder made for runs: it sits right in the home folder, or a folder in it is a checkout.
+ * `~/dev` holds dozens of repositories, and New Tasks the phone started there were given to a chat that only
+ * named it while cleaning up (2 December 2026).
+ */
+function workspaceRoot(folder: string, home = homedir()): boolean {
+  if (dirname(folder) === home) return true;
+  try {
+    return readdirSync(folder, { withFileTypes: true }).slice(0, 512)
+      .some(entry => entry.isDirectory() && existsSync(`${folder}/${entry.name}/.git`));
+  } catch { return false; }
+}
+
+/**
+ * Whether runs were made to work in a folder: it is gone, or it holds no checkout, lies in none and is no
+ * workspace of checkouts. Asked once a minute per folder; hundreds of runs share one.
  */
 export function runFolder(folder: string, now = Date.now()): boolean {
   const known = checks.get(folder);
   if (known && now - known.at < CHECK_AGAIN_MS && now >= known.at) return known.own;
   let own = false;
   try {
-    own = !existsSync(folder) || (!existsSync(`${folder}/.git`) && !insideCheckout(folder));
+    own = !existsSync(folder)
+      || (!existsSync(`${folder}/.git`) && !insideCheckout(folder) && !workspaceRoot(folder));
   } catch {
     // A folder that cannot be looked at is not called a run's.
   }

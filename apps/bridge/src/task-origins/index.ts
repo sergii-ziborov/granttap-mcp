@@ -181,3 +181,26 @@ export function localTaskOrigins(): TaskOriginRegistry {
   if (cachedLocal?.root !== root) cachedLocal = { root, registry: new TaskOriginRegistry(root) };
   return cachedLocal.registry;
 }
+
+let phoneStarted: { root: string; at: number; ids: Set<string> } | undefined;
+
+/**
+ * The chats this computer started for a phone's New Task, by session id, read at most once a minute. Such a chat is
+ * nobody's child: two Pythilo tasks were drawn under an unrelated chat that had named their folder (2 December 2026).
+ */
+export function phoneStartedSessions(now = Date.now(), root = join(configDir(), 'task-origins')): ReadonlySet<string> {
+  if (phoneStarted && phoneStarted.root === root && now - phoneStarted.at >= 0 && now - phoneStarted.at < 60_000) {
+    return phoneStarted.ids;
+  }
+  const ids = new Set<string>();
+  let names: string[] = [];
+  try { names = readdirSync(root).filter(name => name.endsWith('.json')).slice(0, 4_096); } catch { /* none yet */ }
+  for (const name of names) {
+    try {
+      const value = readOrigin(join(root, name)) as { sessionId?: unknown } | undefined;
+      if (typeof value?.sessionId === 'string' && value.sessionId) ids.add(value.sessionId);
+    } catch { /* an unreadable record names nobody */ }
+  }
+  phoneStarted = { root, at: now, ids };
+  return ids;
+}
