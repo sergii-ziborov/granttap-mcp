@@ -30,6 +30,8 @@ export { SessionImageQuery, SessionImageChunk } from './messages/session-images'
 import { ProviderHookTrust, ProviderHookTrustResult } from "./messages/provider-hooks";
 import { SkillShare, SkillShareResult } from "./messages/skill-share";
 export * from "./messages/skill-share";
+import { MeshChatMove, MeshChatMoveResult } from "./messages/mesh/chat-move";
+export * from "./messages/mesh/chat-move";
 import { SignInRequest, SignInResult } from "./messages/sign-in";
 export * from "./messages/sign-in";
 import {
@@ -158,6 +160,8 @@ export const MachineHeartbeat = z.object({
   skillShare: z.boolean().optional(),
   /** Force-restarts a chat whose run hangs (`session.control` with `restart`). */
   sessionRestart: z.boolean().optional(),
+  /** Puts a chat in the Mesh the phone names (`mesh.chat.move`). */
+  meshChatMove: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -224,6 +228,8 @@ export const Payload = z.union([
   ProviderHookTrustResult,
   SkillShare,
   SkillShareResult,
+  MeshChatMove,
+  MeshChatMoveResult,
   SignInRequest,
   SignInResult,
   MeshEvent,

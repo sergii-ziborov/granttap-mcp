@@ -23,6 +23,7 @@ import { isCursorTaskCloneId } from "../../sessions/cursor/catalog";
 import { localTaskTransfers } from '../../task-transfer';
 import { helperRunFolder } from '../../helper-runs';
 import { childrenLast, inheritsParentMesh, parentPlacement, type MeshPlacement } from '../../started-by/mesh';
+import { chatMeshPin } from '../chat-placement/pins';
 import { presentableTitle } from '../../sessions/support/activity-helpers';
 export { inspectRepositoryAsync, inspectWorkingTreeAsync, readRepositoryGit } from "./repository-inspection";
 export { prepareMonitorInspection } from "./monitor-inspection";
@@ -214,11 +215,16 @@ function linkSession(input: LinkInput): SessionInfo {
     if (retained.worktree && retained.revision
       && retained.canonicalRepositoryId === previous.repositoryId) repository = retained;
   }
+  // The Mesh the person chose for this chat wins over its folder's and its parent's; its folder binds nothing there.
+  const natural = store.projectIdForRepository(repository.canonicalRepositoryId, computerId)
+    ?? projectIdentity(repository.canonicalRepositoryId);
+  const pin = chatMeshPin(session.agent, session.sessionId);
+  const pinned = pin !== natural ? pinnedPlacement(store, pin, repository, computerId) : undefined;
+  if (pinned) return linkPlaced(input, agent, cwd, knownTaskId, pinned);
   // A child in a folder that is no checkout of its own is its parent's work: no Mesh for its folder.
   if (inheritsParentMesh(session, repository)) return linkStartedChild(input, agent, cwd, knownTaskId);
-  const projectId = (knownTaskId ? store.task(knownTaskId)?.projectId : undefined)
-    ?? store.projectIdForRepository(repository.canonicalRepositoryId, computerId)
-    ?? projectIdentity(repository.canonicalRepositoryId);
+  // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before.
+  const projectId = (pin === natural ? natural : undefined) ?? knownProjectId ?? natural;
   const knownProject = store.project(projectId);
   const project = knownProject ?? {
     projectId,
@@ -232,7 +238,8 @@ function linkSession(input: LinkInput): SessionInfo {
   };
   if (!knownProject) store.upsertProject(project);
   bindSessionRepository(store, project, repository, computerId, session.lastActivityAt);
-  const taskId = knownTaskId ?? taskIdentity(projectId, agent, session.sessionId);
+  const taskId = knownTaskId && (store.task(knownTaskId)?.projectId ?? projectId) === projectId
+    ? knownTaskId : taskIdentity(projectId, agent, session.sessionId);
   const task: MeshTask = {
     taskId,
     projectId,
@@ -269,9 +276,26 @@ function linkSession(input: LinkInput): SessionInfo {
  * folder is bound to nothing. Without its parent's Mesh on this computer the child is in none.
  */
 function linkStartedChild(input: LinkInput, agent: MeshProvider, cwd: string, knownTaskId: string | undefined): SessionInfo {
+  const parent = parentPlacement(input.session.startedBy!, input.placed, input.store, input.computerId);
+  return parent ? linkPlaced(input, agent, cwd, knownTaskId, parent) : input.session;
+}
+
+/**
+ * The Mesh the person chose for a chat, while this computer holds it: on the chat's own repository when that is
+ * bound there, else on the Mesh's, so the phone does not file the Task back under the folder's Mesh.
+ */
+function pinnedPlacement(store: MeshStore, projectId: string | undefined, repository: RepositoryFacts,
+  computerId: string): MeshPlacement | undefined {
+  const project = projectId ? store.project(projectId) : undefined;
+  if (!project) return undefined;
+  const own = store.bindingForEndpoint(repository.canonicalRepositoryId, computerId)?.projectId === project.projectId;
+  return { projectId: project.projectId, repositoryId: own ? repository.canonicalRepositoryId : project.canonicalRepositoryId };
+}
+
+/** A chat put in a Mesh other than its folder's: a Task there, and nothing bound for its folder. */
+function linkPlaced(input: LinkInput, agent: MeshProvider, cwd: string, knownTaskId: string | undefined,
+  parent: MeshPlacement): SessionInfo {
   const { store, session, computerId } = input;
-  const parent = parentPlacement(session.startedBy!, input.placed, store, computerId);
-  if (!parent) return session;
   const known = knownTaskId ? store.task(knownTaskId) : undefined;
   // A Task an older runtime made in a Mesh of the child's own folder stays there; the chat moves on.
   const taskId = known?.projectId === parent.projectId ? known.taskId : taskIdentity(parent.projectId, agent, session.sessionId);

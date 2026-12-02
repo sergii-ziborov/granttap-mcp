@@ -17,6 +17,14 @@ own is placed in its parent's Mesh and binds nothing for its folder; parents are
 linked first within a batch
 ([chats started by another chat](../../started-by/README.md)).
 
+A chat the person put in another Mesh from the phone (`mesh.chat.move`, kept in
+`chat-meshes.json` by [`../chat-placement`](../chat-placement/index.ts)) is placed
+there on every reading, ahead of its folder's and its parent's Mesh. Its folder
+binds nothing there and its repository keeps its own Mesh; the execution names
+the chosen Mesh's repository unless the chat's own is bound there, so the phone
+does not file the Task back. Naming the folder's Mesh takes the chat home, to the
+Task it had before.
+
 Git facts are shared only within one catalog batch. The next reading refreshes
 the root, origin, worktree, and revision, including a workspace which becomes an
 empty Git repository before its first commit or later gains an origin. Neither
