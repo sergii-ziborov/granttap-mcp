@@ -94,6 +94,21 @@ export function abortProcesses(key: string): number {
   return stopped;
 }
 
+/**
+ * A restart from the phone: SIGTERM to every run under `key`, then SIGKILL to those still alive after `graceMs`,
+ * for a run that hangs and ignores the stop. Resolves with how many runs were stopped and how many needed killing.
+ */
+export async function forceStopProcesses(key: string, graceMs = 5_000): Promise<{ stopped: number; killed: number }> {
+  const children = [...running.get(key) ?? []];
+  const stopped = abortProcesses(key);
+  if (!children.length) return { stopped, killed: 0 };
+  const alive = () => children.filter(child => child.exitCode === null && child.signalCode === null);
+  for (let waited = 0; waited < graceMs && alive().length; waited += 250) await new Promise(done => setTimeout(done, 250));
+  let killed = 0;
+  for (const child of alive()) if (signalOwnedProcess(child, "SIGKILL")) killed += 1;
+  return { stopped, killed };
+}
+
 type Owned = ChildProcess & { granttapStopped?: boolean; granttapYielded?: string };
 
 /**

@@ -1,9 +1,9 @@
 import type { SessionControl } from "../../../../packages/protocol/schema";
 import { setSessionPaused } from "../config";
 import { compactChat, compactedText } from "../context-compaction";
-import { deliverToSession, stopDeliveries } from "../reply";
+import { deliverToSession, forceStopDeliveries, stopDeliveries } from "../reply";
 import { scanSessionHistory, scanSessions } from "../sessions";
-import { interruptCodexDesktop } from '../codex-desktop';
+import { forgetUnconfirmedCodexDeliveries, interruptCodexDesktop } from '../codex-desktop';
 
 const DELIVERY_TIMEOUT_MS = 240_000;
 
@@ -17,6 +17,10 @@ const continuing = new Set<string>();
 /** What the agent is told when the person lifts the hold and asks it to go on. */
 export const RESUME_PROMPT =
   "GrantTap: this chat was resumed in GrantTap. Continue the work you were doing before the pause; tool calls are allowed again.";
+
+/** What the agent is told after the person force-restarted it from the phone. */
+export const RESTART_PROMPT =
+  "GrantTap: this chat was restarted from the phone because its run stopped responding. Check where the work stopped, then continue it.";
 
 /**
  * Pause or resume one chat.
@@ -32,6 +36,7 @@ export async function controlTaskSession(
   afterContinue: () => void = () => {},
 ): Promise<void> {
   const sessionId = message.sessionId;
+  if (message.action === "restart") return restartTaskSession(message, reply, afterContinue);
   try {
     setSessionPaused(sessionId, message.action === "pause");
   } catch (error) {
@@ -66,6 +71,35 @@ export async function controlTaskSession(
     })
     .catch(() => {})
     .finally(() => { continuing.delete(sessionId); afterContinue(); });
+}
+
+/**
+ * Force-restarts one chat: GrantTap's runs for it are stopped and killed when they ignore the stop for 5 seconds, a
+ * Codex desktop turn is asked to stop, and the hand-offs Codex never confirmed are forgotten, so waiting and resent
+ * messages go again. A paused chat stays paused. With `continue`, the agent is asked to go on.
+ */
+async function restartTaskSession(message: SessionControl, reply: (ok: boolean, text: string) => Promise<void>,
+  afterContinue: () => void): Promise<void> {
+  const sessionId = message.sessionId;
+  const { stopped, killed } = await forceStopDeliveries(sessionId);
+  const desktop = await interruptCodexDesktop(sessionId).catch(() => undefined);
+  const forgotten = forgetUnconfirmedCodexDeliveries(sessionId);
+  process.stderr.write(`[monitor] restart of ${sessionId.slice(0, 8)} from the phone: ${stopped} run(s) stopped, ${killed} killed, `
+    + `${desktop?.ok ? "Codex turn stopped" : "no Codex turn"}, ${forgotten} unconfirmed hand-off(s) forgotten\n`);
+  const parts = [stopped ? `${stopped} run${stopped === 1 ? "" : "s"} stopped${killed ? `, ${killed} of them killed` : ""}` : "no run was going",
+    ...(desktop?.ok ? ["Codex stopped its turn"] : []),
+    ...(forgotten ? [`${forgotten} unconfirmed message${forgotten === 1 ? "" : "s"} can be sent again`] : [])];
+  if (!message.continue) { afterContinue(); return reply(true, `Restarted: ${parts.join("; ")}.`); }
+  const session = scanSessions().sessions.find((item) => item.sessionId === sessionId)
+    ?? scanSessionHistory().find((item) => item.sessionId === sessionId);
+  if (!session) return reply(true, `Restarted: ${parts.join("; ")}. This chat is not on this computer any more.`);
+  await reply(true, `Restarted: ${parts.join("; ")}. Asked to continue.`);
+  void deliverToSession(session, RESTART_PROMPT, DELIVERY_TIMEOUT_MS, [])
+    .then((result) => {
+      if (!result.ok) process.stderr.write(`[monitor] restart of ${sessionId.slice(0, 8)} did not continue: ${result.error}\n`);
+    })
+    .catch(() => {})
+    .finally(afterContinue);
 }
 
 /**

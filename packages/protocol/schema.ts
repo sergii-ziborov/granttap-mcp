@@ -156,6 +156,8 @@ export const MachineHeartbeat = z.object({
   taskQueueEdit: z.boolean().optional(),
   /** Makes a repository's Skill one every project here can use, or writes a new one (`skill.share`). */
   skillShare: z.boolean().optional(),
+  /** Force-restarts a chat whose run hangs (`session.control` with `restart`). */
+  sessionRestart: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 

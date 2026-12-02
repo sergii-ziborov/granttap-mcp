@@ -13,7 +13,7 @@ import { runCodex, runCodexNew } from "./process/codex-headless";
 import { providerEffortArgs, resumedEffort } from "./process/provider-effort";
 import { configDir, isSessionPaused, loadRuntimeConfig, PAUSED_SESSION_REASON } from "../config";
 import { withAttachments } from "./payload/attachments";
-import { abortProcesses, runProcess } from "./process";
+import { abortProcesses, forceStopProcesses, runProcess } from "./process";
 import { routingPrompt } from "./payload/routing";
 import type { DeliveryOptions, ReplyResult } from "./payload/types";
 import { deliveryIntent } from './payload/identity';
@@ -60,6 +60,15 @@ export function stopDeliveries(sessionId: string): number {
   try { localRoutingRequests().cancel(sessionId); } catch { /* The native stop still runs when storage is unavailable. */ }
   const native = localTaskTransfers().nativeSession({ sessionId } as SessionInfo).sessionId;
   return abortProcesses(sessionId) + (native === sessionId ? 0 : abortProcesses(native));
+}
+
+/** A restart from the phone: every run of the chat stopped, and killed when it ignores the stop for 5 seconds. */
+export async function forceStopDeliveries(sessionId: string): Promise<{ stopped: number; killed: number }> {
+  try { localRoutingRequests().cancel(sessionId); } catch { /* The stop still runs when storage is unavailable. */ }
+  const native = localTaskTransfers().nativeSession({ sessionId } as SessionInfo).sessionId;
+  const results = await Promise.all([...new Set([sessionId, native])].map(key => forceStopProcesses(key)));
+  return results.reduce((sum, item) => ({ stopped: sum.stopped + item.stopped, killed: sum.killed + item.killed }),
+    { stopped: 0, killed: 0 });
 }
 
 export function deliverToSession(

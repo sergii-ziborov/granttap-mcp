@@ -8,6 +8,7 @@ import { DesktopConnection } from './connection';
 import { DesktopReceipt } from './receipts';
 import { desktopSocketPath } from './socket-path';
 export { interruptCodexDesktop } from './controls';
+export { forgetUnconfirmedCodexDeliveries } from './receipts';
 export { continueCodexQuestion } from './question-continuation';
 export { nativeQuestionAttachmentEnvelope } from './question-attachment-envelope';
 
@@ -16,6 +17,17 @@ const UNCERTAIN = 'Codex has not confirmed this message. Check the original chat
 
 /** Undefined means no desktop owner exists; only then may the caller resume a CLI. */
 export async function deliverToCodexDesktop(input: {
+  session: SessionInfo; text: string; images: string[]; options: DeliveryOptions; timeoutMs: number;
+}): Promise<ReplyResult | undefined> {
+  const result = await deliver(input);
+  // Without a line here a chat whose messages never reached the Codex app left no trace (2 December 2026).
+  if (result && !result.ok) {
+    process.stderr.write(`[codex] chat ${input.session.sessionId.slice(0, 8)}: ${result.error ?? 'not delivered'}\n`);
+  }
+  return result;
+}
+
+async function deliver(input: {
   session: SessionInfo; text: string; images: string[]; options: DeliveryOptions; timeoutMs: number;
 }): Promise<ReplyResult | undefined> {
   let connection: DesktopConnection | undefined;

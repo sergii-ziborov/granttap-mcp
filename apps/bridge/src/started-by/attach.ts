@@ -17,6 +17,7 @@ import type { SessionInfo } from "../../../../packages/protocol/schema";
 import { plainFolder } from "../helper-runs/kinds";
 import type { LineageFact } from "./facts";
 import { folderParents } from "./folders";
+import { phoneStartedSessions } from "../task-origins";
 import { lineageText } from "./headless";
 import {
   rememberStartedLinks,
@@ -142,9 +143,15 @@ function closesLoop(child: StartedBy, parent: StartedBy, links: ReadonlyMap<stri
 }
 
 /** The parent of every session the catalog can name one for, writing new links down. */
-export function startedByParents(facts: readonly LineageFact[], now = Date.now()): ReadonlyMap<string, StartedByLink> {
+export function startedByParents(facts: readonly LineageFact[], now = Date.now(),
+  phoneStarted: ReadonlySet<string> = phoneStartedSessions(now)): ReadonlyMap<string, StartedByLink> {
   const state = startedByState();
   const links = new Map(state.links);
+  // A chat this computer started for the phone is nobody's child; a link read from a transcript before this
+  // rule is let go. Only its own process (a sub-chat the phone named) can say otherwise.
+  for (const [key, link] of links) {
+    if (link.source === "transcript" && phoneStarted.has(link.sessionId)) links.delete(key);
+  }
   const found: StartedByLink[] = [];
   const consumed: StartedRun[] = [];
   const add = (fact: LineageFact, parent: StartedBy, source: StartedByLink["source"]) => {
@@ -163,7 +170,7 @@ export function startedByParents(facts: readonly LineageFact[], now = Date.now()
   }
   const byFolder = folderParents(facts, now);
   for (const fact of facts) {
-    if (links.has(startedByKey(fact))) continue;
+    if (links.has(startedByKey(fact)) || phoneStarted.has(fact.sessionId)) continue;
     const parent = transcriptParent(fact, facts, now)
       ?? (now - fact.startedAt <= TRANSCRIPT_MATCH_MS ? byFolder(fact) : undefined);
     if (parent) add(fact, parent, "transcript");
