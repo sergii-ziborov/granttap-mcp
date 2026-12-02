@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.231 on npm and GrantTap 1.0.10 on the App
+Available now, with GrantTap MCP 0.8.232 on npm and GrantTap 1.0.10 on the App
 Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
 
 - **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
@@ -118,7 +118,12 @@ Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
   names the chat that started it and sits under it on the phone, with its end
   spelled out (`Codex stopped: …`, `Picture saved: …`). A chat the phone
   started is never guessed under another chat that only named its folder
-  (0.8.228).
+  (0.8.228), and a chat that was goes to its repository's Mesh with the runs it
+  started there (0.8.232).
+- **Each repository in its own Mesh.** A chat that works in another repository
+  with its own remote no longer brings it into its Mesh; only you add one
+  repository to another's Mesh. Moving a chat to another Mesh offers a new Mesh
+  for the repository the chat works in (0.8.232).
 - **Tokens by tool.** The helper counts the tokens each MCP server, tool, skill
   and command was sent and gave back (0.8.222); the app shows them from 1.0.11,
   which is in App Review.
