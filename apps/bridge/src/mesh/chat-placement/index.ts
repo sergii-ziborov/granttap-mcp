@@ -12,12 +12,12 @@ import { scanSessionHistory, scanSessions } from "../../sessions";
 import { observedComputerId } from "../identity/computer";
 import { localMeshStore } from "../local-remote/local";
 import type { MeshStore } from "../store";
-import { foldersWithoutMesh, meshForFolder, readablePath } from "./folders";
+import { foldersWithoutMesh, meshForFolder, ownCheckout, readablePath } from "./folders";
 import { pinChatMesh } from "./pins";
 export { chatMeshPin, pinChatMesh } from "./pins";
-export { checkoutsIn, foldersWithoutMesh, meshForFolder, MAX_CHAT_FOLDERS, readablePath } from "./folders";
+export { checkoutsIn, foldersWithoutMesh, meshForFolder, MAX_CHAT_FOLDERS, ownCheckout, readablePath } from "./folders";
 
-type Chat = Pick<SessionInfo, "agent" | "sessionId" | "cwd">;
+type Chat = Pick<SessionInfo, "agent" | "sessionId" | "cwd" | "worktree">;
 type Moving = Pick<MeshChatMove, "agent" | "sessionId" | "projectId" | "folder">;
 const everyChat = (): Chat[] => [...scanSessions().sessions, ...scanSessionHistory()];
 
@@ -30,7 +30,8 @@ export function moveChat(request: Moving, store: MeshStore = localMeshStore(), c
   let projectId = request.projectId;
   if (request.folder !== undefined) {
     try {
-      projectId = chat.cwd ? meshForFolder(chat.cwd, request.folder, store, computerId(), now) : undefined;
+      projectId = chat.cwd ? meshForFolder(chat.cwd, request.folder, store, computerId(), now, undefined,
+        ownCheckout(chat)?.path) : undefined;
     } catch {
       return { reason: "unavailable" };
     }
@@ -79,8 +80,9 @@ export async function handleMeshChatFolders(client: RelayClient, request: MeshCh
     if (!ownPhone(client, peerPublicKey)) return false;
     const endpointId = observedComputerId();
     if (request.endpointId !== endpointId) return false;
-    const cwd = chats().find((item) => item.agent === request.agent && item.sessionId === request.sessionId)?.cwd;
-    const folders = cwd ? await foldersWithoutMesh(cwd, localMeshStore(), endpointId) : [];
+    const chat = chats().find((item) => item.agent === request.agent && item.sessionId === request.sessionId);
+    const cwd = chat?.cwd;
+    const folders = cwd ? await foldersWithoutMesh(cwd, localMeshStore(), endpointId, undefined, ownCheckout(chat!)) : [];
     const result: MeshChatFoldersResult = { type: "mesh.chat.folders.result", requestId: request.requestId, endpointId,
       sessionId: request.sessionId, folder: cwd ? readablePath(cwd) : "", folders, checkedAt: Date.now() };
     await client.sendToPeer(result, peerPublicKey);

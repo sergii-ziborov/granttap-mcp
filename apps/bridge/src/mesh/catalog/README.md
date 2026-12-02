@@ -25,11 +25,25 @@ the chosen Mesh's repository unless the chat's own is bound there, so the phone
 does not file the Task back. Naming the folder's Mesh takes the chat home, to the
 Task it had before.
 
-A move may name a repository right in the chat's folder that has no Mesh here
-yet, from the list `mesh.chat.folders` answers ([`folders.ts`](../chat-placement/folders.ts)).
-That repository gets its Mesh as a chat run in it would have made it, its
-checkout bound there, and the chat goes to it. A chat begun in `~/dev` that
-worked on `~/dev/pythilo` had no Pythilo Mesh to go to (2 December 2026).
+A move may name a repository that has no Mesh here yet, from the list
+`mesh.chat.folders` answers ([`folders.ts`](../chat-placement/folders.ts)): the
+checkout the chat works in, and those right in its folder. That repository gets
+its Mesh as a chat run in it would have made it, its checkout bound there, and
+the chat goes to it. A chat begun in `~/dev` that worked on `~/dev/pythilo` had
+no Pythilo Mesh to go to (2 December 2026).
+
+A chat kept in its Task's Mesh while it works in another repository with its own
+remote does not bind that repository there, unless the person put it there: the
+execution names it, and it keeps its own Mesh. A repository this computer took
+out of a folder Mesh so that it would have its own, and that such a chat bound
+into another repository's Mesh before 0.8.232, is taken back out, with a removal
+record. A chat the phone started leaves a Mesh of another repository that is
+not the Mesh the phone started it in, and a run another chat started leaves one
+its repository was taken out of; each goes to its repository's Mesh. Two
+Pythilo chats begun from the phone in `~/dev` stayed in GrantTap's Mesh after
+0.8.228 let go of the chat guessed to have started them, and bound Pythilo there
+(`tests/stray-repositories.test.ts`). A chat the person drives keeps its Task
+wherever it works.
 
 Git facts are shared only within one catalog batch. The next reading refreshes
 the root, origin, worktree, and revision, including a workspace which becomes an

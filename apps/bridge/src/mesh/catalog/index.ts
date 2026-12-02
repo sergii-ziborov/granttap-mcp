@@ -17,7 +17,8 @@ import {
 import { formerComputerNames } from "../identity/computer";
 import { readIntegrationMap } from "../observed/integration-map";
 import type { MeshStore } from "../store";
-import { folderMeshHoldsRemote } from "../local-remote/folder-meshes";
+import { folderIdentity, folderMeshHoldsRemote, otherRepositoryMesh } from "../local-remote/folder-meshes";
+import { phoneStartedMeshes } from "../../task-origins";
 import { queueProjectBindingSync } from "../../engine/runtime/engine-projects";
 import { isCursorTaskCloneId } from "../../sessions/cursor/catalog";
 import { localTaskTransfers } from '../../task-transfer';
@@ -146,12 +147,16 @@ export function linkSessionsToProjects(
   computerId: string,
   inspect: ((cwd: string) => RepositoryFacts) | CatalogInspection = inspectRepository,
   formerNames: string[] = formerComputerNames(),
+  /** The chats the phone started here, each with the Mesh it named. */
+  phoneMeshes: ReadonlyMap<string, string | undefined> = phoneStartedMeshes(),
 ): SessionInfo[] {
   localTaskTransfers().reconcileCatalogOwnership(store, computerId);
   // Records kept under a name this computer used to go by are this computer's
   // leftovers, not a second machine: their executions are over and their
   // bindings unavailable.
   store.retireComputerNames(computerId, formerNames);
+  // A repository taken out of a folder Mesh to have its own, then bound into another repository's Mesh, goes back out.
+  store.releaseStrayRepositories(computerId);
   // Task-tool clones are the parent chat's work. Linking them minted a Task
   // per spawn, and the phone then kept those Tasks forever.
   const visible = sessions.filter((session) => !isCursorTaskCloneId(session.sessionId));
@@ -183,7 +188,8 @@ export function linkSessionsToProjects(
   const placed = new Map<string, MeshPlacement>();
   const linked: SessionInfo[] = [...visible];
   for (const index of childrenLast(visible)) {
-    linked[index] = linkSession({ store, session: visible[index]!, computerId, inspect: inspectOnce, inspectWorkingTree, placed });
+    linked[index] = linkSession({ store, session: visible[index]!, computerId, inspect: inspectOnce, inspectWorkingTree, placed,
+      phoneMeshes });
   }
   return linked;
 }
@@ -196,6 +202,7 @@ type LinkInput = {
   inspectWorkingTree: (cwd: string) => boolean | undefined;
   /** Where this catalog put each chat so far, by provider and session. */
   placed: Map<string, MeshPlacement>;
+  phoneMeshes: ReadonlyMap<string, string | undefined>;
 };
 
 function linkSession(input: LinkInput): SessionInfo {
@@ -223,8 +230,10 @@ function linkSession(input: LinkInput): SessionInfo {
   if (pinned) return linkPlaced(input, agent, cwd, knownTaskId, pinned);
   // A child in a folder that is no checkout of its own is its parent's work: no Mesh for its folder.
   if (inheritsParentMesh(session, repository)) return linkStartedChild(input, agent, cwd, knownTaskId);
-  // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before.
-  const projectId = (pin === natural ? natural : undefined) ?? knownProjectId ?? natural;
+  // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before, and a chat
+  // leaves one it was only drawn into.
+  const kept = knownProjectId && !strayChat(input, knownProjectId, natural, repository) ? knownProjectId : undefined;
+  const projectId = (pin === natural ? natural : undefined) ?? kept ?? natural;
   const knownProject = store.project(projectId);
   const project = knownProject ?? {
     projectId,
@@ -269,6 +278,24 @@ function linkSession(input: LinkInput): SessionInfo {
     startedAt: session.startedAt,
   });
   return { ...session, projectId, taskId, computerId, worktree: repository.worktree ?? previous?.worktree };
+}
+
+/**
+ * Whether a chat sits in the Mesh of another repository than its own with no claim to it: the phone started it in
+ * another Mesh, or it is a run another chat started in a repository taken out of that Mesh. Two Pythilo chats the
+ * phone began in ~/dev stayed in GrantTap's Mesh after 0.8.228 let go of the chat guessed to have started them, and
+ * bound Pythilo there; the runs they started in Pythilo followed. A chat the person drives keeps its Mesh wherever
+ * it works.
+ */
+function strayChat(input: LinkInput, knownProjectId: string, natural: string, repository: RepositoryFacts): boolean {
+  const { phoneMeshes, session, store, computerId } = input;
+  const repositoryId = repository.canonicalRepositoryId;
+  if (knownProjectId === natural) return false;
+  const known = store.project(knownProjectId);
+  if (!known || folderIdentity(known.canonicalRepositoryId) || known.canonicalRepositoryId === repositoryId) return false;
+  if (phoneMeshes.has(session.sessionId) && phoneMeshes.get(session.sessionId) !== knownProjectId) return true;
+  return session.startedBy != null && !folderIdentity(repositoryId)
+    && store.bindingRemoved(knownProjectId, computerId, repositoryId);
 }
 
 /**
@@ -322,6 +349,12 @@ function linkPlaced(input: LinkInput, agent: MeshProvider, cwd: string, knownTas
  * folder Mesh with its history, and `app` keeps its own Mesh. A binding such a
  * task made before this rule is taken out of the folder Mesh, so the
  * repository's new chats, which already route past it, can bind it to its own.
+ *
+ * Nor is a repository with its own remote bound to the Mesh of another such
+ * repository because a chat kept there works in it: the chat's execution names
+ * it, and it keeps its own Mesh. A chat begun for GrantTap that went on to work
+ * in Pythilo bound Pythilo to GrantTap's Mesh, and every Pythilo chat followed.
+ * Only the person puts it there; a binding they made is kept up to date.
  */
 export function bindSessionRepository(
   store: MeshStore, project: Project, repository: RepositoryFacts, computerId: string, lastSeenAt: number,
@@ -336,6 +369,7 @@ export function bindSessionRepository(
   let knownBinding = store.bindingForEndpoint(repositoryId, computerId);
   if (knownBinding && knownBinding.projectId !== projectId
     && store.releaseFromFolderMesh(computerId, repositoryId)) knownBinding = undefined;
+  if (knownBinding?.projectId !== projectId && otherRepositoryMesh(project, repositoryId)) return;
   const binding = {
     bindingId: knownBinding?.bindingId
       ?? projectBindingIdentity(projectId, computerId, repository.canonicalRepositoryId),

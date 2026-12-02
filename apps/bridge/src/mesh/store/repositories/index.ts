@@ -5,7 +5,7 @@
  */
 import type { ProjectBindingSummary as BindingValue } from "../../../../../../packages/protocol/schema";
 import { upsertBinding } from "../../catalog/binding-state";
-import { folderMeshHoldsRemote } from "../../local-remote/folder-meshes";
+import { folderMeshHoldsRemote, otherRepositoryMesh } from "../../local-remote/folder-meshes";
 import { MeshPreparedStore } from "../receipts/prepared-availability";
 import { bindingRemoved, MAX_REMOVED_BINDINGS, type RemovedBinding } from "../state";
 
@@ -82,6 +82,38 @@ export class MeshRepositoryStore extends MeshPreparedStore {
       return binding;
     });
     return result.applied ? result.value : undefined;
+  }
+
+  /**
+   * Take back out of another repository's Mesh each repository with its own remote that this endpoint once took out of
+   * a folder Mesh so that it would have a Mesh of its own: before 0.8.232 a chat kept in the other Mesh bound it there,
+   * and its chats followed (Pythilo in GrantTap's Mesh, 2 December 2026). The removal stays on record, so neither a
+   * chat nor a snapshot binds it there again; the person can still add it back. Returns the bindings taken out.
+   */
+  releaseStrayRepositories(endpointId: string): BindingValue[] {
+    const stray = (): BindingValue[] => {
+      const projects = new Map(this.state.projects.map((item) => [item.projectId, item]));
+      const meant = new Set(this.state.removedBindings.filter((item) => item.endpointId === endpointId
+        && folderMeshHoldsRemote(projects.get(item.projectId), item.repositoryId)).map((item) => item.repositoryId));
+      return meant.size === 0 ? [] : this.state.bindings.filter((item) => item.endpointId === endpointId
+        && meant.has(item.repositoryId) && otherRepositoryMesh(projects.get(item.projectId), item.repositoryId));
+    };
+    this.sync();
+    if (stray().length === 0) return [];
+    const result = this.transact((): BindingValue[] => {
+      const found = stray();
+      for (const binding of found) {
+        this.state.bindings = this.state.bindings.filter((item) => item.bindingId !== binding.bindingId);
+        this.state.removedBindings = [
+          ...this.state.removedBindings.filter((item) => !sameRepository(item, binding)),
+          { projectId: binding.projectId, endpointId, repositoryId: binding.repositoryId, at: this.now() },
+        ].slice(-MAX_REMOVED_BINDINGS);
+        this.state.peers = this.state.peers.filter((item) =>
+          !(item.projectId === binding.projectId && item.repositoryId === binding.repositoryId));
+      }
+      return found;
+    });
+    return result.applied ? result.value : [];
   }
 
   /**

@@ -6,6 +6,7 @@
  * Mesh of its own: a folder Mesh neither binds it nor routes its chats, whichever task first worked
  * in it from the folder. A folder that has since become a checkout of such a repository leaves its
  * old Mesh behind: that Mesh keeps its tasks, and is reported as superseded by the repository's Mesh.
+ * Nor does a chat kept in one repository's Mesh bring another repository with a remote into it.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +26,16 @@ export function folderIdentity(repositoryId: string): boolean {
 export function folderMeshHoldsRemote(project: Pick<Project, "canonicalRepositoryId"> | undefined,
   repositoryId: string): boolean {
   return !!project && folderIdentity(project.canonicalRepositoryId) && !folderIdentity(repositoryId);
+}
+
+/**
+ * Whether `project` is the Mesh of one repository with its own remote and `repositoryId` another such repository.
+ * Only the person puts one in the other's Mesh; a chat that merely works in it does not.
+ */
+export function otherRepositoryMesh(project: Pick<Project, "canonicalRepositoryId"> | undefined,
+  repositoryId: string): boolean {
+  return !!project && !folderIdentity(project.canonicalRepositoryId) && !folderIdentity(repositoryId)
+    && project.canonicalRepositoryId !== repositoryId;
 }
 
 type Facts = { projects: readonly Project[]; tasks: readonly MeshTask[]; executions: readonly ExecutionSessionLink[] };

@@ -1,8 +1,8 @@
 /**
  * The repositories in a chat's folder with no Mesh on this computer (`mesh.chat.folders`), and the Mesh made for the
  * one a move names. A Mesh is made when a chat runs in a checkout, so a chat begun in `~/dev` that works on
- * `~/dev/pythilo` had no Pythilo Mesh to go to (2 December 2026). Only checkouts directly in the chat's own folder
- * are offered, and only those are taken.
+ * `~/dev/pythilo` had no Pythilo Mesh to go to (2 December 2026). Only the chat's own checkout and checkouts directly
+ * in the chat's own folder are offered, and only those are taken.
  */
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, realpathSync, type Dirent } from "node:fs";
@@ -57,10 +57,33 @@ function hasMesh(store: Holder, repositoryId: string, computerId: string): boole
     || store.project(projectIdentity(repositoryId)) !== undefined;
 }
 
-/** The checkouts in the chat's folder whose repository has no Mesh here, eight read at a time. */
+/**
+ * The checkout the chat works in, by its root, when it works in one: the one it was started in, or for a chat started
+ * in a folder of repositories, the one it last changed. One Pythilo chat ran in `~/dev/pythilo` itself and another
+ * in a notes folder, so the checkouts beside them held no Pythilo to offer (2 December 2026).
+ */
+export function ownCheckout(chat: { cwd?: string; worktree?: string },
+  inspect: (cwd: string) => RepositoryFacts = inspectRepository): ChatFolder | undefined {
+  const at = chat.worktree ?? chat.cwd;
+  if (!at || !existsSync(at)) return undefined;
+  try {
+    const repository = inspect(at);
+    if (!repository.worktree) return undefined;
+    const path = real(repository.root);
+    return { path, name: basename(path) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The chat's own checkout and those in its folder whose repository has no Mesh here, eight read at a time; the
+ * chat's own comes first.
+ */
 export async function foldersWithoutMesh(folder: string, store: Holder, computerId: string,
-  origin: (path: string) => Promise<string | undefined> = originOf): Promise<ChatFolder[]> {
-  const checkouts = checkoutsIn(folder);
+  origin: (path: string) => Promise<string | undefined> = originOf, own?: ChatFolder): Promise<ChatFolder[]> {
+  const beside = checkoutsIn(folder);
+  const checkouts = own && !beside.some((item) => real(item.path) === own.path) ? [own, ...beside] : beside;
   const found: ChatFolder[] = [];
   for (let start = 0; start < checkouts.length && found.length < MAX_CHAT_FOLDERS; start += 8) {
     const batch = checkouts.slice(start, start + 8);
@@ -71,13 +94,15 @@ export async function foldersWithoutMesh(folder: string, store: Holder, computer
 }
 
 /**
- * The Mesh for a checkout directly in the chat's folder: the one its repository has here, else a new one with the
- * checkout bound to it, as a chat run there would have made. Nothing for any other folder.
+ * The Mesh for a checkout directly in the chat's folder, or for the chat's own checkout (`own`, its root): the one its
+ * repository has here, else a new one with the checkout bound to it, as a chat run there would have made. Nothing for
+ * any other folder.
  */
 export function meshForFolder(chatFolder: string, folder: string, store: MeshStore, computerId: string, now = Date.now(),
-  inspect: (cwd: string) => RepositoryFacts = inspectRepository): string | undefined {
+  inspect: (cwd: string) => RepositoryFacts = inspectRepository, own?: string): string | undefined {
   const path = real(folder);
-  if (dirname(path) !== real(chatFolder) || !existsSync(join(path, ".git"))) return undefined;
+  const offered = dirname(path) === real(chatFolder) || (own !== undefined && path === real(own));
+  if (!offered || !existsSync(join(path, ".git"))) return undefined;
   const repository = inspect(path);
   if (real(repository.root) !== path) return undefined;
   const repositoryId = repository.canonicalRepositoryId;

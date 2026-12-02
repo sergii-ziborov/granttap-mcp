@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -9,7 +9,7 @@ import { MeshChatFolders, MeshChatFoldersResult, MeshChatMove, Payload, type Ses
 import { linkSessionsToProjects } from "../../catalog";
 import { projectIdentity } from "../../identity";
 import { MeshStore } from "../../store";
-import { chatMeshPin, checkoutsIn, foldersWithoutMesh, moveChat, readablePath } from "..";
+import { chatMeshPin, checkoutsIn, foldersWithoutMesh, moveChat, ownCheckout, readablePath } from "..";
 
 const now = 1_800_000_000_000;
 const COMPUTER = "MacBook";
@@ -55,6 +55,27 @@ test("a chat begun in a folder of repositories can be put in a new Mesh for one 
   const [linked] = linkSessionsToProjects(store, [chats[0]!], COMPUTER, undefined, []);
   assert.equal(linked!.projectId, pythilo, "the catalog files the chat there");
   assert.deepEqual(await foldersWithoutMesh(dev, store, COMPUTER), [], "a Mesh made is no longer offered");
+});
+
+test("a chat is offered a new Mesh for the checkout it works in, wherever its folder is", async (t) => {
+  const { dev, store } = workspace(t);
+  const inside = chat(CHAT, join(dev, "pythilo"));
+  const notes = { ...chat(KEEPER, join(dev, "notes")), worktree: join(dev, "pythilo") };
+  const chats = [inside, notes];
+  for (const item of chats) {
+    const offered = await foldersWithoutMesh(item.cwd!, store, COMPUTER, undefined, ownCheckout(item));
+    assert.equal(offered[0]?.name, "pythilo", `${item.cwd} offers its own checkout first`);
+  }
+  assert.equal(ownCheckout(chat(CHAT, dev)), undefined, "a plain folder is no checkout");
+  const pythilo = projectIdentity("github.com/someone/pythilo");
+  const own = realpathSync(join(dev, "pythilo"));
+  assert.deepEqual(moveChat({ agent: "claude", sessionId: KEEPER, folder: own }, store, () => chats, now, () => COMPUTER),
+    { projectId: pythilo });
+  assert.deepEqual(moveChat({ agent: "claude", sessionId: CHAT, folder: own }, store, () => chats, now, () => COMPUTER),
+    { projectId: pythilo }, "the second chat goes to the Mesh the first one made");
+  assert.equal(moveChat({ agent: "claude", sessionId: KEEPER, folder: join(dev, "granttap") }, store, () => chats, now,
+    () => COMPUTER).reason, "unknown-folder", "a checkout beside neither folder is not taken");
+  assert.deepEqual(await foldersWithoutMesh(notes.cwd!, store, COMPUTER, undefined, ownCheckout(notes)), []);
 });
 
 test("only a checkout right in the chat's own folder is taken", (t) => {
