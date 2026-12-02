@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -129,4 +130,19 @@ test('Task sandbox and disabled MCP policy are enforced without changing native 
   assert.equal((await deliverToSession(f.session, 'Synthetic denied MCP', 2_000)).ok, false);
   assert.equal(f.requests.filter(r => r.method === 'thread-follower-start-turn').length, 3);
   assert.equal(existsSync(f.marker), false);
+});
+
+test('a socket the Codex app left behind and no longer serves is no desktop: the CLI continues the chat', async t => {
+  const f = await fixture(t);
+  await new Promise<void>(resolve => f.server.close(() => resolve()));
+  // A listener killed outright leaves its socket file, as the ChatGPT app left ~/.codex/ipc/ipc.sock (2 December 2026).
+  const child = spawn(process.execPath, ['-e', `require('node:net').createServer().listen(${JSON.stringify(f.path)}, () => console.log('up'))`]);
+  await new Promise<void>(resolve => child.stdout.once('data', () => resolve()));
+  child.kill('SIGKILL');
+  await new Promise<void>(resolve => child.once('exit', () => resolve()));
+  await chmod(f.path, 0o600);
+  assert.equal(existsSync(f.path), true, 'the file stays with nobody listening');
+  assert.deepEqual(await deliverToSession(f.session, 'Synthetic follow-up after the app moved on', 2_000),
+    { ok: true, text: 'headless', sessionId: f.session.sessionId });
+  assert.equal(existsSync(f.marker), true);
 });

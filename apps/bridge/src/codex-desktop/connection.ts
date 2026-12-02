@@ -15,18 +15,29 @@ export class DesktopConnection {
   private clientId = 'initializing-client';
   private closed = false;
   private readonly deadline: number;
+  private refused = false;
 
   constructor(path: string, timeoutMs: number) {
     // The native router allows ten seconds for owner discovery. Keep time
     // for initialization, discovery and its routed response within the turn.
     this.deadline = Date.now() + Math.min(30_000, timeoutMs);
     this.socket = connect(path);
-    this.socket.on('error', () => this.close());
+    this.socket.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ECONNREFUSED' || error.code === 'ENOENT') this.refused = true;
+      this.close();
+    });
     this.socket.on('close', () => this.close());
     this.socket.on('data', chunk => {
       try { this.receive(chunk); } catch { this.close(); }
     });
   }
+
+  /**
+   * Nobody listens on the socket: a file the Codex app left behind and no longer serves. The ChatGPT app that hosts
+   * Codex left `~/.codex/ipc/ipc.sock` from 21 November unanswered, and every message to a Codex chat was refused
+   * as if a desktop owned it (2 December 2026).
+   */
+  get nobodyListens(): boolean { return this.refused; }
 
   async initialize(): Promise<void> {
     const response = await this.call('initialize', { clientType: 'desktop' }, 0);

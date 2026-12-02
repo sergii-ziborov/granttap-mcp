@@ -69,6 +69,8 @@ async function deliver(input: {
     receipt.accept(turnId);
     return accepted;
   } catch {
+    // A socket nobody listens on is no desktop: the chat goes on through the CLI, as with no socket at all.
+    if (!dispatched && connection?.nobodyListens) return undefined;
     return { ok: false, error: dispatched ? UNCERTAIN : UNAVAILABLE,
       ...(dispatched ? { delivery: 'native' as const } : {}) };
   } finally { connection?.close(); }
