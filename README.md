@@ -18,9 +18,9 @@ the GrantTap app, a free download on the App Store for iPhone and iPad.
 
 <a href="https://apps.apple.com/app/id6809739366"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download GrantTap on the App Store" height="40"></a>
 
-**iPhone and iPad:** on the App Store, version 1.0.4. Plans are bought in the
-app through Apple. **Apple Watch:** a companion to the iPhone app. **Mac:**
-TestFlight now; on the Mac App Store after Apple approves it.
+**iPhone and iPad:** on the App Store, version 1.0.10 (1.0.11 is in App Review).
+Plans are bought in the app through Apple. **Apple Watch:** a companion to the
+iPhone app. **Mac:** on the Mac App Store, version 1.0.10.
 
 [Website](https://granttap.com) ·
 [App Store](https://apps.apple.com/app/id6809739366) ·
@@ -84,8 +84,8 @@ service need a durable path, not npm's temporary `npx` cache.
 ```
 
 - **GrantTap app** — where you see the work and decide: Now, Tasks, chats,
-  approvals, questions, Mesh and usage. iPhone and iPad on the App Store, Apple
-  Watch through iPhone, Mac in TestFlight.
+  approvals, questions, Mesh and usage. iPhone, iPad and Mac on the App Store,
+  Apple Watch through iPhone.
 - **GrantTap MCP** (this package) — runs beside your agents. It reads their
   native sessions, enforces approvals in their hooks, delivers your messages and
   answers, and serves the MCP tools and connection card.
@@ -96,46 +96,48 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.230 on npm and GrantTap 1.0.4 on the App Store:
+Available now, with GrantTap MCP 0.8.230 on npm and GrantTap 1.0.10 on the App
+Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
 
-- **Phones on the connection card.** In Claude (including the Claude desktop app),
-  Codex, Cursor and Grok Build, the GrantTap card lists every phone paired with
-  this computer and when it last reached it, and removes unused ones after a yes
-  on a phone.
+- **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
+  or record up to 60 seconds with the camera. The phone shrinks the video and
+  attaches up to six frames with their times, so Claude, Codex or Grok can see
+  what is in it; a long video goes as its start, and its name says so.
+- **Chat key for browsers (app 1.0.10).** Devices always offers it: scan the QR
+  at granttap.com/account and granttap.com/control can read and answer your
+  end-to-end encrypted chats. Read the warning first: with the key in your
+  account, any browser signed in to it can read your chats.
+- **The pairing QR signs in (app 1.0.9 or newer, MCP 0.8.216 or newer).** On
+  GrantTap's relay a computer without a GrantTap account creates an automatic
+  one, and the QR's sealed mailbox carries a one-time account grant: the
+  computer joins the phone's account, or the phone joins the computer's. A
+  passkey or login (`sign_in`, `granttap sign-in`) is optional and can come
+  later; the Mac app uses the same grant to sign in in one step (0.8.225).
 - **Runs linked to the chat that started them.** A `codex exec`, `claude -p` or
-  `grok -p` run that a chat starts, directly or from a script such as an image
-  job, names that chat, and its end is spelled out: `Codex stopped: …` with
-  Codex's reason, such as a usage limit, or `Picture saved: …`.
+  `grok -p` run, a Claude subagent, or a run a script starts from a prompt file
+  names the chat that started it and sits under it on the phone, with its end
+  spelled out (`Codex stopped: …`, `Picture saved: …`). A chat the phone
+  started is never guessed under another chat that only named its folder
+  (0.8.228).
+- **Tokens by tool.** The helper counts the tokens each MCP server, tool, skill
+  and command was sent and gave back (0.8.222); the app shows them from 1.0.11,
+  which is in App Review.
+- **Codex delivery that survives the Codex app.** When the desktop Codex app no
+  longer serves its old connection, phone messages continue the chat through the
+  Codex CLI instead of being refused (0.8.230).
 - **Automatic runtime updates.** The helper checks for a new version every hour
   and switches when running work allows, usually taking a chat's running turn
   along and never dropping a waiting message. Switch it off on the connection
   card.
 - **End-to-end encrypted relay.** Messages, approvals and catalogs travel as
   ciphertext; a relay wake carries no task content.
-- **In the app (1.0.2):** rename, star and flag chats; edit a Mesh's
-  repositories from the phone; choose a New Task's Mesh from a searchable list;
-  see a chat's reasoning effort on the model button.
-- **In the app (1.0.3):** runs a chat started hang beneath it in Now, Tasks and
-  History, with how each ended; review a chat's uncommitted changes and commit
-  chosen files from the phone; **Devices** lists every phone a computer accepts
-  and everything signed in to your account; passkey sign-in on the app's first
-  screen, and sign-in on granttap.com by scanning the QR on its account page.
 
-Coming with the next GrantTap MCP release, together with granttap.com's account
-service and a later iPhone and iPad update (after Apple approves it):
-
-- **The QR scan signs in.** On GrantTap's relay, a computer that shows a pairing
-  QR without a GrantTap account first creates an automatic one for itself, and
-  the QR's sealed mailbox carries a one-time account grant. The GrantTap app
-  redeems it: this computer joins the phone's account, or the phone joins this
-  computer's. The app shows an automatic account as **Signed in automatically ·
-  add a passkey or login to keep it**; a passkey added later is added to that
-  account, or merges it into the account the passkey belongs to. A passkey or
-  login on the computer (`sign_in`, `granttap sign-in`) is optional and can come
-  later.
-- Until the phone side ships, a GrantTap app that does not redeem the grant
-  still pairs by QR as before; the computer then signs in with
-  `granttap sign-in` and your account's passkey or login.
+Next, in GrantTap 1.0.11 for iPhone and iPad (in App Review since 2 December
+2026, not released yet): Usage → Tokens by tool, Mesh → Skills for every project
+on a computer, and reordering or editing queued messages even after they reached
+the computer (needs GrantTap MCP 0.8.223 or newer). Restarting a hung Codex or
+Claude chat and moving a chat to another Mesh are in TestFlight testing; this
+helper already answers them (0.8.226–0.8.229).
 
 ## Start here
 
@@ -214,16 +216,15 @@ A local cache is not deleted when managed access ends.
 
 **GrantTap for iPhone and iPad is a free download on the
 [App Store](https://apps.apple.com/app/id6809739366)**; subscriptions are bought
-in the app through Apple. GrantTap for Mac is in TestFlight now and comes to the
-Mac App Store after Apple approves it. Official TestFlight builds include all
+in the app through Apple. GrantTap for Mac is a free download on the Mac App
+Store. Official TestFlight builds include all
 features without a purchase or subscription; a trial and TestFlight access are
 different forms of access. The App Store purchase sheet determines availability,
 localized prices, eligibility and terms.
 Models, AI tokens and coding-provider plans are purchased separately.
 
-**Mac Local is a separate $39.99 one-time purchase** in the Mac app, offered once
-the Mac app is on the App Store, for local control and an
-own relay. Hosted managed delivery is not included in that purchase. An active
+**Mac Local is a separate $39.99 one-time purchase** in the Mac app from the Mac
+App Store, for local control and an own relay. Hosted managed delivery is not included in that purchase. An active
 Personal subscription already covers a managed Mac client; both purchases are
 not required for the same managed mode. npm distributes the computer runtime;
 it does not sell an independent subscription or unlock a hosted entitlement.
@@ -1256,7 +1257,7 @@ complete boundary and reporting instructions.
   on the publishing computer, then request a rebuild. An old or partial report
   remains inspectable and must not be treated as verified current architecture.
 - **No purchase shown:** plans are sold in the iPhone and iPad app; Mac Local
-  appears in the Mac app once it is on the App Store. A storefront where
+  is bought in the Mac app from the Mac App Store. A storefront where
   GrantTap is not offered shows no purchase, and TestFlight does not require
   one. Use Restore Purchases for an existing
   Apple purchase and the same GrantTap account (its passkey or login, once
