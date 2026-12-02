@@ -20,6 +20,7 @@ import { folderParents } from "./folders";
 import { phoneStartedSessions } from "../task-origins";
 import { lineageText } from "./headless";
 import {
+  forgetStartedLinks,
   rememberStartedLinks,
   startedByKey,
   startedByState,
@@ -148,9 +149,18 @@ export function startedByParents(facts: readonly LineageFact[], now = Date.now()
   const state = startedByState();
   const links = new Map(state.links);
   // A chat this computer started for the phone is nobody's child; a link read from a transcript before this
-  // rule is let go. Only its own process (a sub-chat the phone named) can say otherwise.
+  // rule is let go, in the file too: the runs listed for the phone and the Mesh a child follows read it there,
+  // and kept a Pythilo chat beneath an unrelated one after 0.8.226 (2 December 2026). Only its own process
+  // (a sub-chat the phone named) can say otherwise.
+  const guessed = (link: StartedByLink) => link.source === "transcript" && phoneStarted.has(link.sessionId);
+  let released = false;
   for (const [key, link] of links) {
-    if (link.source === "transcript" && phoneStarted.has(link.sessionId)) links.delete(key);
+    if (!guessed(link)) continue;
+    links.delete(key);
+    released = true;
+  }
+  if (released) {
+    try { forgetStartedLinks(guessed, now); } catch { /* Let go of again by the next catalog. */ }
   }
   const found: StartedByLink[] = [];
   const consumed: StartedRun[] = [];

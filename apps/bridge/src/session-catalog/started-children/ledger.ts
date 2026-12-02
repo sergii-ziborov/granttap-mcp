@@ -129,6 +129,23 @@ export function countStartedRuns(found: ReadonlyArray<{ parent: StartedBy; run: 
   return changed.length;
 }
 
+/** Let go of the runs written down under a chat that `stale` says did not start them. Returns how many went. */
+export function forgetCountedRuns(stale: (parent: StartedBy, sessionId: string) => boolean, now = Date.now()): number {
+  const current = ledgerState();
+  const drop = new Set<CountedRun>();
+  for (const { parent, runs } of current.parents.values()) {
+    for (const run of runs.values()) if (stale(parent, run.sessionId)) drop.add(run);
+  }
+  // Every catalog asks; the file is written again only when a run goes.
+  if (drop.size === 0) return 0;
+  const next = emptyLedger();
+  for (const { parent, runs } of current.parents.values()) {
+    for (const run of runs.values()) if (!drop.has(run)) add(next, parent, run);
+  }
+  write(next, now);
+  return drop.size;
+}
+
 /** The runs written down now, one reading for a whole list: each chat's, and whether a run is among them. */
 export function countedRuns(): { of: (parent: StartedBy) => ReadonlyMap<string, CountedRun>; has: (sessionId: string) => boolean } {
   let ledger: Ledger;

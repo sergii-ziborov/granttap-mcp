@@ -147,6 +147,18 @@ function write(state: StartedByState, now: number): void {
   cached = stamp ? { path, stamp, state: { links: new Map(links.map((link) => [startedByKey(link), link])), runs } } : undefined;
 }
 
+/**
+ * Let go of the written-down links `drop` names, so no reader of this file (the phone's list of a chat's runs,
+ * the Mesh a child follows, a picture's owner) still takes them for a starter. Returns how many went.
+ */
+export function forgetStartedLinks(drop: (link: StartedByLink) => boolean, now = Date.now()): number {
+  const state = startedByState();
+  const links = new Map([...state.links].filter(([, link]) => !drop(link)));
+  const gone = state.links.size - links.size;
+  if (gone > 0) write({ links, runs: state.runs }, now);
+  return gone;
+}
+
 /** Keep runs a process sample named a parent for. Returns how many were new. */
 export function rememberStartedRuns(captured: readonly StartedRun[], now = Date.now()): number {
   const state = startedByState();

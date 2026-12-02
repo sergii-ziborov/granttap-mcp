@@ -10,10 +10,11 @@
  * runs the window never held are read by a slower pass (`beyond-window.ts`).
  */
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
-import { lineageAgent, type StartedBy } from "../../started-by";
-import { countedRun, countedRuns, countStartedRuns, type CountedRun } from "./ledger";
+import { lineageAgent, startedChildLinks, type StartedBy } from "../../started-by";
+import { phoneStartedSessions } from "../../task-origins";
+import { countedRun, countedRuns, countStartedRuns, forgetCountedRuns, type CountedRun } from "./ledger";
 
-export { countedRun, countedRuns, countStartedRuns, startedRunsPath, type CountedRun } from "./ledger";
+export { countedRun, countedRuns, countStartedRuns, forgetCountedRuns, startedRunsPath, type CountedRun } from "./ledger";
 export { noteCatalogParents, settleRunsBeyondWindow } from "./beyond-window";
 export { publishStartedChildren, startedChildIds, MAX_PUBLISHED_CHILDREN } from "./publish";
 
@@ -24,8 +25,18 @@ type Summary = NonNullable<SessionInfo["startedChildren"]>;
 
 const key = (agent: string, sessionId: string) => `${agent}\0${sessionId}`;
 
-/** Each finished child this list holds, written down under the chat that started it. */
-export function recordStartedChildren(sessions: readonly SessionInfo[], now = Date.now()): number {
+/**
+ * Each finished child this list holds, written down under the chat that started it. A chat this computer
+ * started for the phone stays written down under a chat only while a link still names that chat: the
+ * catalog lets go of a guessed one (`startedByParents`), and its run would otherwise still be sent to the
+ * phone beneath it and counted there.
+ */
+export function recordStartedChildren(sessions: readonly SessionInfo[], now = Date.now(),
+  phoneStarted: ReadonlySet<string> = phoneStartedSessions(now)): number {
+  try {
+    forgetCountedRuns((parent, sessionId) => phoneStarted.has(sessionId)
+      && !startedChildLinks(parent).some((link) => link.sessionId === sessionId), now);
+  } catch { /* Let go of by the next catalog. */ }
   const found = sessions.flatMap((session) => {
     const run = session.startedBy ? countedRun(session) : undefined;
     return run ? [{ parent: session.startedBy as StartedBy, run }] : [];
