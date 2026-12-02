@@ -19,6 +19,17 @@ const UNCERTAIN = 'Codex has not confirmed this message. Check the original chat
 export async function deliverToCodexDesktop(input: {
   session: SessionInfo; text: string; images: string[]; options: DeliveryOptions; timeoutMs: number;
 }): Promise<ReplyResult | undefined> {
+  const result = await deliver(input);
+  // Without a line here a chat whose messages never reached the Codex app left no trace (2 December 2026).
+  if (result && !result.ok) {
+    process.stderr.write(`[codex] chat ${input.session.sessionId.slice(0, 8)}: ${result.error ?? 'not delivered'}\n`);
+  }
+  return result;
+}
+
+async function deliver(input: {
+  session: SessionInfo; text: string; images: string[]; options: DeliveryOptions; timeoutMs: number;
+}): Promise<ReplyResult | undefined> {
   let connection: DesktopConnection | undefined;
   let dispatched = false;
   const { session, text, images, options } = input;
