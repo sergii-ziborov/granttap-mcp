@@ -8,6 +8,7 @@ import { DesktopConnection } from './connection';
 import { DesktopReceipt } from './receipts';
 import { desktopSocketPath } from './socket-path';
 export { interruptCodexDesktop } from './controls';
+export { forgetUnconfirmedCodexDeliveries } from './receipts';
 export { continueCodexQuestion } from './question-continuation';
 export { nativeQuestionAttachmentEnvelope } from './question-attachment-envelope';
 

@@ -366,7 +366,8 @@ export type SessionCompactResult = z.infer<typeof SessionCompactResult>;
  * still running for it is stopped. Resuming lifts the hold; with `continue`
  * the computer also asks the agent to carry on, so "start" is one tap.
  */
-export const SessionControlAction = z.enum(["pause", "resume"]);
+/** `restart` (GrantTap MCP 0.8.226+, heartbeat `sessionRestart`): stop and kill the chat's hung run, then go on. */
+export const SessionControlAction = z.enum(["pause", "resume", "restart"]);
 export type SessionControlAction = z.infer<typeof SessionControlAction>;
 
 export const SessionControl = z.object({
