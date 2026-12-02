@@ -323,7 +323,7 @@ function linkPlaced(input: LinkInput, agent: MeshProvider, cwd: string, knownTas
  * task made before this rule is taken out of the folder Mesh, so the
  * repository's new chats, which already route past it, can bind it to its own.
  */
-function bindSessionRepository(
+export function bindSessionRepository(
   store: MeshStore, project: Project, repository: RepositoryFacts, computerId: string, lastSeenAt: number,
 ): void {
   const { projectId } = project;

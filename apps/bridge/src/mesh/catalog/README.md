@@ -25,6 +25,12 @@ the chosen Mesh's repository unless the chat's own is bound there, so the phone
 does not file the Task back. Naming the folder's Mesh takes the chat home, to the
 Task it had before.
 
+A move may name a repository right in the chat's folder that has no Mesh here
+yet, from the list `mesh.chat.folders` answers ([`folders.ts`](../chat-placement/folders.ts)).
+That repository gets its Mesh as a chat run in it would have made it, its
+checkout bound there, and the chat goes to it. A chat begun in `~/dev` that
+worked on `~/dev/pythilo` had no Pythilo Mesh to go to (2 December 2026).
+
 Git facts are shared only within one catalog batch. The next reading refreshes
 the root, origin, worktree, and revision, including a workspace which becomes an
 empty Git repository before its first commit or later gains an origin. Neither

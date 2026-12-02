@@ -30,7 +30,7 @@ export { SessionImageQuery, SessionImageChunk } from './messages/session-images'
 import { ProviderHookTrust, ProviderHookTrustResult } from "./messages/provider-hooks";
 import { SkillShare, SkillShareResult } from "./messages/skill-share";
 export * from "./messages/skill-share";
-import { MeshChatMove, MeshChatMoveResult } from "./messages/mesh/chat-move";
+import { MeshChatFolders, MeshChatFoldersResult, MeshChatMove, MeshChatMoveResult } from "./messages/mesh/chat-move";
 export * from "./messages/mesh/chat-move";
 import { SignInRequest, SignInResult } from "./messages/sign-in";
 export * from "./messages/sign-in";
@@ -162,6 +162,8 @@ export const MachineHeartbeat = z.object({
   sessionRestart: z.boolean().optional(),
   /** Puts a chat in the Mesh the phone names (`mesh.chat.move`). */
   meshChatMove: z.boolean().optional(),
+  /** Lists the repositories in a chat's folder with no Mesh, and makes one for a move that names it (`mesh.chat.folders`). */
+  meshChatFolders: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -230,6 +232,8 @@ export const Payload = z.union([
   SkillShareResult,
   MeshChatMove,
   MeshChatMoveResult,
+  MeshChatFolders,
+  MeshChatFoldersResult,
   SignInRequest,
   SignInResult,
   MeshEvent,

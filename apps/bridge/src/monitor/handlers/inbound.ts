@@ -6,7 +6,7 @@ import { handleTaskQueueEdit, handleTaskQueueReorder } from '../../task-dispatch
 import { handleProjectTransportConfiguration } from '../../task-network/runtime';
 import { handleHookTrust } from "../../codex-hook-trust";
 import { handleSkillShare } from "../../capabilities/skill-share";
-import { handleMeshChatMove } from "../../mesh/chat-placement";
+import { handleMeshChatFolders, handleMeshChatMove } from "../../mesh/chat-placement";
 import { handleConfigurationCommand } from "../../configuration-delivery";
 import type { Payload } from "../../../../../packages/protocol/schema";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
@@ -178,6 +178,7 @@ function handlePeerConfiguration(client: RelayClient, payload: Payload, peerPubl
   }
   if (payload.type === 'skill.share') return handleSkillShare(client, payload, peerPublicKey, publish);
   if (payload.type === 'mesh.chat.move') return handleMeshChatMove(client, payload, peerPublicKey, publish);
+  if (payload.type === 'mesh.chat.folders') return handleMeshChatFolders(client, payload, peerPublicKey);
   return undefined;
 }
 

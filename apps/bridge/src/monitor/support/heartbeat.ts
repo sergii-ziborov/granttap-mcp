@@ -22,7 +22,8 @@ export async function publishHeartbeat(client: RelayClient): Promise<void> {
   await client.send(
     { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
       taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
-      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true },
+      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
+      meshChatFolders: true },
     "phone",
     { ttlMs: HEARTBEAT_INTERVAL_MS * 3, reliable: false },
   );
@@ -42,7 +43,8 @@ export async function publishHeldHeartbeat(client: RelayClient): Promise<void> {
   await client.send(
     { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
       taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
-      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true },
+      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
+      meshChatFolders: true },
     "phone",
     { ttlMs: HELD_HEARTBEAT_TTL_MS, reliable: true },
   );

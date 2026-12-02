@@ -52,7 +52,7 @@ test("a chat put in another Mesh goes there alone: its repository and the other 
   assert.equal(projectOf(first, CHAT), granttap);
   const home = first.find((item) => item.sessionId === CHAT)!.taskId;
 
-  assert.equal(moveChat({ agent: "claude", sessionId: CHAT, projectId: pythilo }, store, () => chats, now), undefined);
+  assert.deepEqual(moveChat({ agent: "claude", sessionId: CHAT, projectId: pythilo }, store, () => chats, now), { projectId: pythilo });
   assert.equal(chatMeshPin("claude", CHAT), pythilo);
   tick();
   const moved = link(store);
@@ -65,7 +65,8 @@ test("a chat put in another Mesh goes there alone: its repository and the other 
   tick();
   assert.equal(projectOf(link(store), CHAT), pythilo, "the choice holds on every reading");
 
-  assert.equal(moveChat({ agent: "claude", sessionId: CHAT, projectId: granttap }, store, () => chats, now + 1), undefined);
+  assert.deepEqual(moveChat({ agent: "claude", sessionId: CHAT, projectId: granttap }, store, () => chats, now + 1),
+    { projectId: granttap });
   tick();
   const back = link(store).find((item) => item.sessionId === CHAT)!;
   assert.deepEqual([back.projectId, back.taskId], [granttap, home], "taken home, it is the Task it was before");
@@ -75,8 +76,9 @@ test("a chat put in another Mesh goes there alone: its repository and the other 
 test("a Mesh this computer does not hold, or a chat that does not run here, is refused", (t) => {
   const { store } = freshStore(t);
   link(store);
-  assert.equal(moveChat({ agent: "claude", sessionId: CHAT, projectId: "no-such-mesh" }, store, () => chats), "unknown-mesh");
-  assert.equal(moveChat({ agent: "codex", sessionId: CHAT, projectId: projectIdentity(PYTHILO.id) }, store, () => chats),
+  assert.equal(moveChat({ agent: "claude", sessionId: CHAT, projectId: "no-such-mesh" }, store, () => chats).reason,
+    "unknown-mesh");
+  assert.equal(moveChat({ agent: "codex", sessionId: CHAT, projectId: projectIdentity(PYTHILO.id) }, store, () => chats).reason,
     "unknown-chat", "the same id under another agent is another chat");
   assert.equal(chatMeshPin("claude", CHAT), undefined);
 });
