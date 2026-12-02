@@ -45,8 +45,9 @@ Claude or Codex file and 256 KB of each of up to three Claude subagent files
 written in the last fifteen minutes, read again only when the file's size or
 time changed; Cursor and Grok Build from the rows GrantTap already reads. A
 Codex rollout of a few turns is already 5–6 MB (its first rows are megabytes), so
-when its tail names no model, the model comes from the rollout's first
-`turn_context`, looked up once (`codexFirstModel`). The
+when its tail names no model, the model comes from the rollout's latest
+`turn_context` (`latestCodexTurnSettings`, which then reads only appended bytes),
+or its first one (`codexFirstModel`) when that cannot be read. The
 classifiers (`classification/`) read a call's input to choose its station:
 a shell line for the command it runs (`curl` is Network, `rg` is Files), a path
 for Claude's or Codex's memory folder. A result is read only for an exit code or
