@@ -6,9 +6,10 @@ import { nativeTranscriptSource } from "../sessions/native-source";
 import { claudeChildLogPaths, claudeLogPath } from "../sessions/scan/claude/shared";
 import { activityForSession } from "../sessions/session-activity";
 import { localTaskTransfers } from "../task-transfer";
-import { pulseName } from "./classification/tools";
+import { modelName, pulseName } from "./classification/tools";
 import { claudeObservation } from "./readers/claude";
 import { codexFirstModel, codexObservation } from "./readers/codex";
+import { latestCodexTurnSettings } from "../sessions/scan/codex/turn-context";
 import { entriesObservation } from "./readers/entries";
 import { emptyObservation, tailLines, type ObservedCall, type Observation } from "./readers/shared";
 
@@ -52,10 +53,16 @@ function claudeFallback(sessionId: string, now: number): string | undefined {
   return path;
 }
 
-/** The tail of a long rollout holds no `turn_context`; the model then comes from the rollout's first one. */
+/**
+ * The tail of a long rollout holds no `turn_context`; the model then comes from its latest one, wherever it is (a chat
+ * moved from gpt-6.1-sol to gpt-6.2-sol mid-way), and from its first one when that cannot be read.
+ */
 function withCodexModel(observation: Observation, path: string): Observation {
   if (observation.model) return observation;
-  const model = codexFirstModel(path);
+  let size = 0;
+  try { size = statSync(path).size; } catch { /* the first model below answers alone */ }
+  const latest = size ? latestCodexTurnSettings(path, size)?.model : undefined;
+  const model = modelName(latest) ?? codexFirstModel(path);
   return model ? { ...observation, model } : observation;
 }
 

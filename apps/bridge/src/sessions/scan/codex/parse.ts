@@ -16,6 +16,7 @@ import type { SessionInfo } from "../../../../../../packages/protocol/schema";
 import { childTitle } from "../../support/child-threads";
 import { visibleUserText } from "../../support/activity-helpers";
 import { codexHeadRequest, isProvisionalPageTitle } from "../../support/codex-head";
+import { latestCodexTurnSettings, type CodexTurnSettings } from "./turn-context";
 import { heartbeatDisplayText } from '../../host-heartbeat';
 import { codexContextReport } from "../../context-usage";
 import { codexCompactionOf, noteCompaction, type SeenCompactions } from "../../context-usage/compactions";
@@ -129,15 +130,7 @@ function applyCodexLine(d: any, state: CodexParseState): void {
     state.child = codexChildSource(p);
   }
 
-  if (d.type === "turn_context") {
-    if (d.payload?.model) state.model = String(d.payload.model);
-    const effort = d.payload?.effort ?? d.payload?.reasoning_effort;
-    state.effort = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(effort) ? effort : undefined;
-    const sandbox = d.payload?.sandbox_policy?.type;
-    if (sandbox === "read-only") state.accessLevel = "read-only";
-    if (sandbox === "workspace-write") state.accessLevel = "workspace";
-    if (sandbox === "danger-full-access") state.accessLevel = "full";
-  }
+  if (d.type === "turn_context") applyCodexTurnSettings(d.payload, state);
 
   if (d.type === "event_msg" && d.payload?.type === "user_message") {
     const text = visibleUserText(d.payload.message ?? d.payload.text);
@@ -196,6 +189,18 @@ function applyCodexLine(d: any, state: CodexParseState): void {
   }
 }
 
+/** A `turn_context` row's model, effort and sandbox, the chat's settings from that turn on. */
+function applyCodexTurnSettings(payload: CodexTurnSettings | undefined, state: CodexParseState): void {
+  if (payload?.model) state.model = String(payload.model);
+  const effort = payload?.effort ?? payload?.reasoning_effort;
+  state.effort = typeof effort === "string" && ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(effort)
+    ? effort as SessionInfo['effort'] : undefined;
+  const sandbox = payload?.sandbox_policy?.type;
+  if (sandbox === "read-only") state.accessLevel = "read-only";
+  if (sandbox === "workspace-write") state.accessLevel = "workspace";
+  if (sandbox === "danger-full-access") state.accessLevel = "full";
+}
+
 export function parseCodexFile(file: string): CodexCandidate | undefined {
   let fileStat;
   try {
@@ -232,6 +237,9 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
     const d = safeParse(line);
     if (d) { applyCodexLine(d, state); noteOutcome(d, state); }
   }
+  // The window holds a long rollout's head and tail only; its latest settings row can be anywhere.
+  const settings = latestCodexTurnSettings(file, fileStat.size);
+  if (settings) applyCodexTurnSettings(settings, state);
   const head = (!state.title || (state.headless && state.prompt === undefined)) && !state.child
     ? codexHeadRequest(file, true)?.text : undefined;
   if (!state.title && !state.child) adoptRequestTitle(state, head);
