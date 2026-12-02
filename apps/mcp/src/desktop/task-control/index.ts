@@ -6,7 +6,7 @@ import { compactTaskSession, controlTaskSession } from "../../../../bridge/src/t
 import { localTaskSession } from "../delivery/task-scope";
 
 const Query = z.object({ project_id: z.string(), task_id: z.string(), session_id: z.string(),
-  action: z.enum(["pause", "resume", "compact"]), continue: z.boolean().optional() }).strict();
+  action: z.enum(["pause", "resume", "compact", "restart"]), continue: z.boolean().optional() }).strict();
 
 /** Local controls never use a relay route or accept another computer's execution. */
 export async function desktopTaskControl(input: unknown, options: {
