@@ -83,6 +83,6 @@ test('a headless writer conflict produces an actionable error instead of native 
     { mode: 0o755 });
   const result = await deliverToSession(f.session, 'Synthetic headless conflict', 2_000);
   assert.equal(result.ok, false);
-  assert.match(result.ok ? '' : result.error, /Codex already owns this chat/);
+  assert.match(result.ok ? '' : result.error, /The Codex app on the computer has this chat open/);
   assert.doesNotMatch(JSON.stringify(result), /private\/native|thread-store conflict/);
 });

@@ -100,10 +100,10 @@ test('a Codex Task created on the phone keeps its effort on resume until a turn 
     model: 'gpt-6.2-sol', effort: 'low' });
   assert.match(created, /^exec -m gpt-6\.2-sol -c model_reasoning_effort="low" --json --skip-git-repo-check -$/);
 
-  // Without the flag `codex exec resume` takes config.toml's effort, not the chat's.
+  // Without the flags `codex exec resume` takes config.toml's model and effort, not the chat's.
   f.publish({ sessionId: 'codex-chat', agent: 'codex', model: 'gpt-6.2-sol', effort: 'low' });
   const bare = await f.send({ messageId: 'codex-next-1', sessionId: 'codex-chat', agent: 'codex', text: 'Go on' });
-  assert.match(bare, /^exec resume -c model_reasoning_effort="low" codex-chat --json/);
+  assert.match(bare, /^exec resume -m gpt-6\.2-sol -c model_reasoning_effort="low" codex-chat --json/);
 
   const same = await f.send({ messageId: 'codex-next-2', sessionId: 'codex-chat', agent: 'codex', text: 'Go on',
     model: 'gpt-6.2-sol' });

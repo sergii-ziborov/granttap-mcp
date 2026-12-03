@@ -24,6 +24,7 @@ import { queuedPhoneMessages } from './queue-depth';
 import { TaskQueueOrder } from '../order/store';
 import { reorderChatQueue } from '../order/reorder';
 import { editQueuedJob } from '../order/edit';
+import { codexChatHeldElsewhere } from '../../codex-desktop/writer-lock';
 import { registerTaskQueueEdit, registerTaskQueueReorder } from '../order/relay';
 
 /** The chat as this monitor last published it, from its live list or its history. */
@@ -143,7 +144,8 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
       const observation = { ...dispatchSessionObservation(session, generatedAt),
         inFlight: isDeliveryInFlight(job.sessionId
           ?? newTaskDeliveryKey(job.operation.agent ?? 'codex', newTaskOperationKey(job.operation))),
-        paused: !!job.sessionId && isSessionPaused(job.sessionId) };
+        paused: !!job.sessionId && isSessionPaused(job.sessionId),
+        heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId) };
       const ready = taskDispatchReady(job, observation);
       if (!ready) { waitsBehindRun(job, observation.inFlight, session); waitingSince.set(job.jobId, waitingSince.get(job.jobId) ?? Date.now()); }
       else {
@@ -153,7 +155,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
           process.stderr.write(`[monitor] A queued message waited ${Math.round(waited / 1000)} s for its chat to become free.\n`);
         }
       }
-      if (!ready && queuedCatalogRefreshDue(job, observation, refreshedAt)) {
+      if (!ready && !observation.heldElsewhere && queuedCatalogRefreshDue(job, observation, refreshedAt)) {
         refreshedAt = Date.now();
         void input.publish().catch(() => {});
       }

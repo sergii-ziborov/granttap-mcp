@@ -6,11 +6,18 @@ import { providerEffortArgs, resumedEffort } from "./provider-effort";
 import type { DeliveryOptions, ReplyResult } from "../payload/types";
 import { continueCodexQuestion, deliverToCodexDesktop, nativeQuestionAttachmentEnvelope } from '../../codex-desktop';
 
+/**
+ * A Codex run's answer from `exec --json`. An `error` item is a notice, not the turn's end: resuming a chat with
+ * another model than it was recorded with adds one, and the answer that followed it was reported as a failure
+ * (3 December 2026). A turn that completed with an answer is that answer; `turn.failed` is always a failure.
+ */
 export function parseCodexJsonl(stdout: string, fallbackSessionId?: string): ReplyResult {
   let lastMessage = "";
   let sessionId = fallbackSessionId;
   let structured = false;
   let failure = "";
+  let turnFailure = "";
+  let completed = false;
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
     try {
@@ -28,14 +35,18 @@ export function parseCodexJsonl(stdout: string, fallbackSessionId?: string): Rep
       if (event.item?.type === "agent_message" && typeof event.item.text === "string") {
         lastMessage = event.item.text;
       }
+      if (event.type === "turn.completed") completed = true;
       if (event.type === "error" || event.type === "turn.failed" || event.item?.type === "error") {
         failure = (typeof event.error === "string" ? event.error : event.error?.message)
-          ?? event.item?.message ?? "Codex reported an error.";
+          ?? event.item?.message ?? (event as { message?: string }).message ?? "Codex reported an error.";
+        if (event.type === "turn.failed") turnFailure = failure;
       }
     } catch {
       // Ignore non-JSON diagnostic lines.
     }
   }
+  if (turnFailure) return { ok: false, error: turnFailure.slice(0, 500) };
+  if (completed && lastMessage) return { ok: true, text: lastMessage.slice(0, 4000), sessionId };
   if (failure) return { ok: false, error: failure.slice(0, 500) };
   if (lastMessage) return { ok: true, text: lastMessage.slice(0, 4000), sessionId };
   if (structured) return { ok: false, error: "Codex returned no agent message." };
@@ -76,7 +87,10 @@ async function resumeCodex(session: SessionInfo, text: string, timeoutMs: number
     "-c",
     `mcp_servers.${tomlKey(name)}.enabled=false`,
   ]);
-  const modelArgs = options.model ? ["-m", options.model] : [];
+  // The chat goes on with its own model unless the phone chose one: without it Codex resumed a gpt-6.2-sol chat
+  // with the configured default, gpt-6.1-sol, and said so in an error item (3 December 2026).
+  const model = options.model ?? session.model;
+  const modelArgs = model ? ["-m", model] : [];
   const imageArgs = images.flatMap((path) => ["-i", path]);
   const args = [
     "exec", "resume", ...accessArgs, ...mcpArgs, ...modelArgs,
@@ -100,9 +114,13 @@ async function resumeCodex(session: SessionInfo, text: string, timeoutMs: number
 /** Codex refuses a second writer for a chat its desktop app holds open. */
 export function codexOwnerConflict(result: ReplyResult): ReplyResult {
   return !result.ok && /thread-store conflict|already has an active writer/i.test(result.error)
-    ? { ok: false, error: 'Codex already owns this chat. Keep its window open and retry the message in GrantTap.' }
+    ? { ok: false, error: CODEX_APP_HOLDS_CHAT }
     : result;
 }
+
+/** Queued messages wait while the app holds the chat (`codex-desktop/writer-lock`); this is the race that is left. */
+export const CODEX_APP_HOLDS_CHAT = 'The Codex app on the computer has this chat open, and Codex lets only one '
+  + 'program write to a chat. Quit the Codex app, or wait until it lets go of the chat, and send the message again.';
 
 /** Whether Codex reported the end of its turn, as `exec --json` does when it finishes or fails. */
 export function codexFinished(stdout: string): boolean {

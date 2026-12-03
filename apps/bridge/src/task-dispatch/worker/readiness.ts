@@ -18,12 +18,15 @@ export function newTaskOperationKey(operation: TaskDispatch['operation']): strin
 export function taskDispatchReady(job: TaskDispatch, observation: {
   session?: SessionInfo; generatedAt?: number; inFlight: boolean; paused: boolean;
   nativeState?: SessionInfo['state'];
+  /** The Codex app holds this Codex chat as its writer (`codex-desktop/writer-lock`). */
+  heldElsewhere?: boolean;
 }, now = Date.now()): boolean {
   if (observation.inFlight || observation.paused) return false;
-  // Grok resume cannot enter a turn owned by its native client. Keep the same
-  // durable job pending instead of claiming it and returning a retry error.
+  // Grok resume cannot enter a turn owned by its native client, nor Codex resume a chat the Codex app holds.
+  // Keep the same durable job pending instead of claiming it and returning a retry error.
   if (observation.session?.agent === 'grok'
       && (observation.nativeState ?? observation.session.state) !== 'idle') return false;
+  if (observation.heldElsewhere) return false;
   if (!job.sessionId || job.deliveryMode === 'immediate') return true;
   const age = now - (observation.generatedAt ?? 0);
   if (age < 0 || age > 60_000 || observation.generatedAt === undefined) return false;
