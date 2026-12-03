@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { configDir } from '../config/runtime/paths';
 import { writePrivateFile } from '../config/access/write-private';
 import { withStoreLock } from '../../../../packages/core/store-file-lock';
-import { materializeTransferContext } from './context/materialize';
+import { materializeTransferContext, transferContextFile } from './context/materialize';
 import { PreparedTransfer, type TransferPreparation } from './records';
 
 export const transferDigest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -70,6 +70,10 @@ export class TransferPersistence {
     return /^transfer-[a-f0-9]{48}$/.test(id) ? join(this.directory, `${id}.context.txt`) : undefined;
   }
 
+  protected providerContextFile(id: string): string {
+    return transferContextFile(this.providerDirectory, id);
+  }
+
   providerContextPath(id: string): string {
     const record = this.load(id);
     if (!record) throw new Error('The transfer context is unavailable.');
@@ -88,7 +92,9 @@ export class TransferPersistence {
     return withStoreLock(this.recordPath(id), () => {
       const record = this.load(id);
       if (!record) throw new Error('The prepared transfer no longer exists.');
-      const next = PreparedTransfer.parse(update(record));
+      const replacement = update(record);
+      if (replacement === record) return record;
+      const next = PreparedTransfer.parse(replacement);
       this.writeDurable(this.recordPath(id), JSON.stringify(next)); return next;
     });
   }

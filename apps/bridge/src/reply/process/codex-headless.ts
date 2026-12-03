@@ -1,7 +1,8 @@
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { loadRuntimeConfig } from "../../config";
 import { resolveCodexBinary } from "../../providers/codex-bin";
-import { runProcess } from ".";
+import { codexLogPathForSession } from "../../sessions/scan/codex";
+import { runProcess, type ProviderAdmission } from ".";
 import { providerEffortArgs, resumedEffort } from "./provider-effort";
 import type { DeliveryOptions, ReplyResult } from "../payload/types";
 import { continueCodexQuestion, deliverToCodexDesktop, nativeQuestionAttachmentEnvelope } from '../../codex-desktop';
@@ -144,12 +145,46 @@ export function runCodexNew(
   model?: string,
   operationKey?: string,
   effort?: string,
+  onNativeSession?: (sessionId: string) => void,
 ): Promise<ReplyResult> {
   // This is the supported non-interactive Codex path. It preserves the user's
   // normal sandbox, approval, hooks, model, and auth configuration.
   const imageArgs = images.flatMap((path) => ["-i", path]);
   const args = ["exec", ...(model ? ["-m", model] : []), ...providerEffortArgs("codex", effort), ...imageArgs,
     "--json", "--skip-git-repo-check", "-"];
-  return runProcess(resolveCodexBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey, undefined,
-    { parser: { kind: "codex" } });
+  return runProcess(resolveCodexBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey,
+    onNativeSession && codexNewAdmission(onNativeSession), { parser: { kind: "codex" } });
+}
+
+/** A thread id alone does not confirm the provider took the first turn. */
+function codexNewAdmission(onNativeSession: (sessionId: string) => void): ProviderAdmission {
+  let offset = 0;
+  let sessionId: string | undefined;
+  let turnStarted = false;
+  return {
+    confirmed(stdout) {
+      if (sessionId && turnStarted) return true;
+      for (let end = stdout.indexOf("\n", offset); end >= 0; end = stdout.indexOf("\n", offset)) {
+        const line = stdout.slice(offset, end);
+        offset = end + 1;
+        try {
+          const event = JSON.parse(line);
+          const id = event?.thread_id ?? event?.session_id;
+          if (event?.type === "thread.started" && typeof id === "string" && /^[a-zA-Z0-9-]{1,128}$/.test(id)) {
+            sessionId ??= id;
+          } else if (event?.type === "turn.started") {
+            turnStarted = true;
+          }
+          if (sessionId && turnStarted) return true;
+        } catch { /* Non-JSON diagnostics do not confirm a turn. */ }
+      }
+      return false;
+    },
+    onConfirmed() {
+      if (sessionId) {
+        codexLogPathForSession(sessionId, Date.now());
+        onNativeSession(sessionId);
+      }
+    },
+  };
 }

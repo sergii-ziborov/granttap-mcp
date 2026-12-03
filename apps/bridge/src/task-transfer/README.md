@@ -46,3 +46,10 @@ The destination reuses the exact admitted folder and tells the provider its file
 are shared with the source chat. Checkpoint, push, cloud and cross-computer file
 transfer require Git and are refused for this mode. Preparation still persists
 complete context and waits for the first user message.
+
+The first Codex turn binds the native thread after Codex confirms that the turn
+started, so the destination chat can publish live activity before the answer.
+If a previous monitor lost the link, discovery can reattach a completed Codex
+rollout to an interrupted transfer. It checks the exact first request, workspace,
+and completed turn, then reuses the transfer's chat and history. Ambiguous
+matches remain waiting. Recovery does not run the provider again.

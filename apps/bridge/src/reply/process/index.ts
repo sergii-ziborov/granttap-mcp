@@ -137,9 +137,7 @@ export function runningProcessCount(key: string): number {
 export type ProviderAdmission = {
   confirmed: (stdout: string) => boolean;
   onConfirmed?: () => void;
-  withinMs: number;
-  timeoutMessage: string;
-};
+} & ({ withinMs: number; timeoutMessage: string } | { withinMs?: undefined; timeoutMessage?: undefined });
 
 /** How often a run's output files are read while it runs. */
 const OUTPUT_POLL_MS = 100;
@@ -213,7 +211,7 @@ function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void)
     signalOwnedProcess(child, "SIGKILL");
     finish({ ok: false, error: `${command} did not respond within ${Math.round(timeoutMs / 1000)}s.` });
   }, timeoutMs);
-  const startupTimer = admission ? setTimeout(() => {
+  const startupTimer = admission?.withinMs != null ? setTimeout(() => {
     if (state.done || admission.confirmed(state.stdout)) return;
     signalOwnedProcess(child, "SIGKILL");
     finish({ ok: false, error: admission.timeoutMessage });

@@ -4,9 +4,13 @@ import { writePrivateFile } from '../../config/access/write-private';
 import { TransferArchive } from './archive';
 import { writeTransferProjection } from '../projection/storage';
 
+export function transferContextFile(directory: string, id: string): string {
+  return join(directory, `${id}.conversation.md`);
+}
+
 /** Provider prompts reference readable history and private image files, never base64 megabytes. */
 export function materializeTransferContext(context: string, directory: string, id: string): string {
-  const path = join(directory, `${id}.conversation.md`);
+  const path = transferContextFile(directory, id);
   let parsed: unknown;
   try { parsed = JSON.parse(context); } catch { writePrivateFile(path, context); return path; }
   const archive = TransferArchive.parse(parsed);

@@ -102,19 +102,21 @@ export function deliverToSession(
     // A moved Task's turn updates the transfer record when it ends, which only this monitor does.
     return withoutSurvivor(() => queued(session.sessionId, async () => (await localTaskTransfers().deliver(
       session.sessionId, text, attachments, { ...options, queuedBehind: behind() }, {
-        start: request => request.provider === "grok"
-          ? createGrokSession(projectGuidancePrompt(session.projectId, request.text), request.cwd, timeoutMs, request.attachments,
-            request.model, request.operationKey, request.effort, nativeId => {
-              request.onNativeSession(nativeId);
+        start: request => {
+          const prompt = projectGuidancePrompt(session.projectId, request.text);
+          const { provider, cwd, attachments, model, operationKey, effort, onNativeSession } = request;
+          if (provider === "grok" || provider === "codex") {
+            const create = provider === "grok" ? createGrokSession : createCodexSession;
+            return create(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, nativeId => {
+              onNativeSession(nativeId);
               options.onAgentActivity?.(nativeId);
-            })
-          : request.provider === 'cursor'
-            ? createCursorSession(projectGuidancePrompt(session.projectId, request.text), request.cwd, timeoutMs,
-              request.attachments, request.model, request.operationKey, request.effort, nativeId => {
-                request.onNativeSession(nativeId);
-              })
-          : ({ claude: createClaudeSession, codex: createCodexSession }[request.provider])(projectGuidancePrompt(session.projectId, request.text), request.cwd,
-            timeoutMs, request.attachments, request.model, request.operationKey, request.effort),
+            });
+          }
+          if (provider === "cursor") {
+            return createCursorSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, onNativeSession);
+          }
+          return createClaudeSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort);
+        },
         resume: (native, body, images, settings) => withAttachments(images, body, prepared => runDelivery(native,
           native.agent === "codex" ? prepared.prompt : prepared.claudePrompt, timeoutMs, prepared.images, settings)),
       },
@@ -140,10 +142,13 @@ export function createCodexSession(
   model?: string,
   operationKey?: string,
   effort?: string,
+  onNativeSession?: (sessionId: string) => void,
 ): Promise<ReplyResult> {
   const workspace = resolveAgentWorkspace(cwd, "codex");
-  return queued(newTaskDeliveryKey("codex", operationKey), () => withAttachments(attachments, text, (prepared) =>
-    runCodexNew(prepared.prompt, workspace, timeoutMs, prepared.images, model, operationKey, effort),
+  const key = newTaskDeliveryKey("codex", operationKey);
+  return queued(key, () => withAttachments(attachments, text, (prepared) =>
+    runCodexNew(prepared.prompt, workspace, timeoutMs, prepared.images, model, operationKey, effort,
+      onNativeSession && firstRunOfChat(key, onNativeSession)),
   ));
 }
 
