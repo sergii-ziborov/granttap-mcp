@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.232 on npm and GrantTap 1.0.10 on the App
+Available now, with GrantTap MCP 0.8.233 on npm and GrantTap 1.0.10 on the App
 Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
 
 - **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
@@ -129,7 +129,9 @@ Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
   which is in App Review.
 - **Codex delivery that survives the Codex app.** When the desktop Codex app no
   longer serves its old connection, phone messages continue the chat through the
-  Codex CLI instead of being refused (0.8.230).
+  Codex CLI instead of being refused (0.8.230). While the Codex app holds a chat
+  open, its phone messages wait in the queue and go once the app lets go, instead
+  of being refused; a resumed chat keeps its own model (0.8.233).
 - **Automatic runtime updates.** The helper checks for a new version every hour
   and switches when running work allows, usually taking a chat's running turn
   along and never dropping a waiting message. Switch it off on the connection
