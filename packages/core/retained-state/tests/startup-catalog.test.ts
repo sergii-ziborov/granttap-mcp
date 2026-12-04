@@ -36,6 +36,11 @@ test('startup publishes the saved catalog before fresh provider discovery', asyn
     rmSync(root, { recursive: true, force: true });
   });
   await monitor.publish();
-  assert.deepEqual(catalogs[0], saved, 'saved timestamps are preserved before the fresh scan');
+  const restored = catalogs[0];
+  assert.ok(restored, 'the cached catalog is published');
+  const { type, machine, generatedAt, sessions, history } = restored;
+  assert.deepEqual({ type, machine, generatedAt, sessions, history }, saved,
+    'saved catalog data is preserved before the fresh scan');
+  assert.ok(restored.instanceEpoch, 'the cached catalog carries the current computer authority');
   assert.ok(catalogs.some(status => status.generatedAt! > saved.generatedAt!), 'fresh discovery follows');
 });

@@ -5,14 +5,12 @@ import { refreshCodexHooks } from "../../codex-hook-trust";
 import { computerDisplayName } from "../../../../../packages/core/computer-name";
 import { RelayClient } from "../../../../../packages/core/relay-client";
 import type { Payload, SessionInfo, SessionsStatus } from "../../../../../packages/protocol/schema";
-import { loadRuntimeConfig, autoAcceptLevelFor } from "../../config";
+import { approvalCatalogStatus, loadRuntimeConfig } from "../../config";
 import { monitorLeadership } from "./leadership";
 import { mcpServersForSession, workspaceSkills, refreshCodexMcpDescriptors } from "../../capabilities";
 import { prepareMonitorInspection, type CatalogInspection } from "../../mesh/catalog";
 import { inspectAgentIntegrations } from "../../install";
 import { withCloudRunners } from "../../cloud-runners";
-import { currentConfigRevision } from "../../config/commands";
-import { currentInstanceEpoch } from "../../host/instance-epoch";
 import { localMeshStore } from "../../mesh/local-remote/local";
 import { approvalsStatus } from "../../approvals/state";
 import { primeSessionKeys } from "../../host/session-keys";
@@ -128,18 +126,10 @@ async function monitorSnapshot(input: {
     tokensRecent,
     tokenWindowHours: TOKEN_WINDOW_HOURS,
     tokensAllTime: tokensRecent,
-    gatingEnabled: runtime.enabled,
-    excludedSessions: runtime.excludedSessions,
-    autoAcceptDefault: runtime.autoAcceptDefault,
-    autoAcceptBySession: Object.fromEntries(Object.keys(runtime.autoAcceptBySession)
-      .map(id => [id, autoAcceptLevelFor(id)])),
-    autoAcceptByProject: runtime.autoAcceptByProject,
-    autoAcceptPaused: runtime.autoAcceptPaused,
+    ...approvalCatalogStatus(runtime),
     providerSettings: runtime.providerSettings,
     meshEnabled: runtime.meshEnabled,
     contextCompilerEnabled: runtime.contextCompilerEnabled,
-    configRevision: currentConfigRevision(),
-    instanceEpoch: currentInstanceEpoch(),
     agents: withCloudRunners(inspectAgentIntegrations()),
     generatedAt: Date.now(),
   };
@@ -165,7 +155,12 @@ async function publishMonitorTick(input: {
   const initial = lastHistoryPublishedAt === 0;
   if (initial && !resumedHeads.has(client)) {
     const saved = publishedCatalog(client);
-    if (saved) await client.send(saved, "phone", { ttlMs: INTERVAL_MS * 24, reliable: false });
+    if (saved) {
+      let startupStatus = saved;
+      try { startupStatus = { ...saved, ...approvalCatalogStatus() }; }
+      catch { /* A temporarily unavailable authority must not hide the read-only catalog. */ }
+      await client.send(startupStatus, "phone", { ttlMs: INTERVAL_MS * 24, reliable: false });
+    }
     if (!input.active()) return { lastHistoryPublishedAt };
     resumedHeads.add(client);
     void resumePublishedChats(client,

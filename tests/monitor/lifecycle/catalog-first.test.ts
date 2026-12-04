@@ -3,11 +3,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import type { SessionsStatus } from "../../../packages/protocol/schema";
 import { saveRuntimeConfig } from "../../../apps/bridge/src/config";
 import { startSessionMonitor } from "../../../apps/bridge/src/monitor";
 import { ownedHookCommands } from "../../../apps/bridge/src/codex-hook-trust";
+import { currentInstanceEpoch } from "../../../apps/bridge/src/host/instance-epoch";
+import { rememberPublishedCatalog } from "../../../apps/bridge/src/session-catalog";
 
-test("the current catalog reaches the phone before a stalled provider hook probe finishes", async t => {
+test("the restored catalog publishes live approval authority before a stalled provider hook probe finishes", async t => {
   const root = mkdtempSync(join(tmpdir(), "granttap-first-catalog-"));
   const empty = join(root, "empty"); mkdirSync(empty);
   const names = ["GRANTTAP_CONFIG_DIR", "GRANTTAP_CODEX_DIR", "GRANTTAP_CODEX_BIN",
@@ -20,20 +23,29 @@ test("the current catalog reaches the phone before a stalled provider hook probe
   process.env.GRANTTAP_CODEX_BIN = bin;
   const commands = ownedHookCommands();
   writeFileSync(join(empty, "config.toml"), `[[hooks.PermissionRequest]]\nmatcher = ".*"\n[[hooks.PermissionRequest.hooks]]\ntype = "command"\ncommand = '${commands.permission}'\ntimeout = 120\n`);
-  saveRuntimeConfig({ meshEnabled: false, providerSettings: { claude: true, codex: true, cursor: false, grok: false } });
-  let received!: () => void;
-  const catalog = new Promise<void>(resolve => { received = resolve; });
+  saveRuntimeConfig({ meshEnabled: false, autoAcceptBySession: { "saved-chat": "except_push" },
+    providerSettings: { claude: true, codex: true, cursor: false, grok: false } });
+  const expectedEpoch = currentInstanceEpoch();
+  rememberPublishedCatalog({ room: "isolated" } as never, { type: "sessions.status", machine: "Fixture",
+    sessions: [{ sessionId: "saved-chat", agent: "codex", state: "idle", startedAt: 1, lastActivityAt: 2,
+      tokensSession: 0, tokensLastTurn: 0 }], generatedAt: 2 });
+  let received!: (status: SessionsStatus) => void;
+  const catalog = new Promise<SessionsStatus>(resolve => { received = resolve; });
   const relay = { room: "isolated", isConnected: true,
     onMessage: () => () => {}, setSessionKey: () => {}, sendSession: async () => {},
-    send: async (payload: { type: string }) => { if (payload.type === "sessions.status") received(); } };
+    send: async (payload: { type: string }) => { if (payload.type === "sessions.status") received(payload as SessionsStatus); } };
   const monitor = startSessionMonitor(relay as never);
   t.after(() => { monitor.close(); for (const name of names) {
     if (prior[name] == null) delete process.env[name]; else process.env[name] = prior[name]; }
     rmSync(root, { recursive: true, force: true }); });
   void monitor.publish();
   let timer: NodeJS.Timeout | undefined;
-  try { await Promise.race([catalog, new Promise((_, reject) => {
+  let status: SessionsStatus;
+  try { status = await Promise.race([catalog, new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("Catalog was blocked by provider discovery")), 2_500); })]); }
   finally { clearTimeout(timer); }
-  assert.ok(true);
+  assert.equal(status.sessions[0]?.sessionId, "saved-chat");
+  assert.equal(status.instanceEpoch === expectedEpoch, true, "the saved row carries the current computer authority");
+  assert.equal(status.configRevision, 0);
+  assert.equal(status.autoAcceptBySession?.["saved-chat"], "except_push");
 });
