@@ -26,6 +26,7 @@ import { reorderChatQueue } from '../order/reorder';
 import { editQueuedJob } from '../order/edit';
 import { codexChatHeldElsewhere } from '../../codex-desktop/writer-lock';
 import { registerTaskQueueEdit, registerTaskQueueReorder } from '../order/relay';
+import { queueWaitNotices } from './wait-notices';
 
 /** The chat as this monitor last published it, from its live list or its history. */
 function listedSession(client: RelayClient, sessionId: string | undefined) {
@@ -71,7 +72,7 @@ function refusalCode(input: { client: RelayClient; room: string; orphans: Orphan
     || !input.orphans.orphaned(job, { room: input.room, peerPublicKey: peer }, stagedAt)) return undefined;
   if (!input.told.has(job.jobId)) {
     input.told.add(job.jobId);
-    process.stderr.write(`[monitor] A follow-up waited ${Math.round((Date.now() - stagedAt) / 60_000)} min for a new task `
+    process.stderr.write(`[monitor] Follow-up ${operation.messageId} waited ${Math.round((Date.now() - stagedAt) / 60_000)} min for a new task `
       + 'that never started on this computer; it was refused.\n');
     void sendDeliveryReceipt(input.client, operation.messageId, 'rejected', ORPHAN_REASON, undefined, peer);
   }
@@ -117,6 +118,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   const resolve: ResolveJob = (job, peer) => resolveTaskOriginJob(origins, job, input.config.room, peer);
   let stopped = false, maintainedAt = 0, refreshedAt = 0;
   const waitingSince = new Map<string, number>();
+  const reportWait = queueWaitNotices(input.client, input.config.myPublicKey);
   const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: input.config });
   const peerAllowed = (peer: string) => peer === input.config.myPublicKey || input.peerAllowed(peer);
   registerLimitContinuationQueue({ submit: (scope, message, notBefore, createdAt) => sender.submit(scope, message, notBefore, createdAt),
@@ -138,8 +140,12 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
     validationCode: (job, peer, stagedAt) => refusalCode(refusal, job, peer, stagedAt, resolve(job, peer).state),
     limitHeld: (original, peer) => heldByLimit(input.client, resolve(original, peer).job),
     ready: (original, peer) => {
-      const job = input.held?.() ? undefined : resolve(original, peer).job;
-      if (!job) return false;
+      if (input.held?.()) return false;
+      const { job, state } = resolve(original, peer);
+      if (!job) {
+        if (state === 'waiting') reportWait(original, peer, 'origin');
+        return false;
+      }
       const { session, generatedAt } = listedSession(input.client, job.sessionId);
       const observation = { ...dispatchSessionObservation(session, generatedAt),
         inFlight: isDeliveryInFlight(job.sessionId
@@ -147,7 +153,11 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
         paused: !!job.sessionId && isSessionPaused(job.sessionId),
         heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId) };
       const ready = taskDispatchReady(job, observation);
-      if (!ready) { waitsBehindRun(job, observation.inFlight, session); waitingSince.set(job.jobId, waitingSince.get(job.jobId) ?? Date.now()); }
+      if (!ready) {
+        if (observation.heldElsewhere && !observation.inFlight && !observation.paused) reportWait(job, peer, 'writer');
+        waitsBehindRun(job, observation.inFlight, session);
+        waitingSince.set(job.jobId, waitingSince.get(job.jobId) ?? Date.now());
+      }
       else {
         const waited = Date.now() - (waitingSince.get(job.jobId) ?? Date.now());
         waitingSince.delete(job.jobId);

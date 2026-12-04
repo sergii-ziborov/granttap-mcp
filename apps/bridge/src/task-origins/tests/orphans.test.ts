@@ -40,22 +40,34 @@ test('a follow-up waits while its new task can still come, and is refused once i
   const f = fixture(t);
   const stagedAt = f.now, job = followUp(f.now);
   assert.equal(f.orphans.orphaned(job, f.scope, stagedAt), false);
-  assert.deepEqual(f.asked, [], 'nothing is asked inside the grace period');
+  await settle();
+  assert.deepEqual(f.asked, ['lost-task-01']);
+  assert.equal(f.orphans.orphaned(job, f.scope, stagedAt), false, 'an absent relay job has a grace period');
 
   f.advance(ORPHAN_GRACE_MS);
   f.relay.state = 'queued';
   assert.equal(f.orphans.orphaned(job, f.scope, stagedAt), false, 'the answer arrives on a later pass');
   await settle();
-  assert.deepEqual(f.asked, ['lost-task-01'], 'the relay is asked about the task, not the follow-up');
+  assert.deepEqual(f.asked, ['lost-task-01', 'lost-task-01'], 'recheck the original, not the follow-up');
   assert.equal(f.orphans.orphaned(job, f.scope, stagedAt), false, 'a task still queued on the relay can come');
-  assert.equal(f.asked.length, 1, 'the relay is not asked again before the lookup interval');
+  assert.equal(f.asked.length, 2, 'the relay is not asked again before the lookup interval');
 
   f.advance(ORPHAN_LOOKUP_MS);
   f.relay.state = 'expired';
   f.orphans.orphaned(job, f.scope, stagedAt);
   await settle();
   assert.equal(f.orphans.orphaned(job, f.scope, stagedAt), true);
-  assert.equal(f.asked.length, 2);
+  assert.equal(f.asked.length, 3);
+});
+
+test('a confirmed failure of the original task refuses its follow-up without waiting for the grace period', async t => {
+  const f = fixture(t);
+  f.relay.state = 'failed';
+  const job = followUp(f.now);
+  assert.equal(f.orphans.orphaned(job, f.scope, f.now), false);
+  await settle();
+  assert.deepEqual(f.asked, ['lost-task-01']);
+  assert.equal(f.orphans.orphaned(job, f.scope, f.now), true);
 });
 
 test('a creation on record answers for its follow-ups, even after the relay said the task was gone', async t => {
@@ -135,6 +147,14 @@ test('the monitor tells the phone a follow-up arrived, then refuses it with the 
     assert.equal(arrival?.payload.messageId, 'follow-up-01', 'the phone hears that the follow-up is here');
     assert.equal(arrival?.payload.sessionId, undefined);
     assert.equal(arrival?.peer, peer.publicKey);
+    const waiting = sent.filter(item => item.payload.type === 'agent.event');
+    assert.deepEqual(waiting.map(item => item.payload.originMessageId), ['follow-up-01']);
+    for (const item of waiting) {
+      assert.equal(item.peer, peer.publicKey);
+      assert.equal(item.payload.kind, 'status');
+      assert.equal(item.payload.sessionId, undefined);
+      assert.match(String(item.payload.text), /waiting for the original task to start/i);
+    }
 
     t.mock.timers.tick(ORPHAN_GRACE_MS);
     incoming(job, peer.publicKey);
@@ -159,5 +179,6 @@ test('the monitor tells the phone a follow-up arrived, then refuses it with the 
       assert.equal(refusal.peer, peer.publicKey);
     }
     assert.equal(sent.filter(item => item.payload.type === 'delivery.arrival').length, 2);
+    assert.equal(sent.filter(item => item.payload.type === 'agent.event').length, 1);
     assert.equal(delivered, 0, 'a follow-up without its task never starts a chat of its own');
   });

@@ -19,6 +19,10 @@ so it can say the message is here and waiting its turn instead of still on the r
 That is a type of its own: earlier apps read any other receipt status as a refusal.
 A follow-up written before its chat existed (`user.message.continue`) gets one too. Up to 0.8.209
 it did not, so the phone said "Saved on relay" even though the computer already held it.
+The worker reports once to the sending controller when a message is waiting for
+the original task or the Codex desktop writer. A confirmed failure or cancellation
+of the original task ends that wait. An absent relay job is checked again after
+the grace period for older sends.
 
 The native sender cancels an uploaded operation with DELETE directly, without
 waiting for a metadata GET. A claim conflict is reconciled by a subsequent read.

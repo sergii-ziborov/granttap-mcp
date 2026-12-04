@@ -7,10 +7,9 @@
  * no record up to 0.8.207, and one lost to a full disk or a crash still leaves none: the follow-up
  * then waited for its thirty days, and the phone said "Saved on relay" the whole time.
  *
- * Now, once such a follow-up has waited here for `ORPHAN_GRACE_MS`, the relay is asked about the
- * task's own message. While that message is still queued or being taken there, the task can still
- * come and the follow-up keeps waiting. Otherwise the follow-up is refused with `ORPHAN_REASON`, which
- * the phone shows under it. The relay is asked at most every `ORPHAN_LOOKUP_MS` per task.
+ * Check the origin early so a confirmed failure or cancellation can end the wait. An absent
+ * relay job may be an older send still in flight, so check again after `ORPHAN_GRACE_MS` before
+ * treating it as lost. A queued or accepted original keeps the follow-up waiting.
  */
 import type { TaskDispatch } from '../../../../packages/protocol/schema';
 import type { TaskOriginRegistry } from './index';
@@ -24,8 +23,9 @@ export const ORPHAN_REASON = 'This message was written for a new task that never
 
 /** The relay states of a message that can still reach this computer. */
 const STILL_COMING = new Set(['queued', 'accepted']);
+const DEFINITELY_STOPPED = new Set(['failed', 'cancelled']);
 
-type Lookup = { at: number; running?: Promise<void>; settled?: boolean };
+type Lookup = { at: number; afterGrace: boolean; running?: Promise<void>; settled?: boolean };
 
 export class OrphanFollowUps {
   private readonly lookups = new Map<string, Lookup>();
@@ -49,15 +49,18 @@ export class OrphanFollowUps {
     if (operation.type !== 'user.message.continue') return false;
     const origin = { ...scope, originMessageId: operation.originMessageId };
     // Any record, even a creation still running or a failed one, is the registry's to answer.
-    if (this.now() - stagedAt < ORPHAN_GRACE_MS || this.options.registry.recorded(origin)) return false;
+    if (this.options.registry.recorded(origin)) return false;
+    const now = this.now();
+    const afterGrace = now - stagedAt >= ORPHAN_GRACE_MS;
     const key = `${scope.room}\n${scope.peerPublicKey}\n${operation.originMessageId}`;
     const lookup = this.lookups.get(key);
     if (lookup?.settled) return true;
-    if (lookup?.running || (lookup && this.now() - lookup.at < ORPHAN_LOOKUP_MS)) return false;
-    const next: Lookup = { at: this.now() };
+    if (lookup?.running || (lookup && now - lookup.at < ORPHAN_LOOKUP_MS && (!afterGrace || lookup.afterGrace))) return false;
+    const next: Lookup = { at: now, afterGrace };
     next.running = this.options.relayState(operation.originMessageId).then(state => {
       // A creation that began while the relay was asked is on record now and wins.
-      next.settled = !STILL_COMING.has(state) && !this.options.registry.recorded(origin);
+      next.settled = (DEFINITELY_STOPPED.has(state) || afterGrace && !STILL_COMING.has(state))
+        && !this.options.registry.recorded(origin);
     }).catch(error => { this.options.onError?.(error); }).finally(() => { next.running = undefined; });
     this.lookups.set(key, next);
     return false;
