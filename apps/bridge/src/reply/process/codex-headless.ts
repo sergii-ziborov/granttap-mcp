@@ -106,7 +106,7 @@ async function resumeCodex(session: SessionInfo, text: string, timeoutMs: number
     (stdout) => parseCodexJsonl(stdout, session.sessionId),
     text,
     session.sessionId,
-    undefined,
+    options.onAgentActivity && codexTurnAdmission(options.onAgentActivity, session.sessionId),
     { parser: { kind: "codex", sessionId: session.sessionId } },
   );
   return codexOwnerConflict(result);
@@ -153,13 +153,13 @@ export function runCodexNew(
   const args = ["exec", ...(model ? ["-m", model] : []), ...providerEffortArgs("codex", effort), ...imageArgs,
     "--json", "--skip-git-repo-check", "-"];
   return runProcess(resolveCodexBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey,
-    onNativeSession && codexNewAdmission(onNativeSession), { parser: { kind: "codex" } });
+    onNativeSession && codexTurnAdmission(onNativeSession), { parser: { kind: "codex" } });
 }
 
-/** A thread id alone does not confirm the provider took the first turn. */
-function codexNewAdmission(onNativeSession: (sessionId: string) => void): ProviderAdmission {
+/** A thread ID alone does not confirm the provider took a turn. */
+function codexTurnAdmission(onNativeSession: (sessionId: string) => void, existingSessionId?: string): ProviderAdmission {
   let offset = 0;
-  let sessionId: string | undefined;
+  let sessionId = existingSessionId;
   let turnStarted = false;
   return {
     confirmed(stdout) {
@@ -182,7 +182,7 @@ function codexNewAdmission(onNativeSession: (sessionId: string) => void): Provid
     },
     onConfirmed() {
       if (sessionId) {
-        codexLogPathForSession(sessionId, Date.now());
+        if (!existingSessionId) codexLogPathForSession(sessionId, Date.now());
         onNativeSession(sessionId);
       }
     },

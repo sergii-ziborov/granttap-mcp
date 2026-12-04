@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
+import type { SessionInfo } from '../../../../../../../packages/protocol/schema';
 import { localTaskTransfers } from '../../../../task-transfer';
 import { rememberPublishedCatalog } from '../../../../session-catalog';
 import { deliveryReceiptStatus } from '../../../../delivery';
@@ -46,8 +47,8 @@ const timer = setInterval(() => {
 `, { mode: 0o755 });
 }
 
-for (const provider of ['grok', 'codex'] as const) {
-  test(`a transferred ${provider} turn publishes correlated start and native identity before its response`, async t => {
+for (const [provider, transferred] of [['grok', true], ['codex', true], ['codex', false]] as const) {
+  test(`a ${transferred ? 'transferred' : 'resumed'} ${provider} turn publishes correlated start before its response`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'granttap-live-first-turn-'));
     const workspace = join(root, 'worktree'), release = join(root, 'release'), bin = join(root, `${provider}.cjs`);
     await mkdir(workspace);
@@ -60,17 +61,22 @@ for (const provider of ['grok', 'codex'] as const) {
     await writeProviderFixture(bin, provider, nativeId, rollout, release);
     const binVariable = provider === 'codex' ? 'GRANTTAP_CODEX_BIN' : 'GRANTTAP_GROK_BIN';
     const prior = { GRANTTAP_CONFIG_DIR: process.env.GRANTTAP_CONFIG_DIR,
+      GRANTTAP_CODEX_DIR: process.env.GRANTTAP_CODEX_DIR,
       GRANTTAP_CODEX_SESSIONS_DIR: process.env.GRANTTAP_CODEX_SESSIONS_DIR, [binVariable]: process.env[binVariable] };
     process.env.GRANTTAP_CONFIG_DIR = join(root, 'config');
+    process.env.GRANTTAP_CODEX_DIR = join(root, 'codex');
     process.env.GRANTTAP_CODEX_SESSIONS_DIR = logs;
     process.env[binVariable] = bin;
     const transfers = localTaskTransfers();
-    const row = transfers.prepare({ eventId: 'live-first-turn', projectId: 'fixture-project', title: 'Synthetic task',
+    const row = transferred ? transfers.prepare({ eventId: 'live-first-turn', projectId: 'fixture-project', title: 'Synthetic task',
       sourceSessionId: 'source', workspace, branch: 'fixture', context: 'Synthetic visible context', acceptedAt: 1,
       capsule: { taskId: 'fixture-task', goal: 'Synthetic goal', currentStatus: 'Ready', sourceProvider: provider === 'grok' ? 'codex' : 'grok',
         sourceComputer: 'source', targetProvider: provider, targetComputer: 'target', repository: 'fixture-repo',
         baseSha: 'a'.repeat(40), workingTree: 'clean', filesChanged: [], dependencies: [], resourceClaims: [],
-        remainingWork: [], importantDecisions: [], createdAt: 1 } });
+        remainingWork: [], importantDecisions: [], createdAt: 1 } }) : undefined;
+    const native: SessionInfo = { sessionId: nativeId, agent: provider, cwd: workspace, state: 'idle',
+      startedAt: 1, lastActivityAt: 1, tokensSession: 0, tokensLastTurn: 0 };
+    const chat = row ? transfers.catalog([])[0]! : native;
     const sent: Array<{ payload: any; peer?: string }> = [];
     const response = () => sent.find(item => item.payload.type === 'agent.event' && item.payload.kind === 'response');
     const finishRun = async () => {
@@ -96,30 +102,32 @@ for (const provider of ['grok', 'codex'] as const) {
       },
     };
     rememberPublishedCatalog(client as never, { type: 'sessions.status', machine: 'Fixture', generatedAt: Date.now(),
-      sessions: transfers.catalog([]) });
+      sessions: [chat] });
     const messageId = 'original-first-turn';
     assert.equal(await handleInboundUserMessage(client as never, { type: 'user.message', messageId,
-      sessionId: row.sessionId, text: 'Synthetic continuation', createdAt: Date.now() }, async () => {}, 'phone'), true);
+      sessionId: chat.sessionId, text: 'Synthetic continuation', createdAt: Date.now() }, async () => {}, 'phone'), true);
     const receipt = sent.find(item => item.payload.type === 'delivery.receipt' && item.payload.agentActivityAt);
     assert.ok(receipt, 'Observed provider activity must reach the controller before the final answer');
-    assert.equal(receipt.payload.messageId, messageId); assert.equal(receipt.payload.sessionId, row.sessionId);
+    assert.equal(receipt.payload.messageId, messageId); assert.equal(receipt.payload.sessionId, chat.sessionId);
     assert.equal(receipt.peer, 'phone'); assert.equal(receipt.payload.status, 'accepted');
-    assert.equal(transfers.forEvent('live-first-turn')?.phase, 'starting', 'The provider has not finished its turn');
-    assert.ok(transfers.forEvent('live-first-turn')?.nativeSessionId, 'Live native history must already be addressable');
+    if (row) {
+      assert.equal(transfers.forEvent('live-first-turn')?.phase, 'starting', 'The provider has not finished its turn');
+      assert.ok(transfers.forEvent('live-first-turn')?.nativeSessionId, 'Live native history must already be addressable');
+    }
     assert.equal(deliveryReceiptStatus(messageId, { room: client.room, peerPublicKey: 'phone',
-      sessionId: row.sessionId })?.agentActivityAt, receipt.payload.agentActivityAt);
+      sessionId: chat.sessionId })?.agentActivityAt, receipt.payload.agentActivityAt);
     assert.equal(response(), undefined);
-    const chat = transfers.catalog([])[0]!;
+    const publishedChat = row ? transfers.catalog([])[0]! : chat;
     if (provider === 'codex') {
-      const live = readTranscriptHistory(chat);
-      assert.equal(live?.sessionId, row.sessionId);
+      const live = readTranscriptHistory(publishedChat);
+      assert.equal(live?.sessionId, chat.sessionId);
       assert.equal(live?.state, 'working');
       assert.ok(live?.entries.some(entry => entry.text === 'Synthetic observed activity'));
     }
     await finishRun();
-    assert.equal(response()?.payload.sessionId, row.sessionId);
+    assert.equal(response()?.payload.sessionId, chat.sessionId);
     if (provider === 'codex') {
-      const history = readTranscriptHistory(chat);
+      const history = readTranscriptHistory(publishedChat);
       assert.equal(history?.state, 'idle');
       assert.ok(history?.entries.some(entry => entry.kind === 'final' && entry.text === 'Synthetic final answer'));
     }

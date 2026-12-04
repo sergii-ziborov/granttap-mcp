@@ -79,10 +79,11 @@ async function startNewAgentTask(input: {
     throw error;
   }
   await say(`Creating a new ${displayName} task…`, undefined, false, "status");
-  // Claude, Grok and Cursor name the chat as it starts; Codex only when its run ends.
+  // Link the new chat as soon as its provider confirms the start.
   const started = (sessionId: string) => {
     try { input.origin?.registry.started(input.origin.scope, sessionId); } catch { /* The run's end records it. */ }
     linkStartedFromPhone(agent, sessionId, message.startedBy);
+    if (agent === 'codex') void say('Codex started working.', sessionId, false, 'status').catch(() => {});
   };
   // Follow-ups written before this chat existed reach it after its first turn.
   const prompt = projectGuidancePrompt(admittedProjectId, withQueueNote(message.text, input.queuedBehind?.()));
@@ -94,7 +95,7 @@ async function startNewAgentTask(input: {
   try {
     run = withSurvivor(handle, () => agent === 'codex'
       ? createCodexSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model, message.messageId,
-        message.effort)
+        message.effort, started)
       : agent === 'cursor'
         ? createCursorSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
           message.messageId, message.effort, started)
@@ -108,7 +109,6 @@ async function startNewAgentTask(input: {
     input.origin?.registry.complete(input.origin.scope, { ok: false });
     return refuse(`Could not create a ${displayName} task on this computer.`);
   }
-  // Codex names its chat only when the run ends.
   const settle = (result: ReplyResult, late: boolean) => {
     if (result.ok && result.sessionId) linkStartedFromPhone(agent, result.sessionId, message.startedBy);
     return settleNewTask(client, outcome, result, late);

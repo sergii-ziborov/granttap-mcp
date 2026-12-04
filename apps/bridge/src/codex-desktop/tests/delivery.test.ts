@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { deliverToSession } from '../../reply';
-import { fixture } from './fixture';
+import { fixture, respond } from './fixture';
 
 test('a phone follow-up reaches the existing desktop owner without a competing CLI writer', async t => {
   const f = await fixture(t);
@@ -36,10 +36,22 @@ test('an idle desktop owner receives the same conversation and explicit model an
 
 test('a repeated delivery ID is acknowledged once without starting the native turn twice', async t => {
   const f = await fixture(t);
-  const options = { messageId: randomUUID() };
+  const started: string[] = [];
+  const options = { messageId: randomUUID(), onAgentActivity: (id: string) => started.push(id) };
   const first = await deliverToSession(f.session, 'Synthetic repeated message', 2_000, [], options);
   const second = await deliverToSession(f.session, 'Synthetic repeated message', 2_000, [], options);
   assert.equal(first.ok, true);
   assert.equal(second.ok, true);
   assert.equal(f.requests.filter(r => r.method === 'thread-follower-start-turn').length, 1);
+  assert.deepEqual(started, [f.session.sessionId], 'only the native in-progress turn confirms activity');
+});
+
+test('desktop acceptance without native turn status does not report activity', async t => {
+  const f = await fixture(t, (request, socket) => respond(socket, request, { result: { turn: { id: 'native-turn' } } }));
+  let started = false;
+  const result = await deliverToSession(f.session, 'Synthetic accepted message', 2_000, [], {
+    onAgentActivity: () => { started = true; },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(started, false);
 });

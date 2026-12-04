@@ -34,6 +34,8 @@ consumed. The original controller can recover that specific refusal after a
 restart or lost response. Missing attachment recovery retains its existing
 transport behavior; an admission refusal is never reported as agent activity.
 
-A correlated `agentActivityAt` receipt is emitted only after provider stream output
-confirms activity. It is retained under the original controller, room and session
-scope, survives receipt refresh, and does not claim a final response.
+A correlated `agentActivityAt` receipt follows confirmed provider activity from
+the CLI stream or a desktop turn reported in progress. It is retained under the
+original controller, room and session scope and survives receipt refresh. A new
+Codex chat is linked to its original phone request and reports status when the
+first turn starts.

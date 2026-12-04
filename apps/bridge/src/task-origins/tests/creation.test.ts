@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
 import { resolveTaskOriginJob, TaskOriginRegistry } from '../index';
@@ -16,7 +17,7 @@ function fixture(t: TestContext) {
     rmSync(root, { recursive: true, force: true });
   });
   writeFileSync(join(root, 'config.json'), JSON.stringify({ providerSettings: { codex: true } }));
-  const said: { text: string; sessionId?: string; kind?: string }[] = [];
+  const said: { text: string; sessionId?: string; kind?: string; originMessageId?: string }[] = [];
   const client = { room: 'room', isConnected: true, setSessionKey: () => {},
     send: async (payload: { text: string }) => { said.push(payload); },
     sendSession: async (payload: { text: string }) => { said.push(payload); } };
@@ -34,6 +35,51 @@ test('a duplicate native creation reports the existing chat without invoking ano
   assert.equal(result, 'accepted');
   assert.equal(f.said.at(-1)?.sessionId, 'native-chat');
   assert.equal(f.said.at(-1)?.kind, 'status');
+});
+
+test('a new Codex task appears in the catalog when its first turn starts', async t => {
+  const f = fixture(t);
+  const bin = join(f.root, 'codex.cjs'), named = join(f.root, 'named');
+  const start = join(f.root, 'start'), finish = join(f.root, 'finish');
+  writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs');
+const event = value => console.log(JSON.stringify(value));
+event({type:'thread.started', thread_id:'native-first-turn'});
+fs.writeFileSync(${JSON.stringify(named)}, 'named');
+let started = false;
+const timer = setInterval(() => {
+  if (!started && fs.existsSync(${JSON.stringify(start)})) {
+    started = true;
+    event({type:'turn.started'});
+  }
+  if (!fs.existsSync(${JSON.stringify(finish)})) return;
+  clearInterval(timer);
+  event({type:'item.completed', item:{type:'agent_message',text:'Synthetic final answer'}});
+  event({type:'turn.completed'});
+}, 10);
+`, { mode: 0o755 });
+  const previous = process.env.GRANTTAP_CODEX_BIN;
+  process.env.GRANTTAP_CODEX_BIN = bin;
+  const run = handleUserMessage(f.client as never, f.message, undefined, 'controller');
+  try {
+    for (let attempt = 0; attempt < 75 && !existsSync(named); attempt++) await setTimeout(10);
+    assert.equal(existsSync(named), true);
+    assert.deepEqual(f.registry.readyInRoom('room'), [], 'a thread ID alone is not a started turn');
+    writeFileSync(start, 'start');
+    for (let attempt = 0; attempt < 75 && !f.registry.readyInRoom('room').length; attempt++) await setTimeout(10);
+    assert.equal(f.registry.readyInRoom('room')[0]?.sessionId, 'native-first-turn');
+    assert.equal(f.registry.lookup(f.scope, 'codex').state, 'waiting', 'the first turn is still running');
+    const progress = f.said.find(item => item.sessionId === 'native-first-turn' && item.kind === 'status');
+    assert.equal(progress?.text, 'Codex started working.');
+    assert.equal(progress?.originMessageId, f.message.messageId);
+    assert.ok(!f.said.some(item => item.kind === 'response'));
+  } finally {
+    writeFileSync(finish, 'finish');
+    await run;
+    if (previous == null) delete process.env.GRANTTAP_CODEX_BIN;
+    else process.env.GRANTTAP_CODEX_BIN = previous;
+  }
+  assert.equal(f.registry.lookup(f.scope, 'codex').state, 'ready');
 });
 
 test('an unclaimed creation releases its reservation, while a workspace failure records a definite failure', async t => {

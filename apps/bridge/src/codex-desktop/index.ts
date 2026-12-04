@@ -62,11 +62,16 @@ async function deliver(input: {
       conversationId: session.sessionId,
       turnStart: { request, context: { inheritThreadSettings: true } },
     }, 2, owner.handledByClientId);
-    const turnId = response.result?.result?.turn?.id;
+    const turn = response.result?.result?.turn;
+    const turnId = turn?.id;
     if (response.resultType !== 'success' || typeof turnId !== 'string' || !turnId || turnId.length > 180) {
       return { ok: false, error: UNCERTAIN, delivery: 'native' };
     }
     receipt.accept(turnId);
+    if (turn.status === 'inProgress') {
+      try { options.onAgentActivity?.(session.sessionId); }
+      catch { /* A progress report cannot undo a saved native acceptance. */ }
+    }
     return accepted;
   } catch {
     // A socket nobody listens on is no desktop: the chat goes on through the CLI, as with no socket at all.
