@@ -26,5 +26,7 @@ An authenticated image query returns its key grant and chunk only to the request
 Saved native picture identities remain addressable after newer transcript pages append. Lookup walks bounded windows toward the original row, verifies the exact conversation and block identity, and stops at the file start or a non-advancing cursor. There is no page-count expiry for a previously advertised attachment.
 
 Workspace screenshots are offered only when the exact Task and Execution authorize a readable file.
-An out-of-workspace Markdown link stays in the message. Older screenshots resolve the original
-native row and its advertised identity before applying the same workspace and file checks.
+An out-of-workspace Markdown link stays in the message. Rows whose image links all point outside the
+workspace clear any previously advertised previews on the phone. A missing workspace file can retain
+its previously downloaded copy. Older screenshots resolve the original native row and its advertised
+identity before applying the same workspace and file checks.

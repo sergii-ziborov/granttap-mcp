@@ -1,4 +1,6 @@
-import { artifactImages, artifactImageChunk, canOfferWorkspaceImage, workspaceArtifactChunk } from "./artifacts";
+import {
+  artifactImages, artifactImageChunk, canOfferWorkspaceImage, isOutsideWorkspace, workspaceArtifactChunk,
+} from "./artifacts";
 import { desktopTaskActivity } from "../task-activity";
 import type { ActivityEntry, SessionInfo, SessionActivity } from '../../../../../packages/protocol/schema';
 import { nativeTranscriptImage, nativeTranscriptEntry } from '../../../../bridge/src/transcript-history';
@@ -23,7 +25,10 @@ export function transcriptImages(activity: SessionActivity, session?: SessionInf
     const authorizedWorkspace = workspace;
     const offered = authorizedWorkspace
       ? links.filter(image => canOfferWorkspaceImage(authorizedWorkspace, image)) : [];
-    if (offered.length === 0 && native.length === originals.length) return entry;
+    // Clear stale tiles for links outside the workspace and retain previously downloaded workspace images.
+    const allOutside = authorizedWorkspace && offered.length === 0
+      && links.every(image => isOutsideWorkspace(authorizedWorkspace, image));
+    if (!allOutside && offered.length === 0 && native.length === originals.length) return entry;
     return { ...entry, images: [...native, ...offered.map(({ id, name, markdown }) => ({ id, name, markdown }))]
       .slice(0, 32) };
   });

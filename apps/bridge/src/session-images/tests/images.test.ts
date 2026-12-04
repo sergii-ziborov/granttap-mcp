@@ -127,6 +127,15 @@ test('a temporary picture outside the chat workspace stays a link instead of adv
   assert.equal(offered.text, text);
   const chunk = sessionImageChunk(session, activity, offered.images![0]!.id, 0, undefined, store);
   assert.deepEqual(Buffer.from(chunk!.data_base64, 'base64'), png);
+
+  const onlyTemporary = { ...activity, entries: [{ ...activity.entries[0]!, text: `[Temporary](<${outside}>)` }] };
+  assert.deepEqual(activityWithImages(onlyTemporary, session, store).entries[0]!.images, [],
+    'An explicit empty list replaces a broken preview already cached by the phone.');
+
+  const workspaceOnly = { ...activity, entries: [{ ...activity.entries[0]!, text: `[Workspace](<${picture}>)` }] };
+  rmSync(picture);
+  assert.equal(activityWithImages(workspaceOnly, session, store).entries[0]!.images, undefined,
+    'A temporarily missing workspace file can still have a good copy on the phone.');
 });
 
 test('invalid, oversized and contradictory chunks fail wire validation', () => {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, openSync, readSync, realpathSync, existsSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, existsSync } from "node:fs";
 import { basename, extname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configDir } from "../../../../bridge/src/config/runtime/paths";
@@ -64,6 +64,16 @@ export function canOfferWorkspaceImage(workspace: string, image: ArtifactImage):
   return withWorkspaceImage(workspace, image, () => true) === true;
 }
 
+/** A missing file under the workspace may have a downloaded copy on the client. */
+export function isOutsideWorkspace(workspace: string, image: ArtifactImage): boolean {
+  const path = resolve(workspace, image.path);
+  try {
+    return !insideWorkspace(workspace, path) && !insideWorkspace(realpathSync(workspace), path);
+  } catch {
+    return false;
+  }
+}
+
 export function workspaceArtifactChunk(workspace: string, image: ArtifactImage, offset: number) {
   if (!Number.isSafeInteger(offset) || offset < 0) return undefined;
   return withWorkspaceImage(workspace, image, (fd, size, mime) => {
@@ -83,9 +93,8 @@ function withWorkspaceImage<T>(scope: string, image: ArtifactImage,
     const resolved = existingImagePath(requested);
     if (!resolved) return undefined;
     const path = realpathSync(resolved);
-    const child = relative(workspace, path);
-    if (!child || child === ".." || child.startsWith("../") || isAbsolute(child)) return undefined;
-    fd = openSync(path, "r");
+    if (!insideWorkspace(workspace, path)) return undefined;
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size === 0 || stat.size > 8 * 1024 * 1024) return undefined;
     const header = Buffer.alloc(12);
@@ -94,6 +103,11 @@ function withWorkspaceImage<T>(scope: string, image: ArtifactImage,
     return mime ? read(fd, stat.size, mime) : undefined;
   } catch { return undefined; }
   finally { if (fd !== undefined) closeSync(fd); }
+}
+
+function insideWorkspace(workspace: string, path: string): boolean {
+  const child = relative(workspace, path);
+  return Boolean(child && child !== ".." && !child.startsWith("../") && !isAbsolute(child));
 }
 
 function imageMime(header: Buffer): string | undefined {
