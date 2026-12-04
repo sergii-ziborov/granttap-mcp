@@ -1,4 +1,4 @@
-import type { SessionControl } from "../../../../packages/protocol/schema";
+import type { SessionControl, SessionInfo } from "../../../../packages/protocol/schema";
 import { setSessionPaused } from "../config";
 import { compactChat, compactedText } from "../context-compaction";
 import { deliverToSession, forceStopDeliveries, stopDeliveries } from "../reply";
@@ -22,6 +22,17 @@ export const RESUME_PROMPT =
 export const RESTART_PROMPT =
   "GrantTap: this chat was restarted from the phone because its run stopped responding. Check where the work stopped, then continue it.";
 
+function sessionForControl(sessionId: string): SessionInfo | undefined {
+  return scanSessions().sessions.find((item) => item.sessionId === sessionId)
+    ?? scanSessionHistory().find((item) => item.sessionId === sessionId);
+}
+
+function codexSafetyStopped(session: SessionInfo | undefined): boolean {
+  const stop = session?.agent === "codex" ? session.stopped : undefined;
+  return stop?.reason === "misalignment_policy_violation" || stop?.reason === "cyber_policy"
+    || stop?.message === "This request was blocked by our safety systems.";
+}
+
 /**
  * Pause or resume one chat.
  *
@@ -36,7 +47,13 @@ export async function controlTaskSession(
   afterContinue: () => void = () => {},
 ): Promise<void> {
   const sessionId = message.sessionId;
-  if (message.action === "restart") return restartTaskSession(message, reply, afterContinue);
+  if (message.action === "restart") {
+    if (codexSafetyStopped(sessionForControl(sessionId))) {
+      afterContinue();
+      return reply(false, "OpenAI's safety check stopped the last request. There is no running turn to restart.");
+    }
+    return restartTaskSession(message, reply, afterContinue);
+  }
   try {
     setSessionPaused(sessionId, message.action === "pause");
   } catch (error) {
@@ -52,10 +69,13 @@ export async function controlTaskSession(
       : "Paused: every tool call from this chat is refused until you resume.");
   }
   if (!message.continue) return reply(true, "Resumed: tool calls are allowed again.");
-  const session = scanSessions().sessions.find((item) => item.sessionId === sessionId)
-    ?? scanSessionHistory().find((item) => item.sessionId === sessionId);
+  const session = sessionForControl(sessionId);
   if (!session) {
     return reply(true, "Resumed. This chat is not on this computer any more, so nothing was asked to continue.");
+  }
+  if (codexSafetyStopped(session)) {
+    afterContinue();
+    return reply(true, "Local pause lifted. OpenAI's safety check blocked the last request, so it was not continued.");
   }
   if (continuing.has(sessionId)) {
     afterContinue();
@@ -90,8 +110,7 @@ async function restartTaskSession(message: SessionControl, reply: (ok: boolean, 
     ...(desktop?.ok ? ["Codex stopped its turn"] : []),
     ...(forgotten ? [`${forgotten} unconfirmed message${forgotten === 1 ? "" : "s"} can be sent again`] : [])];
   if (!message.continue) { afterContinue(); return reply(true, `Restarted: ${parts.join("; ")}.`); }
-  const session = scanSessions().sessions.find((item) => item.sessionId === sessionId)
-    ?? scanSessionHistory().find((item) => item.sessionId === sessionId);
+  const session = sessionForControl(sessionId);
   if (!session) return reply(true, `Restarted: ${parts.join("; ")}. This chat is not on this computer any more.`);
   await reply(true, `Restarted: ${parts.join("; ")}. Asked to continue.`);
   void deliverToSession(session, RESTART_PROMPT, DELIVERY_TIMEOUT_MS, [])
@@ -109,8 +128,7 @@ async function restartTaskSession(message: SessionControl, reply: (ok: boolean, 
  */
 export async function compactTaskSession(sessionId: string,
   resultMessage: (ok: boolean, text: string) => Promise<void>): Promise<void> {
-  const session = scanSessions().sessions.find((item) => item.sessionId === sessionId)
-    ?? scanSessionHistory().find((item) => item.sessionId === sessionId);
+  const session = sessionForControl(sessionId);
   if (!session) return resultMessage(false, "This task is no longer available on the computer.");
   const outcome = await compactChat(session, "phone");
   await resultMessage(outcome.ok, compactedText(session, outcome));

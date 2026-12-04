@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { SessionControl, SessionControlResult } from "../../../../../packages/protocol/schema";
 import { forgetUnconfirmedCodexDeliveries } from "../../codex-desktop";
+import { isSessionPaused, setSessionPaused } from "../../config";
 import { controlTaskSession } from "..";
 
 const receipt = (phase: string, threadId?: string) => JSON.stringify({ digest: "a".repeat(64), phase,
@@ -43,6 +44,48 @@ test("restart is a session control the phone may send and the computer answers i
     if (previous === undefined) delete process.env.GRANTTAP_CONFIG_DIR; else process.env.GRANTTAP_CONFIG_DIR = previous;
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a safety-stopped chat lifts its local pause without replaying and refuses a forced restart", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "granttap-restart-safety-"));
+  const root = join(home, "sessions");
+  const environment = {
+    GRANTTAP_CONFIG_DIR: join(home, "config"),
+    GRANTTAP_CODEX_SESSIONS_DIR: root,
+    GRANTTAP_CODEX_BIN: "/usr/bin/false",
+  };
+  const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
+  Object.assign(process.env, environment);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+  const sessionId = "01a00000-1000-7000-8000-000000000777";
+  const at = Date.now() - 4_000;
+  const day = join(root, "2026", "11", "17");
+  mkdirSync(day, { recursive: true });
+  const rows = [
+    { type: "session_meta", payload: { id: sessionId, cwd: home, source: "exec", originator: "codex_exec" } },
+    { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "Fixture" }] } },
+    { type: "event_msg", payload: { type: "task_complete", error: {
+      codex_error_info: "misalignment_policy_violation", message: "This request was blocked by our safety systems.",
+    } } },
+  ];
+  writeFileSync(join(day, `rollout-2026-11-17T00-00-00-${sessionId}.jsonl`),
+    rows.map((row, index) => JSON.stringify({ ...row, timestamp: new Date(at + index).toISOString() })).join("\n") + "\n");
+  setSessionPaused(sessionId, true);
+  const replies: Array<[boolean, string]> = [];
+  for (const action of ["resume", "restart"] as const) {
+    await controlTaskSession({ type: "session.control", sessionId, action, continue: true, createdAt: at },
+      async (ok, text) => { replies.push([ok, text]); });
+  }
+  assert.equal(isSessionPaused(sessionId), false);
+  assert.equal(replies[0]?.[0], true);
+  assert.match(replies[0]![1], /safety check/i);
+  assert.equal(replies[1]?.[0], false);
+  assert.match(replies[1]![1], /safety check/i);
 });
 
 test("a run that ignores the stop is killed after the grace", async () => {
