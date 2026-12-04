@@ -43,13 +43,18 @@ export class TaskOriginRegistry {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     syncDirectory(dirname(this.root));
     const { createdAt: _time, retryId: _retry, ...intent } = message;
-    const path = this.path(scope), digest = fingerprint(intent);
+    const path = this.path(scope);
+    const digest = fingerprint({ ...intent, messageId: scope.originMessageId });
     return withStoreLock(path, () => {
       const existing = this.read(scope);
       const retriesRefusal = existing?.refused === true && !!message.retryId && message.retryId !== existing.lastRetryId;
       if (existing && !retriesRefusal) {
-        if (existing.digest !== digest) return { state: 'conflict' };
-        if (existing.phase !== 'failed' || !message.retryId || message.retryId === existing.lastRetryId) {
+        // Older records hashed the transport attempt. The iPhone's retry id names that attempt.
+        const previousAttempt = existing.lastRetryId?.match(/^([^:]+):[0-9]+(?:\.[0-9]+)?$/)?.[1];
+        const matches = existing.digest === digest || existing.digest === fingerprint(intent)
+          || (previousAttempt && existing.digest === fingerprint({ ...intent, messageId: previousAttempt }));
+        if (!matches) return { state: 'conflict' };
+        if (existing.phase !== 'failed' || existing.sessionId || !message.retryId || message.retryId === existing.lastRetryId) {
           return this.resolve(existing, message.agent ?? 'codex', message.projectId);
         }
       }

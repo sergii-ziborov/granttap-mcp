@@ -91,3 +91,17 @@ test('transport timestamps do not change an origin, and a failed creation requir
   assert.equal(f.registry.begin(f.scope, { ...f.message, retryId: 'explicit-retry' }).state, 'failed');
   assert.equal(f.registry.begin(f.scope, { ...f.message, retryId: 'second-retry' }).state, 'started');
 });
+
+test('a retry can renew its transport id without losing the original task or starting it twice', t => {
+  const f = fixture(t);
+  assert.equal(f.registry.begin(f.scope, f.message).state, 'started');
+  const retry = { ...f.message, messageId: 'later-submission', retryId: 'later-submission:200', createdAt: 200 };
+  assert.equal(f.registry.begin(f.scope, retry).state, 'waiting');
+  assert.equal(f.registry.begin(f.scope, { ...retry, text: 'Different synthetic request' }).state, 'conflict');
+  f.registry.complete(f.scope, { ok: false });
+  assert.equal(f.registry.begin(f.scope, retry).state, 'started');
+  assert.equal(f.registry.begin(f.scope, f.message).state, 'waiting');
+  f.registry.complete(f.scope, { ok: true, sessionId: 'native-chat' });
+  assert.equal(f.registry.begin(f.scope, retry).sessionId, 'native-chat');
+  assert.equal(f.registry.begin(f.scope, f.message).sessionId, 'native-chat');
+});
