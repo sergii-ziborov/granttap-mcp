@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readTranscriptHistory } from '../../transcript-history';
@@ -61,15 +61,15 @@ test('an advertised workspace picture remains readable after its reply leaves th
   codexLogPathBySession.set(id, path);
   const session: SessionInfo = { sessionId: id, agent: 'codex', state: 'idle', startedAt: 1,
     lastActivityAt: 1000, tokensSession: 0, tokensLastTurn: 0 };
-  const saved = activityWithImages(readTranscriptHistory(session)!);
-  const imageId = saved.entries.flatMap(entry => entry.images ?? [])[0]!.id;
-  for (let index = 0; index < 600; index++) appendFileSync(path, JSON.stringify({ type: 'progress',
-    timestamp: new Date(2000 + index).toISOString(), data: 'x'.repeat(5000) }) + '\n');
   const store = join(root, 'mesh.json');
   writeFileSync(store, JSON.stringify({ version: 1,
     projects: [{ projectId: 'project', name: 'Test', canonicalRepositoryId: 'repo', createdAt: 1 }],
     tasks: [{ taskId: 'task', projectId: 'project', title: 'Picture', goal: 'Test', state: 'working', createdAt: 1, updatedAt: 2 }],
     executions: [{ taskId: 'task', sessionId: id, provider: 'codex', computerId: 'computer', workspace: root, startedAt: 1 }] }));
+  const saved = activityWithImages(readTranscriptHistory(session)!, session, store);
+  const imageId = saved.entries.flatMap(entry => entry.images ?? [])[0]!.id;
+  for (let index = 0; index < 600; index++) appendFileSync(path, JSON.stringify({ type: 'progress',
+    timestamp: new Date(2000 + index).toISOString(), data: 'x'.repeat(5000) }) + '\n');
   const current = readTranscriptHistory(session)!;
   assert.equal(current.entries.some(entry => entry.images?.some(image => image.id === imageId)), false);
   const chunk = sessionImageChunk(session, current, imageId, 0, undefined, store);
@@ -93,13 +93,40 @@ test('workspace pictures retain execution and workspace access checks', t => {
   const original: SessionActivity = { type: 'session.activity', sessionId: 'chat', agent: 'codex',
     state: 'idle', generatedAt: 1, entries: [{ id: 'reply', kind: 'final', createdAt: 1,
       text: `![result](<${picture}>)` }] };
-  const activity = activityWithImages(original), id = activity.entries[0]!.images![0]!.id;
+  const activity = activityWithImages(original, session, store), id = activity.entries[0]!.images![0]!.id;
   assert.equal(activityWithImages({ ...original, entries: [] }).entries.length, 0);
   const chunk = sessionImageChunk(session, activity, id, 0, undefined, store)!;
   assert.deepEqual(Buffer.from(chunk.data_base64, 'base64'), png);
   assert.equal(sessionImageChunk({ ...session, agent: 'claude' }, activity, id, 0, undefined, store), undefined);
   assert.equal(sessionImageChunk(session, activity, id, 0, undefined, join(root, 'missing')), undefined);
   assert.equal(sessionImageChunk(session, { ...activity, sessionId: 'other' }, id, 0, undefined, store), undefined);
+});
+
+test('a temporary picture outside the chat workspace stays a link instead of advertising a failed tile', t => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-picture-offer-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = join(root, 'workspace');
+  mkdirSync(workspace);
+  const picture = join(workspace, 'result.png'), outside = join(root, 'export.png');
+  writeFileSync(picture, png);
+  writeFileSync(outside, png);
+  const symlink = join(workspace, 'outside.png');
+  symlinkSync(outside, symlink);
+  const store = join(root, 'mesh.json');
+  writeFileSync(store, JSON.stringify({ version: 1,
+    projects: [{ projectId: 'project', name: 'Test', canonicalRepositoryId: 'repo', createdAt: 1 }],
+    tasks: [{ taskId: 'task', projectId: 'project', title: 'Images', goal: 'Test', state: 'working', createdAt: 1, updatedAt: 2 }],
+    executions: [{ taskId: 'task', sessionId: 'chat', provider: 'codex', computerId: 'computer', workspace, startedAt: 1 }] }));
+  const session: SessionInfo = { sessionId: 'chat', agent: 'codex', state: 'idle', startedAt: 1,
+    lastActivityAt: 1000, tokensSession: 0, tokensLastTurn: 0 };
+  const text = `[Workspace](<${picture}>) [Temporary](<${outside}>) [Symlink](<${symlink}>)`;
+  const activity: SessionActivity = { type: 'session.activity', sessionId: 'chat', agent: 'codex',
+    state: 'idle', generatedAt: 1, entries: [{ id: 'reply', kind: 'final', createdAt: 1, text }] };
+  const offered = activityWithImages(activity, session, store).entries[0]!;
+  assert.deepEqual(offered.images?.map(image => image.name), ['result.png']);
+  assert.equal(offered.text, text);
+  const chunk = sessionImageChunk(session, activity, offered.images![0]!.id, 0, undefined, store);
+  assert.deepEqual(Buffer.from(chunk!.data_base64, 'base64'), png);
 });
 
 test('invalid, oversized and contradictory chunks fail wire validation', () => {

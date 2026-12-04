@@ -56,11 +56,30 @@ export function artifactImageChunk(input: {
   if (tasks.length !== 1 || tasks[0]?.projectId !== input.projectId) return undefined;
   const execution = loaded.state.executions.find((link) => link.taskId === input.taskId
     && link.sessionId === input.sessionId && link.provider === input.provider);
-  if (!execution?.workspace) return undefined;
+  return execution?.workspace ? workspaceArtifactChunk(execution.workspace, input.image, input.offset) : undefined;
+}
+
+/** Use the same file checks for the advertised preview and a subsequent chunk. */
+export function canOfferWorkspaceImage(workspace: string, image: ArtifactImage): boolean {
+  return withWorkspaceImage(workspace, image, () => true) === true;
+}
+
+export function workspaceArtifactChunk(workspace: string, image: ArtifactImage, offset: number) {
+  if (!Number.isSafeInteger(offset) || offset < 0) return undefined;
+  return withWorkspaceImage(workspace, image, (fd, size, mime) => {
+    if (size <= offset) return undefined;
+    const bytes = Buffer.alloc(Math.min(64 * 1024, size - offset));
+    if (readSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) return undefined;
+    return { mime_type: mime, total_bytes: size, offset, data_base64: bytes.toString("base64") };
+  });
+}
+
+function withWorkspaceImage<T>(scope: string, image: ArtifactImage,
+  read: (fd: number, size: number, mime: string) => T): T | undefined {
   let fd: number | undefined;
   try {
-    const workspace = realpathSync(execution.workspace);
-    const requested = resolve(workspace, input.image.path);
+    const workspace = realpathSync(scope);
+    const requested = resolve(workspace, image.path);
     const resolved = existingImagePath(requested);
     if (!resolved) return undefined;
     const path = realpathSync(resolved);
@@ -68,14 +87,11 @@ export function artifactImageChunk(input: {
     if (!child || child === ".." || child.startsWith("../") || isAbsolute(child)) return undefined;
     fd = openSync(path, "r");
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size <= input.offset || stat.size > 8 * 1024 * 1024) return undefined;
+    if (!stat.isFile() || stat.size === 0 || stat.size > 8 * 1024 * 1024) return undefined;
     const header = Buffer.alloc(12);
     readSync(fd, header, 0, header.length, 0);
     const mime = imageMime(header);
-    if (!mime) return undefined;
-    const bytes = Buffer.alloc(Math.min(64 * 1024, stat.size - input.offset));
-    if (readSync(fd, bytes, 0, bytes.length, input.offset) !== bytes.length) return undefined;
-    return { mime_type: mime, total_bytes: stat.size, offset: input.offset, data_base64: bytes.toString("base64") };
+    return mime ? read(fd, stat.size, mime) : undefined;
   } catch { return undefined; }
   finally { if (fd !== undefined) closeSync(fd); }
 }

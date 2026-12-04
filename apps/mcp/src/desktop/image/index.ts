@@ -1,4 +1,4 @@
-import { artifactImages, artifactImageChunk } from "./artifacts";
+import { artifactImages, artifactImageChunk, canOfferWorkspaceImage, workspaceArtifactChunk } from "./artifacts";
 import { desktopTaskActivity } from "../task-activity";
 import type { ActivityEntry, SessionInfo, SessionActivity } from '../../../../../packages/protocol/schema';
 import { nativeTranscriptImage, nativeTranscriptEntry } from '../../../../bridge/src/transcript-history';
@@ -7,8 +7,26 @@ import { configDir } from '../../../../bridge/src/config';
 import { helperRunPictureChunk, isHelperRunImageId } from '../../../../bridge/src/helper-runs/pictures/store';
 import { join } from 'node:path';
 
-export function transcriptImages(entry: ActivityEntry) {
-  return artifactImages(entry).map(({ id, name, markdown }) => ({ id, name, markdown }));
+/** Advertise the artifacts an authenticated chunk request can actually read. */
+export function transcriptImages(activity: SessionActivity, session?: SessionInfo, storePath?: string): ActivityEntry[] {
+  let workspace: string | null | undefined;
+  return activity.entries.map(entry => {
+    const links = artifactImages(entry);
+    if (links.length === 0) return entry;
+    if (workspace === undefined) {
+      workspace = session?.sessionId === activity.sessionId && session.agent === activity.agent
+        ? sessionArtifactWorkspace(session, storePath) ?? null : null;
+    }
+    const linkedIds = new Set(links.map(image => image.id));
+    const originals = entry.images ?? [];
+    const native = originals.filter(image => !linkedIds.has(image.id));
+    const authorizedWorkspace = workspace;
+    const offered = authorizedWorkspace
+      ? links.filter(image => canOfferWorkspaceImage(authorizedWorkspace, image)) : [];
+    if (offered.length === 0 && native.length === originals.length) return entry;
+    return { ...entry, images: [...native, ...offered.map(({ id, name, markdown }) => ({ id, name, markdown }))]
+      .slice(0, 32) };
+  });
 }
 
 function sessionArtifact(session: SessionInfo, activity: { entries: Array<Parameters<typeof artifactImages>[0]> },
@@ -31,6 +49,11 @@ export function sessionImageChunk(session: SessionInfo, activity: SessionActivit
   }
   const artifact = sessionArtifact(session, activity, imageId, cursor);
   if (!artifact) return undefined;
+  const workspace = sessionArtifactWorkspace(session, storePath);
+  return workspace ? workspaceArtifactChunk(workspace, artifact, offset) : undefined;
+}
+
+function sessionArtifactWorkspace(session: SessionInfo, storePath?: string): string | undefined {
   const loaded = readStoreState(storePath ?? join(configDir(), 'project-mesh.json'));
   if (loaded.status !== 'ok') return undefined;
   const links = loaded.state.executions.filter(link => link.sessionId === session.sessionId
@@ -39,8 +62,7 @@ export function sessionImageChunk(session: SessionInfo, activity: SessionActivit
   if (taskIds.size !== 1) return undefined;
   const tasks = loaded.state.tasks.filter(task => taskIds.has(task.taskId));
   if (tasks.length !== 1) return undefined;
-  return artifactImageChunk({ projectId: tasks[0]!.projectId, taskId: tasks[0]!.taskId,
-    sessionId: session.sessionId, provider: session.agent, image: artifact, offset, storePath });
+  return links.find(link => link.taskId === tasks[0]!.taskId)?.workspace;
 }
 
 /** Only an image row in the exact Task's linked native conversation is readable. */

@@ -1,4 +1,4 @@
-import type { SessionImageQuery, SessionInfo, SessionActivity, ActivityEntry } from '../../../../packages/protocol/schema';
+import type { SessionImageQuery, SessionInfo, SessionActivity } from '../../../../packages/protocol/schema';
 import { SessionImageChunk } from '../../../../packages/protocol/schema';
 import type { RelayClient } from '../../../../packages/core/relay-client';
 import { sendSessionPayload } from '../host/session-keys';
@@ -11,11 +11,8 @@ import { helperRunPictureChunk, isHelperRunImageId } from '../helper-runs/pictur
 import { withChatPictures } from '../helper-runs/pictures/chats';
 
 /** Pictures a message links to in its workspace, and those the computer kept from the chat's own answers. */
-export function activityWithImages(activity: SessionActivity, session?: SessionInfo): SessionActivity {
-  return withChatPictures({ ...activity, entries: activity.entries.map((entry: ActivityEntry) => {
-    const images = transcriptImages(entry);
-    return images.length ? { ...entry, images } : entry;
-  }) }, session);
+export function activityWithImages(activity: SessionActivity, session?: SessionInfo, storePath?: string): SessionActivity {
+  return withChatPictures({ ...activity, entries: transcriptImages(activity, session, storePath) }, session);
 }
 
 /** Exact advertised row only. No request-supplied filesystem path is accepted. */
