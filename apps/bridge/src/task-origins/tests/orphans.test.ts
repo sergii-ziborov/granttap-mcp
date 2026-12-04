@@ -70,6 +70,25 @@ test('a confirmed failure of the original task refuses its follow-up without wai
   assert.equal(f.orphans.orphaned(job, f.scope, f.now), true);
 });
 
+test('a fresh follow-up gets its own grace period after a previous one was refused for a missing origin', async t => {
+  const f = fixture(t);
+  const firstStagedAt = f.now, first = followUp(f.now);
+  f.advance(ORPHAN_GRACE_MS);
+  f.orphans.orphaned(first, f.scope, firstStagedAt);
+  await settle();
+  assert.equal(f.orphans.orphaned(first, f.scope, firstStagedAt), true);
+  f.advance(1000);
+  const nextStagedAt = f.now, next = followUp(nextStagedAt, 'fresh-follow-up');
+  assert.equal(f.orphans.orphaned(next, f.scope, nextStagedAt), false);
+  assert.equal(f.orphans.orphaned(first, f.scope, firstStagedAt), true);
+  f.advance(ORPHAN_GRACE_MS);
+  f.relay.state = 'queued';
+  assert.equal(f.orphans.orphaned(next, f.scope, nextStagedAt), false);
+  await settle();
+  assert.equal(f.orphans.orphaned(next, f.scope, nextStagedAt), false);
+  assert.deepEqual(f.asked, ['lost-task-01', 'lost-task-01']);
+});
+
 test('a creation on record answers for its follow-ups, even after the relay said the task was gone', async t => {
   const f = fixture(t);
   const stagedAt = f.now, job = followUp(f.now);

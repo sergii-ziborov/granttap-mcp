@@ -18,14 +18,13 @@ export const ORPHAN_GRACE_MS = 30 * 60_000;
 export const ORPHAN_LOOKUP_MS = 10 * 60_000;
 /** The relay records only its own fixed result codes; the reason reaches the phone in a receipt. */
 export const ORPHAN_CODE = 'delivery_failed';
-export const ORPHAN_REASON = 'This message was written for a new task that never started on this computer, '
-  + 'so it has no chat to go to. Send the task again from a new chat.';
+export const ORPHAN_REASON = 'This message was waiting for the original task to start on this computer.';
 
 /** The relay states of a message that can still reach this computer. */
 const STILL_COMING = new Set(['queued', 'accepted']);
 const DEFINITELY_STOPPED = new Set(['failed', 'cancelled']);
 
-type Lookup = { at: number; afterGrace: boolean; running?: Promise<void>; settled?: boolean };
+type Lookup = { at: number; afterGrace: boolean; running?: Promise<void>; settled?: 'terminal' | 'missing' };
 
 export class OrphanFollowUps {
   private readonly lookups = new Map<string, Lookup>();
@@ -54,13 +53,19 @@ export class OrphanFollowUps {
     const afterGrace = now - stagedAt >= ORPHAN_GRACE_MS;
     const key = `${scope.room}\n${scope.peerPublicKey}\n${operation.originMessageId}`;
     const lookup = this.lookups.get(key);
-    if (lookup?.settled) return true;
+    if (lookup?.settled === 'terminal') return true;
+    if (lookup?.settled === 'missing') {
+      // A new follow-up may be accompanying a fresh retry of the same task origin.
+      if (!afterGrace) return false;
+      if (stagedAt <= lookup.at) return true;
+    }
     if (lookup?.running || (lookup && now - lookup.at < ORPHAN_LOOKUP_MS && (!afterGrace || lookup.afterGrace))) return false;
     const next: Lookup = { at: now, afterGrace };
     next.running = this.options.relayState(operation.originMessageId).then(state => {
       // A creation that began while the relay was asked is on record now and wins.
-      next.settled = (DEFINITELY_STOPPED.has(state) || afterGrace && !STILL_COMING.has(state))
-        && !this.options.registry.recorded(origin);
+      if (this.options.registry.recorded(origin)) return;
+      if (DEFINITELY_STOPPED.has(state)) next.settled = 'terminal';
+      else if (afterGrace && !STILL_COMING.has(state)) next.settled = 'missing';
     }).catch(error => { this.options.onError?.(error); }).finally(() => { next.running = undefined; });
     this.lookups.set(key, next);
     return false;
