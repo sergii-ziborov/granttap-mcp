@@ -1,11 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs';
-import { basename, join } from "node:path";
+import { lstatSync, readdirSync, rmSync } from 'node:fs';
+import { basename, join, resolve } from "node:path";
 import { MAX_USER_ATTACHMENTS, type UserAttachment } from "../../../../../packages/protocol/schema";
 import type { ReplyResult } from "./types";
 import { configDir } from '../../config';
 
 type PreparedAttachments = { prompt: string; claudePrompt: string; images: string[] };
+
+function attachmentWorkspace(configRoot: string): string {
+  return resolve(configRoot, 'workspaces', 'message-attachments');
+}
 
 export async function withAttachments(
   attachments: UserAttachment[],
@@ -13,7 +17,7 @@ export async function withAttachments(
   run: (prepared: PreparedAttachments) => Promise<ReplyResult>,
 ): Promise<ReplyResult> {
   if (attachments.length === 0) return run({ prompt: text, claudePrompt: text, images: [] });
-  const root = join(configDir(), 'message-attachments');
+  const root = attachmentWorkspace(configDir());
   await mkdir(root, { recursive: true, mode: 0o700 });
   const directory = await mkdtemp(join(root, "granttap-attachments-"));
   let retained = false;
@@ -38,8 +42,13 @@ export async function withAttachments(
 
 /** Native admission queues a turn before it reads local files. Retain images and documents for one day. */
 export function prunePreparedAttachments(now = Date.now()): number {
-  const root = join(configDir(), 'message-attachments');
-  if (!existsSync(root)) return 0;
+  const configRoot = configDir();
+  return pruneAttachmentDirectory(attachmentWorkspace(configRoot), now)
+    + pruneAttachmentDirectory(join(configRoot, 'message-attachments'), now);
+}
+
+function pruneAttachmentDirectory(root: string, now: number): number {
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return 0;
   let count = 0;
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^granttap-attachments-[a-zA-Z0-9]+$/.test(entry.name)) continue;

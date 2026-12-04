@@ -44,20 +44,26 @@ test('an unreadable native receipt fails closed without starting either provider
 
 test('document staging expires after a day and ignores recent, unrelated and symlinked entries', async t => {
   const f = await fixture(t);
-  const root = join(f.root, 'config', 'message-attachments');
-  await mkdir(root, { recursive: true });
-  assert.equal(prunePreparedAttachments(), 0);
-  const old = join(root, 'granttap-attachments-Old');
-  const recent = join(root, 'granttap-attachments-Recent');
-  const other = join(root, 'unrelated');
-  await Promise.all([mkdir(old), mkdir(recent), mkdir(other)]);
+  const config = join(f.root, 'config');
   const now = Date.now();
-  await utimes(old, new Date(now - 2 * 86_400_000), new Date(now - 2 * 86_400_000));
-  await symlink(other, join(root, 'granttap-attachments-Alias'));
-  assert.equal(prunePreparedAttachments(now), 1);
-  assert.equal(existsSync(recent), true);
-  assert.equal(existsSync(other), true);
-  assert.equal(existsSync(old), false);
+  const expired = new Date(now - 2 * 86_400_000);
+  assert.equal(prunePreparedAttachments(now), 0);
+  for (const parent of [config, join(config, 'workspaces')]) {
+    const root = join(parent, 'message-attachments');
+    const old = join(root, 'granttap-attachments-Old');
+    const recent = join(root, 'granttap-attachments-Recent');
+    const other = join(root, 'unrelated');
+    const alias = join(root, 'granttap-attachments-Alias');
+    await mkdir(root, { recursive: true });
+    await Promise.all([mkdir(old), mkdir(recent), mkdir(other)]);
+    await utimes(old, expired, expired);
+    await symlink(other, alias);
+    assert.equal(prunePreparedAttachments(now), 1);
+    assert.equal(existsSync(recent), true);
+    assert.equal(existsSync(other), true);
+    assert.equal(existsSync(alias), true);
+    assert.equal(existsSync(old), false);
+  }
 });
 
 test('native controls keep missing owners and errors separate from confirmed acknowledgement', async t => {

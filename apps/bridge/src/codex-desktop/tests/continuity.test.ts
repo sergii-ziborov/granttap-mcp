@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { protectedGrantTapAccess } from '../../host/self-protection';
 import { controlTaskSession } from '../../task-control';
 import { deliverToSession } from '../../reply';
 import { rememberPublishedCatalog } from '../../session-catalog';
@@ -13,11 +14,15 @@ import { fixture, respond } from './fixture';
 test('native admission keeps document attachments available to the continuing turn and deduplicates restaging', async t => {
   const f = await fixture(t);
   const options = { messageId: randomUUID() };
-  const document = { name: 'synthetic.txt', mimeType: 'text/plain', data: Buffer.from('Synthetic attachment').toString('base64') };
+  const document = { name: 'Pasted text 1.md', mimeType: 'text/markdown', data: Buffer.from('Synthetic attachment').toString('base64') };
   const first = await deliverToSession(f.session, 'Synthetic document follow-up', 2_000, [document], options);
   assert.equal(first.ok, true);
   const text = f.requests.find(r => r.method === 'thread-follower-start-turn')?.params.turnStart.request.input[0].text;
   const path = text.split('\n').at(-1).split(': ').at(-1);
+  assert.equal(protectedGrantTapAccess('exec_command', { cmd: `cat '${path}'` }), null,
+    'the Codex hook must allow the attachment delivered to the turn');
+  const trustState = join(f.root, 'config', 'machine.json');
+  assert.ok(protectedGrantTapAccess('exec_command', { cmd: `cat '${path}' '${trustState}'` }));
   assert.equal(await readFile(path, 'utf8').catch(() => 'missing'), 'Synthetic attachment',
     'the agent reads the file after the native turn admission, not before it');
   const repeated = await deliverToSession(f.session, 'Synthetic document follow-up', 2_000, [document], options);
