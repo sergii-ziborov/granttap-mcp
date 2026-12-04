@@ -84,6 +84,7 @@ export const ActivityEntry = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   childThreadId: z.string().max(256).optional(),
   outcome: CapabilityOutcome.optional(),
+  errorClass: z.string().trim().min(1).max(80).optional(),
   childThreadTitle: z.string().max(160).optional(),
   childThreadDepth: z.number().int().min(1).max(16).optional(),
   /** What a file tool changed, as git counts it. */

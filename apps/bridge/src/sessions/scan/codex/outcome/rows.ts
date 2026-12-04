@@ -60,8 +60,9 @@ function endTurn(input: OutcomeRowInput, memo: TurnMemo): void {
     idOverride: input.entryId(createdAt, 0), fullText: input.fullText });
   if (payload.error && typeof payload.error === "object") {
     const message = providerSentence(payload.error.message);
-    push(stoppedText({ reason: stopReason(payload.error.codex_error_info), ...(message ? { message } : {}), at: createdAt || 1 }),
-      { outcome: "error" });
+    const reason = stopReason(payload.error.codex_error_info);
+    push(stoppedText({ reason, ...(message ? { message } : {}), at: createdAt || 1 }),
+      { outcome: "error", errorClass: reason });
   } else if (memo.started && typeof payload.last_agent_message === "string" && payload.last_agent_message.trim()
     && !memo.shown.has(payload.last_agent_message.trim())) {
     // Only when this read began with the turn: a page that starts mid-turn may have left its answer above.

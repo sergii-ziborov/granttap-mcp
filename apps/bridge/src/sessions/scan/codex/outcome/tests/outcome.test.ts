@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { deflateSync } from "node:zlib";
-import { SessionInfo } from "../../../../../../../../packages/protocol/schema";
+import { ActivityEntry, SessionInfo } from "../../../../../../../../packages/protocol/schema";
 import { codexActivity, scanCodex } from "../..";
 import { appendCodexActivity } from "../../activity/rows";
 import { parseCodexFile } from "../../parse";
@@ -109,6 +109,24 @@ test("a run its usage limit stopped says so on its card, in its transcript and a
     assert.ok(entries.some((entry) => entry.kind === "user"
       && entry.text === "Draw a lighthouse at dusk as a wide picture, save the file, print the path, stop."));
     assert.deepEqual(answers(entries), [["final", "Codex stopped: You’ve hit your usage limit.", "error"]]);
+  }
+});
+
+test("Codex safety blocks publish their reason on the card and in both transcript readers", (t) => {
+  const { write } = sessionsRoot(t);
+  for (const code of ["misalignment_policy_violation", "cyber_policy"]) {
+    const message = "This request was blocked by our safety systems.";
+    const path = write(`safety-${code}`, [event({ type: "task_started" }), ...request("Check service status."),
+      event({ type: "task_complete", last_agent_message: null, error: { message, codex_error_info: code } })]);
+    const session = SessionInfo.parse(parseCodexFile(path)!.session);
+    assert.equal(session.stopped?.reason, code);
+    assert.equal(session.stopped?.message, message);
+    assert.equal(session.usageLimit, undefined);
+    for (const entries of [codexActivity(session), readTranscriptHistory(session)!.entries]) {
+      const failure = ActivityEntry.parse(entries.find((entry) => entry.kind === "final"));
+      assert.equal(failure.outcome, "error");
+      assert.equal(failure.errorClass, code);
+    }
   }
 });
 

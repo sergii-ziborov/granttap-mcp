@@ -35,6 +35,8 @@ const REASONS: Readonly<Record<string, string>> = {
   rate_limit_exceeded: "rate_limit",
   context_window_exceeded: "context_window",
   unauthorized: "sign_in",
+  cyber_policy: "cyber_policy",
+  misalignment_policy_violation: "misalignment_policy_violation",
   server_overloaded: "service",
   internal_server_error: "service",
   http_connection_failed: "service",
