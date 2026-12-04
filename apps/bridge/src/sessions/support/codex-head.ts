@@ -4,6 +4,7 @@ import { ts } from "./common";
 import { isCodexQuestionReply } from '../native-task-titles';
 
 const TITLE_HEAD_BYTES = 256 * 1024;
+const TITLE_ATTACHMENT_HEAD_BYTES = 1024 * 1024;
 
 export type CodexHeadRequest = { text: string; createdAt: number };
 
@@ -54,7 +55,23 @@ function visibleText(line: string): string | undefined {
   return undefined;
 }
 
-/** Recover the text prefix of an oversized first user row without reading its image bytes. */
+function requestInHead(source: string, preferHumanTitle: boolean): CodexHeadRequest | undefined {
+  let provisional: CodexHeadRequest | undefined;
+  for (const line of source.split("\n")) {
+    const text = visibleText(line);
+    if (!text) continue;
+    if (preferHumanTitle && isCodexQuestionReply(text)) continue;
+    const request = { text, createdAt: ts(jsonStringAfter(line, "timestamp")) };
+    if (preferHumanTitle && isProvisionalPageTitle(text)) {
+      provisional ??= request;
+      continue;
+    }
+    return request;
+  }
+  return provisional;
+}
+
+/** Recover a first request from a bounded prefix, including text after an inline image. */
 export function codexHeadRequest(path: string, preferHumanTitle = false): CodexHeadRequest | undefined {
   let fd: number;
   try {
@@ -65,17 +82,17 @@ export function codexHeadRequest(path: string, preferHumanTitle = false): CodexH
   try {
     const buffer = Buffer.allocUnsafe(TITLE_HEAD_BYTES);
     const count = readSync(fd, buffer, 0, buffer.length, 0);
-    const source = buffer.subarray(0, count).toString("utf8");
-    let provisional: CodexHeadRequest | undefined;
-    for (const line of source.split("\n")) {
-      const text = visibleText(line);
-      if (!text) continue;
-      if (preferHumanTitle && isCodexQuestionReply(text)) continue;
-      const request = { text, createdAt: ts(jsonStringAfter(line, "timestamp")) };
-      if (preferHumanTitle && isProvisionalPageTitle(text)) { provisional ??= request; continue; }
+    const request = requestInHead(buffer.subarray(0, count).toString("utf8"), preferHumanTitle);
+    if (count < buffer.length || (request && (!preferHumanTitle || !isProvisionalPageTitle(request.text)))) {
       return request;
     }
-    return provisional;
+
+    // Codex can write image bytes before the text in the same user row.
+    const expanded = Buffer.allocUnsafe(TITLE_ATTACHMENT_HEAD_BYTES);
+    const extra = readSync(fd, expanded, count, expanded.length - count, count);
+    if (extra === 0) return request;
+    buffer.copy(expanded);
+    return requestInHead(expanded.subarray(0, count + extra).toString("utf8"), preferHumanTitle);
   } finally {
     closeSync(fd);
   }

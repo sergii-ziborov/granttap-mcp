@@ -51,17 +51,12 @@ import {
 import type { TokenHour } from "../../token-usage";
 
 export type CachedCodexSummary = {
+  dev: number;
+  ino: number;
   mtimeMs: number;
   size: number;
-  session: SessionInfo;
-  tokensSession: number;
-  observations: CapabilityObservation[];
-  child?: CodexChildSource;
-  turn?: import("./turn-state").CodexTurnClock;
-  lineage?: import("../../../started-by").LineageFact;
-  pictures?: import("../../../helper-runs/pictures/chats").NamedPicture[];
-  requested?: boolean;
-  tokenHours?: TokenHour[];
+  turn: import("./turn-state").CodexTurnClock;
+  candidate: CodexCandidate;
 };
 
 export type CodexChildSource = {

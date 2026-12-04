@@ -38,14 +38,15 @@ function cachedCodexCapabilityUsage(
   const file = codexLogPathBySession.get(sessionId);
   if (!file) return undefined;
   const cached = codexSummaryCache.get(file);
-  if (!cached || cached.session.sessionId !== sessionId) return undefined;
+  if (!cached || cached.candidate.session.sessionId !== sessionId) return undefined;
   try {
     const stat = statSync(file);
-    if (stat.mtimeMs !== cached.mtimeMs || stat.size !== cached.size) return undefined;
+    if (stat.dev !== cached.dev || stat.ino !== cached.ino ||
+      stat.mtimeMs !== cached.mtimeMs || stat.size !== cached.size) return undefined;
   } catch {
     return undefined;
   }
-  return cached.observations;
+  return cached.candidate.observations;
 }
 
 function codexToolInput(payload: any): unknown {

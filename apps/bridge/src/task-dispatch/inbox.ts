@@ -10,6 +10,23 @@ import { InboxState, RequestRecord, phaseTransitions, type InboxPhase, type Stor
 type StageResult = 'staged' | 'existing' | 'conflict';
 const safeId = /^[A-Za-z0-9][A-Za-z0-9_-]{7,119}$/;
 
+/** An arrival can be recovered from the authenticated request, before any relay claim. */
+export function readDispatchArrival(root: string, scope: {
+  room: string; peerPublicKey: string; messageId: string; sessionId: string;
+}): { receivedAt: number; sessionId?: string } | undefined {
+  if (!safeId.test(scope.messageId)) return undefined;
+  const path = join(root, digest(scope.room), scope.messageId, 'request.json');
+  try {
+    const request = RequestRecord.parse(readRequest(path));
+    if (request.room !== scope.room || request.peerPublicKey !== scope.peerPublicKey) return undefined;
+    const { job } = request;
+    if (job.jobId !== scope.messageId || job.operation.type === 'project.task.create'
+        || job.operation.messageId !== scope.messageId
+        || job.sessionId && job.sessionId !== scope.sessionId) return undefined;
+    return { receivedAt: request.stagedAt, sessionId: job.sessionId };
+  } catch { return undefined; }
+}
+
 /**
  * The jobs of a room that have not completed or been cancelled, read from another process without
  * creating, repairing or locking anything. A record being written is skipped until it is whole.

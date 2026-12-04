@@ -33,8 +33,8 @@ export async function sendDeliveryReceipt(
 
 /** The message reached this computer. The relay repeats offers, so the caller sends this once. */
 export async function sendDeliveryArrival(client: RelayClient, messageId: string, sessionId: string | undefined,
-  peerPublicKey: string | undefined): Promise<void> {
-  const payload = { type: "delivery.arrival" as const, messageId, sessionId: sessionId?.trim() || undefined, receivedAt: Date.now() };
+  peerPublicKey: string | undefined, receivedAt = Date.now()): Promise<void> {
+  const payload = { type: "delivery.arrival" as const, messageId, sessionId: sessionId?.trim() || undefined, receivedAt };
   const options = { ttlMs: 24 * 60 * 60_000, peerPublicKey };
   await (sessionId && !peerPublicKey
     ? sendSessionPayload(client, payload, sessionId, "phone", options)

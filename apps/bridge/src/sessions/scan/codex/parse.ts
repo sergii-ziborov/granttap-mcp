@@ -208,17 +208,14 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
   } catch {
     return undefined;
   }
-  const cached = codexSummaryCache.get(file);
+  const last = codexSummaryCache.get(file);
+  const cached = last?.dev === fileStat.dev && last.ino === fileStat.ino && last.size <= fileStat.size
+    ? last : undefined;
   if (cached && cached.mtimeMs === fileStat.mtimeMs && cached.size === fileStat.size) {
+    const { session } = cached.candidate;
     return {
-      file,
-      session: withCurrentLimit({ ...cached.session, state: codexTurnState(cached.turn ?? {}, cached.session.lastActivityAt) }),
-      observations: cached.observations,
-      child: cached.child,
-      lineage: cached.lineage,
-      pictures: cached.pictures,
-      requested: cached.requested,
-      tokenHours: cached.tokenHours,
+      ...cached.candidate,
+      session: withCurrentLimit({ ...session, state: codexTurnState(cached.turn, session.lastActivityAt) }),
     };
   }
   let lines: string[];
@@ -240,14 +237,15 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
   // The window holds a long rollout's head and tail only; its latest settings row can be anywhere.
   const settings = latestCodexTurnSettings(file, fileStat.size);
   if (settings) applyCodexTurnSettings(settings, state);
+  const previous = cached && cached.candidate.session.sessionId === state.sessionId ? cached.candidate : undefined;
   const head = (!state.title || (state.headless && state.prompt === undefined)) && !state.child
     ? codexHeadRequest(file, true)?.text : undefined;
-  if (!state.title && !state.child) adoptRequestTitle(state, head);
+  if (!state.title && !state.child) adoptRequestTitle(state, head ?? previous?.session.title);
   if (state.headless) notePrompt(state, head);
   const pictures = finishOutcome(state);
-  // Any words of the person's, even ones that cannot name the chat, are a request.
+  // A growing rollout can move previously observed messages out of both windows.
   const requested = Boolean(state.title || state.provisionalTitle || head || state.prompt !== undefined
-    || state.outcome.itemRequest);
+    || state.outcome.itemRequest || previous?.requested || previous?.session.summary);
   if (!state.title && state.child?.agentPath) {
     state.title = childTitle(state.child.agentPath.split('/').filter(Boolean).at(-1)?.replace(/_/g, ' '));
   }
@@ -278,24 +276,18 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
     ...(state.compactions ? { compaction: state.compactions } : {}),
     ...stoppedFields(state.outcome),
   };
-  const observations = codexCapabilityUsage(session, lines);
-  const child = state.child;
-  const lineage = child ? undefined : codexLineage(state, session);
-  const tokenHours = tokenHourRows(state.tokenHours);
+  const candidate = { file, session, observations: codexCapabilityUsage(session, lines),
+    child: state.child, lineage: state.child ? undefined : codexLineage(state, session),
+    pictures, requested, tokenHours: tokenHourRows(state.tokenHours) };
   codexSummaryCache.set(file, {
+    dev: fileStat.dev,
+    ino: fileStat.ino,
     mtimeMs: fileStat.mtimeMs,
     size: fileStat.size,
-    session,
-    tokensSession: state.tokensSession,
-    observations,
-    child,
     turn: state.turn,
-    lineage,
-    pictures,
-    requested,
-    tokenHours,
+    candidate,
   });
-  return { file, session, observations, child, lineage, pictures, requested, tokenHours };
+  return candidate;
 }
 
 /** Where the chat came from, for `startedBy`: never published itself. A forked agent is no chat. */
