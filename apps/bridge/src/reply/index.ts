@@ -151,8 +151,7 @@ export function createCodexSession(
   const key = newTaskDeliveryKey("codex", operationKey);
   return queued(key, () => withAttachments(attachments, text, (prepared) =>
     runCodexNew(prepared.prompt, workspace, timeoutMs, prepared.images, model, operationKey, effort,
-      onNativeSession && firstRunOfChat(key, onNativeSession)),
-  ));
+      onNativeSession && firstRunOfChat(key, onNativeSession)), timeoutMs));
 }
 
 /** Start a persisted non-interactive Claude Code task for local scheduling. */

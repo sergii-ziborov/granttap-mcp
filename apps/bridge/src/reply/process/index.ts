@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { delimiter, dirname } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { isSignInFailure, providerAgent, providerSignIns, providerSignInFailure, providerExitFailure } from './auth-failure';
@@ -7,8 +7,10 @@ import { inspectRepository } from "../../mesh/catalog";
 import { localMeshStore } from "../../mesh/local-remote/local";
 import { environmentProcessEnv, loadEnvironment } from "../../mesh/context/env";
 import type { ReplyResult } from "../payload/types";
-import { survivalEnabled, type RunParser } from "../survival";
-import { prepareSurvivableRun, type SurvivableRun } from "../survival/run";
+import type { RunParser } from "../survival";
+import type { SurvivableRun } from "../survival/run";
+import { abortPrelaunches, STOPPED_ERROR } from "../prelaunch";
+import { launchProvider } from "./launch";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
@@ -53,7 +55,7 @@ export function ownedProviderProcesses(command: string): ChildProcess[] {
     .filter(child => child.exitCode == null && real(child.spawnfile) === expected);
 }
 
-export const STOPPED_ERROR = "Stopped: the chat was paused from the phone.";
+export { STOPPED_ERROR };
 
 export function trackProviderProcess(key: string, child: ChildProcess): () => void {
   const set = running.get(key) ?? new Set<ChildProcess>();
@@ -82,9 +84,8 @@ export function signalOwnedProcess(child: ChildProcess, signal: NodeJS.Signals):
 /** Request a stop for owned child processes; count signals accepted, not exits. */
 export function abortProcesses(key: string): number {
   const set = running.get(key);
-  if (!set) return 0;
-  let stopped = 0;
-  for (const child of set) {
+  let stopped = abortPrelaunches(key);
+  for (const child of set ?? []) {
     if (signalOwnedProcess(child, "SIGTERM")) {
       (child as ChildProcess & { granttapStopped?: boolean }).granttapStopped = true;
       stopped += 1;
@@ -148,7 +149,7 @@ type Watched = {
   stdin?: string; key?: string; admission?: ProviderAdmission;
 };
 
-export function runProcess(
+export async function runProcess(
   command: string,
   args: string[],
   cwd: string | undefined,
@@ -160,28 +161,20 @@ export function runProcess(
   /** A chat's run, written to files in its own folder so a newer monitor can take it over (`../survival`). */
   survive?: { parser: RunParser },
 ): Promise<ReplyResult> {
-  return new Promise((resolve) => {
-    let child: ChildProcess;
-    let run: SurvivableRun | undefined;
-    try {
-      run = survive && survivalEnabled() ? prepareSurvivableRun({ command, abortKey: key, parser: survive.parser,
-        timeoutMs, stdin, admission: !!admission }) : undefined;
-      child = spawn(command, args, {
+  try {
+    const { child, run } = await launchProvider({ command, args, key, stdin, timeoutMs,
+      parser: survive?.parser, admission: !!admission, options: {
         cwd,
         // A delivery is itself a prompt submission; the prompt hook must not
         // hand a background run the journal kept for the live session.
         env: providerProcessEnvironment(cwd),
-        stdio: run ? run.stdio : [stdin == null ? "ignore" : "pipe", "pipe", "pipe"],
         detached: process.platform !== "win32",
-      });
-      run?.spawned(child);
-    } catch (error) {
-      run?.abandon();
-      resolve({ ok: false, error: `${command} did not start: ${(error as Error).message}` });
-      return;
-    }
-    watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission }, resolve);
-  });
+      } });
+    return new Promise(resolve => watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission }, resolve));
+  } catch (error) {
+    const reason = (error as Error).message;
+    return { ok: false, error: reason === STOPPED_ERROR ? reason : `${command} did not start: ${reason}` };
+  }
 }
 
 function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void): void {

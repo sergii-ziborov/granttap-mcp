@@ -65,6 +65,26 @@ test('a failed queue step reports its cause to the monitor log', async t => {
   assert.equal(f.starts(), 0);
 });
 
+test('a temporary failure before recording the launch leaves the original job retryable', async t => {
+  const f = fixture(t), errors: unknown[] = [];
+  const claim = f.options.remote.claim;
+  let blocked = true;
+  f.options.remote.claim = async (job, claimId) => {
+    if (blocked) throw Object.assign(new Error('Temporary disk pressure'), { code: 'ENOSPC' });
+    return claim(job, claimId);
+  };
+  const worker = new TaskDispatchWorker({ ...f.options, onError: error => errors.push(error) });
+  await worker.tick();
+  assert.equal(f.starts(), 0);
+  assert.equal(f.inbox.get(f.job.jobId).phase, 'staged');
+  assert.match(String(errors[0]), /Temporary disk pressure/);
+  blocked = false;
+  await worker.tick();
+  await worker.tick();
+  assert.equal(f.starts(), 1);
+  assert.equal(f.state(), 'completed');
+});
+
 test('a cancelled server job never starts from a stale local offer', async t => {
   const f = fixture(t); f.setState('cancelled');
   await new TaskDispatchWorker(f.options).tick();

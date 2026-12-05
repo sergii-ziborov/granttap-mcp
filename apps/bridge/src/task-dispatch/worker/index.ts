@@ -138,7 +138,8 @@ export class TaskDispatchWorker {
       inbox.transition(job.jobId, outcome === 'accepted' ? 'delivered' : 'failed',
         outcome === 'rejected' ? { code: 'delivery_failed' } : {});
     } catch (error) {
-      if (error instanceof DeferredLaunch || !started) return;
+      if (error instanceof DeferredLaunch) return;
+      if (!started) throw error;
       inbox.transition(job.jobId, 'uncertain', { code: 'confirmation_required' });
       await remote.finish(job, 'failed', 'confirmation_required', claimId);
       inbox.transition(job.jobId, 'rejected');

@@ -15,6 +15,13 @@ A phone delivery's Claude, Codex or Grok run writes to files in a folder of its 
 survives a monitor restart; the next monitor takes it over and sends its answer
 ([`survival/`](survival/README.md)).
 
+If the OS runs out of disk space, memory, or process slots while GrantTap prepares
+attachments or launches a provider child, [prelaunch](prelaunch/index.ts) keeps
+the original operation and retries after 5, 10, 20, and 40 seconds, then every
+60 seconds within a 30-minute limit. The monitor reports the first wait to the
+phone. A Stop cancels the timer, and an error from an already running provider
+cannot schedule a second launch. The timer lives in the monitor that started it.
+
 `in-flight.ts` holds a chat's key until its run settles, which is when this monitor sees the provider
 process end or at the run's deadline (six hours for a phone run). `run-watch.ts` watches the provider
 processes started under each key (the key and any key around it, such as a moved Task's `transfer-…`

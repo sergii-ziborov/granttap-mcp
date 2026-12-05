@@ -19,6 +19,8 @@ export type SurvivorHandle = {
   late: boolean;
   /** The in-flight key the delivery was queued under, set when it is queued. */
   key?: string;
+  /** A temporary OS resource failure before a provider child exists. */
+  onResourceWait?: (reason: string) => void;
   /** Told when `late` turns true, so a run already started records it. */
   onLate?: () => void;
   /** Whether a newer monitor could take the run over now; set once the run has started. */

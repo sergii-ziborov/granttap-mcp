@@ -22,7 +22,7 @@ export async function handleInboundUserMessage(
     if (state !== "started") {
       if (state === "completed" || processingDeliveryAcknowledged(payload.messageId)) {
         const failure = completedDeliveryFailure(payload.messageId);
-        await sendDeliveryReceipt(client, payload.messageId, failure ? 'rejected' : 'accepted',
+        void sendDeliveryReceipt(client, payload.messageId, failure ? 'rejected' : 'accepted',
           failure, payload.sessionId, peerPublicKey, peerPublicKey && payload.sessionId
             ? deliveryReceiptStatus(payload.messageId, { room: client.room, peerPublicKey,
               sessionId: payload.sessionId })?.agentActivityAt : undefined);
@@ -35,7 +35,7 @@ export async function handleInboundUserMessage(
     const outcome = await handleUserMessage(client, payload, async () => {
       if (!payload.messageId) return;
       acknowledgeProcessingDelivery(payload.messageId);
-      await sendDeliveryReceipt(client, payload.messageId, "accepted", undefined, payload.sessionId, peerPublicKey);
+      void sendDeliveryReceipt(client, payload.messageId, "accepted", undefined, payload.sessionId, peerPublicKey);
     }, peerPublicKey, native, async error => {
       if (!payload.messageId) return;
       rejectCompletedDelivery(payload.messageId, error);
@@ -48,7 +48,7 @@ export async function handleInboundUserMessage(
       }
       else {
         completeDelivery(payload.messageId);
-        await sendDeliveryReceipt(client, payload.messageId, "accepted", undefined, payload.sessionId, peerPublicKey);
+        void sendDeliveryReceipt(client, payload.messageId, "accepted", undefined, payload.sessionId, peerPublicKey);
       }
     }
     void publish().catch(() => {});

@@ -4,6 +4,7 @@ import { basename, join, resolve } from "node:path";
 import { MAX_USER_ATTACHMENTS, type UserAttachment } from "../../../../../packages/protocol/schema";
 import type { ReplyResult } from "./types";
 import { configDir } from '../../config';
+import { retryPrelaunch } from '../prelaunch';
 
 type PreparedAttachments = { prompt: string; claudePrompt: string; images: string[] };
 
@@ -15,14 +16,16 @@ export async function withAttachments(
   attachments: UserAttachment[],
   text: string,
   run: (prepared: PreparedAttachments) => Promise<ReplyResult>,
+  timeoutMs = 240_000,
 ): Promise<ReplyResult> {
   if (attachments.length === 0) return run({ prompt: text, claudePrompt: text, images: [] });
   const root = attachmentWorkspace(configDir());
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  const directory = await mkdtemp(join(root, "granttap-attachments-"));
+  let stage: Awaited<ReturnType<typeof stageAttachments>>;
+  try { stage = await retryPrelaunch(() => stageAttachments(root, attachments), timeoutMs); }
+  catch (error) { return { ok: false, error: `Could not prepare attachment: ${(error as Error).message}` }; }
+  const { directory, files } = stage;
   let retained = false;
   try {
-    const files = await writeAttachments(directory, attachments);
     const documents = files.filter((file) => !file.image);
     const documentNote = documents.length === 0 ? "" : `\n\nAttached files available locally:\n${documents.map(fileLine).join("\n")}`;
     const claudeNote = `\n\nAttached files available locally (inspect them as part of this request):\n${files.map(fileLine).join("\n")}`;
@@ -36,7 +39,17 @@ export async function withAttachments(
   } catch (error) {
     return { ok: false, error: `Could not prepare attachment: ${(error as Error).message}` };
   } finally {
-    if (!retained) await rm(directory, { recursive: true, force: true });
+    if (!retained) await rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function stageAttachments(root: string, attachments: UserAttachment[]) {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const directory = await mkdtemp(join(root, "granttap-attachments-"));
+  try { return { directory, files: await writeAttachments(directory, attachments) }; }
+  catch (error) {
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    throw error;
   }
 }
 

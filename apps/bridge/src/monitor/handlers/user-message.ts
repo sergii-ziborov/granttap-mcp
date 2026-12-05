@@ -30,6 +30,16 @@ import { withSurvivor } from "../../reply/survival";
 import { lineageAgent } from "../../started-by/headless";
 import { rememberStartedLinks } from "../../started-by/links";
 
+function resourceWaitNotice(messageId: string | undefined, say: (text: string) => Promise<unknown>) {
+  let told = false;
+  return (reason: string) => {
+    if (told) return;
+    told = true;
+    if (messageId) process.stderr.write(`[monitor] Message ${messageId} waiting to start: ${reason}.\n`);
+    void say(`Waiting to start because ${reason}. GrantTap will retry automatically.`);
+  };
+}
+
 async function startNewAgentTask(input: {
   client: RelayClient;
   message: UserMessage;
@@ -79,7 +89,7 @@ async function startNewAgentTask(input: {
     if (input.origin) input.origin.registry.abandonBeforeStart(input.origin.scope);
     throw error;
   }
-  await say(`Creating a new ${displayName} task…`, undefined, false, "status");
+  void say(`Creating a new ${displayName} task…`, undefined, false, "status");
   // Link the new chat as soon as its provider confirms the start.
   const started = (sessionId: string) => {
     try { input.origin?.registry.started(input.origin.scope, sessionId); } catch { /* The run's end records it. */ }
@@ -93,6 +103,7 @@ async function startNewAgentTask(input: {
     origin: input.origin?.scope };
   // The run can outlive this monitor; the handle says how its answer reaches the phone then.
   const handle = newTaskHandle(outcome);
+  handle.onResourceWait = resourceWaitNotice(message.messageId, text => say(text, undefined, true, "status"));
   let run: Promise<ReplyResult>;
   try {
     run = withSurvivor(handle, () => agent === 'codex'
@@ -180,6 +191,7 @@ export async function handleUserMessage(
   const reply = { message: sentMessage(message), peerPublicKey, target, startedAt: Date.now() };
   // The run can outlive this monitor; the handle says how its answer reaches the phone then.
   const handle = chatReplyHandle(reply);
+  handle.onResourceWait = resourceWaitNotice(message.messageId, text => say(text, target.sessionId, true, "status"));
   const run = withSurvivor(handle, () => deliverToSession(target, message.text, PHONE_RUN_LIMIT_MS, attachments, {
     messageId: native?.messageId ?? message.messageId,
     questionReply: native?.questionReply,

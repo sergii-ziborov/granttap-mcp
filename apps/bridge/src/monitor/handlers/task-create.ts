@@ -94,7 +94,7 @@ export async function handleTaskCreate(
     return { status: "accepted" };
   }
   await onProcessing?.();
-  await say(`Creating a new ${displayName} task…`);
+  void say(`Creating a new ${displayName} task…`);
   const create = {
     claude: createClaudeSession,
     codex: createCodexSession,
