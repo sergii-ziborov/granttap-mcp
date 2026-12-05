@@ -162,15 +162,16 @@ export async function runProcess(
   survive?: { parser: RunParser },
 ): Promise<ReplyResult> {
   try {
-    const { child, run } = await launchProvider({ command, args, key, stdin, timeoutMs,
+    const { result } = await launchProvider<ReplyResult>({ command, args, key, stdin, timeoutMs,
       parser: survive?.parser, admission: !!admission, options: {
         cwd,
         // A delivery is itself a prompt submission; the prompt hook must not
         // hand a background run the journal kept for the live session.
         env: providerProcessEnvironment(cwd),
         detached: process.platform !== "win32",
-      } });
-    return new Promise(resolve => watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission }, resolve));
+      } }, (child, run) => new Promise(resolve => watchProvider(
+        { command, child, run, timeoutMs, parse, stdin, key, admission }, resolve)));
+    return result;
   } catch (error) {
     const reason = (error as Error).message;
     return { ok: false, error: reason === STOPPED_ERROR ? reason : `${command} did not start: ${reason}` };

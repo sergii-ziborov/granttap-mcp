@@ -3,26 +3,39 @@ import { retryPrelaunch } from '.';
 import { survivalEnabled, type RunParser } from '../survival';
 import { prepareSurvivableRun, type SurvivableRun } from '../survival/run';
 
-export async function launchProvider(input: {
+export function launchProvider<T>(input: {
   command: string; args: string[]; key?: string; stdin?: string; timeoutMs: number;
   options: SpawnOptions; parser?: RunParser; admission: boolean;
-}): Promise<{ child: ChildProcess; run?: SurvivableRun }> {
+}, watch: (child: ChildProcess, run?: SurvivableRun) => Promise<T>): Promise<{ result: Promise<T> }> {
   const { command, args, key, stdin, timeoutMs, options, parser, admission } = input;
-  const launched = await retryPrelaunch(async () => {
+  return retryPrelaunch(() => {
     const run = parser && survivalEnabled()
       ? prepareSurvivableRun({ command, abortKey: key, parser, timeoutMs, stdin, admission }) : undefined;
+    let child: ChildProcess;
     try {
-      const child = spawn(command, args, {
+      child = spawn(command, args, {
         ...options, stdio: run ? run.stdio : [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
-      // With no PID, spawn reports its OS error asynchronously. The CLI has not read the prompt.
-      if (!child.pid) await new Promise<never>((_, reject) => child.once('error', reject));
-      return { child, run };
     } catch (error) {
-      run?.abandon();
+      discardFailedStage(run);
       throw error;
     }
+    // With no PID, spawn reports its OS error asynchronously. The CLI has not read the prompt.
+    if (!child.pid) return new Promise<never>((_, reject) => child.once('error', error => {
+      discardFailedStage(run);
+      reject(error);
+    }));
+    // Install process tracking before yielding back to any other code that can stop it.
+    // The launched child's result settles outside the retry loop.
+    const result = new Promise<T>((resolve, reject) => {
+      run?.spawned(child);
+      void watch(child, run).then(resolve, reject);
+    });
+    return { result };
   }, timeoutMs, key);
-  launched.run?.spawned(launched.child);
-  return launched;
+}
+
+function discardFailedStage(run?: SurvivableRun): void {
+  try { run?.abandon(); }
+  catch { /* Preserve the launch error so resource recovery can still run. */ }
 }
