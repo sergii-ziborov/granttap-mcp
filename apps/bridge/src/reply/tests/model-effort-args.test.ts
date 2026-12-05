@@ -65,6 +65,13 @@ test("a chosen Codex model and effort reach the CLI on create and on resume", as
   const resumed = await deliverToSession(session("codex", root), "Go on", 5_000, [], { model: "gpt-6-luna", effort: "low" });
   assert.equal(resumed.ok, true);
   if (resumed.ok) assert.match(resumed.text, /exec\|resume\|-m\|gpt-6-luna\|-c\|model_reasoning_effort="low"/);
+  const reviewed = await createCodexSession("Start", root, 5_000, [], undefined, undefined, undefined, undefined, "auto");
+  assert.ok(reviewed.ok);
+  assert.match(reviewed.text, /approval_policy="on-request"\|-c\|approvals_reviewer="auto_review"/);
+  assert.doesNotMatch(reviewed.text, /sandbox_mode|dangerously-bypass/);
+  const manual = await deliverToSession(session("codex", root), "Go on", 5_000, [], { permissionMode: "manual" });
+  assert.ok(manual.ok);
+  assert.match(manual.text, /approval_policy="on-request"\|-c\|approvals_reviewer="user"/);
 });
 
 test("a chosen Grok model and its extra-high effort reach the CLI on create and on resume", async (t) => {

@@ -25,12 +25,15 @@ test('a phone follow-up reaches the existing desktop owner without a competing C
 test('an idle desktop owner receives the same conversation and explicit model and effort', async t => {
   const f = await fixture(t);
   const result = await deliverToSession({ ...f.session, state: 'idle' }, 'Synthetic next turn', 2_000,
-    [], { model: 'gpt-6.1-sol', effort: 'xhigh' });
+    [], { model: 'gpt-6.1-sol', effort: 'xhigh', permissionMode: 'auto' });
   assert.equal(result.ok, true);
   assert.equal(existsSync(f.marker), false);
   const request = f.requests.find(r => r.method === 'thread-follower-start-turn')?.params.turnStart.request;
   assert.equal(request?.model, 'gpt-6.1-sol');
   assert.equal(request?.effort, 'xhigh');
+  assert.equal(request?.approvalPolicy, 'on-request');
+  assert.equal(request?.approvalsReviewer, 'auto_review');
+  assert.equal(request?.sandboxPolicy, undefined);
   assert.equal(request?.cwd, undefined, 'a continuing turn inherits the owning desktop workspace');
 });
 

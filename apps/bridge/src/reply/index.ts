@@ -146,12 +146,13 @@ export function createCodexSession(
   operationKey?: string,
   effort?: string,
   onNativeSession?: (sessionId: string) => void,
+  permissionMode?: string,
 ): Promise<ReplyResult> {
   const workspace = resolveAgentWorkspace(cwd, "codex");
   const key = newTaskDeliveryKey("codex", operationKey);
   return queued(key, () => withAttachments(attachments, text, (prepared) =>
     runCodexNew(prepared.prompt, workspace, timeoutMs, prepared.images, model, operationKey, effort,
-      onNativeSession && firstRunOfChat(key, onNativeSession)), timeoutMs));
+      onNativeSession && firstRunOfChat(key, onNativeSession), permissionMode), timeoutMs));
 }
 
 /** Start a persisted non-interactive Claude Code task for local scheduling. */
@@ -213,13 +214,13 @@ export function createGrokSession(
 
 export function createAntigravitySession(
   text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
-  model?: string, operationKey?: string, effort?: string, onNativeSession?: (id: string) => void,
+  model?: string, operationKey?: string, effort?: string, onNativeSession?: (id: string) => void, permissionMode?: string,
 ): Promise<ReplyResult> {
   if (attachments.length) return Promise.resolve({ ok: false,
     error: "Google Antigravity in GrantTap currently accepts text messages. Remove the attachments and try again." });
   const workspace = resolveAgentWorkspace(cwd, "antigravity");
   const key = newTaskDeliveryKey("antigravity", operationKey);
-  return queued(key, () => runAntigravity({ text, cwd: workspace, timeoutMs, model, effort, key,
+  return queued(key, () => runAntigravity({ text, cwd: workspace, timeoutMs, model, effort, key, permissionMode,
     onNativeSession: firstRunOfChat(key, onNativeSession) }));
 }
 
@@ -236,7 +237,8 @@ function runDelivery(
   if (session.agent === "cursor") return runCursorResume(session, routed, timeoutMs, options.model);
   if (session.agent === "grok") return runGrokResume(session, routed, timeoutMs, options);
   if (session.agent === "antigravity" && session.cwd) return runAntigravity({ session, text: routed, cwd: session.cwd,
-    timeoutMs, model: options.model ?? session.model, effort: options.effort, onAgentActivity: options.onAgentActivity });
+    timeoutMs, model: options.model ?? session.model, effort: options.effort, permissionMode: options.permissionMode,
+    onAgentActivity: options.onAgentActivity });
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });
 }
 

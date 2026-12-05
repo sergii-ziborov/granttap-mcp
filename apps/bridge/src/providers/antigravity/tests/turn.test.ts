@@ -22,11 +22,22 @@ test("Antigravity NDJSON ignores metadata and parses only complete, valid conver
 });
 
 
-test("only Gemini model slugs reported by the installed CLI are advertised", () => {
-  const rows = parseCLIModels("gemini-4-neon-high\tGemini 4 Neon (High)\nunknown model", "antigravity", "fixture", 10);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]?.modelId, "gemini-4-neon-high");
-  assert.equal(rows[0]?.provider, "antigravity");
+test("the native listing groups reasoning variants and preserves fixed-effort models", () => {
+  const rows = parseCLIModels([
+    "Fetching available models...",
+    "gemini-4-neon-high\tGemini 4 Neon (High)",
+    "gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)",
+    "gemini-4-neon-low\tGemini 4 Neon (Low)",
+    "claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)",
+    "gemini-pro-orchestrator\tOrchestrator (Carbon)",
+    "unknown model",
+  ].join("\n"), "antigravity", "fixture", 10);
+  assert.deepEqual(rows.map(row => [row.modelId, row.label, row.supportedEfforts]), [
+    ["gemini-4-neon", "Gemini 4 Neon", ["low", "high", "xhigh"]],
+    ["claude-opus-5-5", "Claude Opus 5.5", ["medium"]],
+    ["gemini-pro-orchestrator", "Orchestrator (Carbon)", []],
+  ]);
+  assert.ok(rows.every(row => row.provider === "antigravity"));
 });
 
 test("normal task routes open, persist, page and continue the exact Antigravity conversation", async t => {
@@ -51,8 +62,17 @@ process.stdin.setEncoding("utf8");
 process.stdin.on("data", chunk => { input += chunk });
 process.stdin.on("end", () => {
   const prompt = JSON.parse(input);
+  if (prompt.message.content === "Synthetic approval denial") {
+    console.log(JSON.stringify({event:"step_update",step_update:{conversation_id:id,step_type:"tool",
+      state:"ERROR",step_index:0,tool_name:"write_file",tool_info:{error:{message:"permission check failed"}}}}));
+    console.log(JSON.stringify({event:"result",result:{conversation_id:id,status:"SUCCESS",response:""}}));
+    return;
+  }
   const expected = resumed ? "Synthetic follow-up" : "Synthetic new task";
   if (prompt.message.content !== expected || args.includes(expected) || !args.includes("--sandbox")
+    || args[args.indexOf("--model") + 1] !== "gemini-4-neon"
+    || args[args.indexOf("--mode") + 1] !== (resumed ? "accept-edits" : "auto")
+    || args[args.indexOf("--effort") + 1] !== (resumed ? "low" : "high")
     || resumed && args[args.indexOf("--conversation") + 1] !== id) process.exit(1);
   const step = (step_index, step_type, extra = {}) => console.log(JSON.stringify({event:"step_update",
     step_update: {conversation_id:id, state:"DONE", step_index, step_type, ...extra}}));
@@ -62,8 +82,8 @@ process.stdin.on("end", () => {
 });
 `, { mode: 0o755 });
   const opened: string[] = [];
-  const result = await createAntigravitySession("Synthetic new task", workspace, 10_000, [], undefined, "first",
-    undefined, native => opened.push(native));
+  const result = await createAntigravitySession("Synthetic new task", workspace, 10_000, [], "gemini-4-neon", "first",
+    "high", native => opened.push(native), "auto");
   assert.deepEqual(result, { ok: true, sessionId: id, text: "Synthetic new task done" });
   assert.deepEqual(opened, [id]);
   const session = scanSessions().sessions.find(row => row.sessionId === id);
@@ -72,15 +92,20 @@ process.stdin.on("end", () => {
   assert.equal(session.tokensSession, 10);
   assert.equal(readTranscriptHistory(session)?.entries.at(-1)?.kind, "final");
 
-  const resumed = await deliverToSession(session, "Synthetic follow-up", 10_000);
+  const resumed = await deliverToSession(session, "Synthetic follow-up", 10_000, [],
+    { permissionMode: "acceptEdits", effort: "low" });
   assert.deepEqual(resumed, { ok: true, sessionId: id, text: "Synthetic follow-up done" });
   const entries = readTranscriptHistory(session)?.entries ?? [];
   assert.deepEqual(entries.filter(row => row.kind === "user").map(row => row.text),
     ["Synthetic new task", "Synthetic follow-up"]);
   assert.equal(scanSessions().sessions.find(row => row.sessionId === id)?.tokensSession, 30);
 
+  const denied = await deliverToSession(session, "Synthetic approval denial", 10_000, [], { permissionMode: "auto" });
+  assert.ok(!denied.ok && denied.error.includes("required approval"));
+  const afterDenial = readTranscriptHistory(session)?.entries.length;
+
   setSessionShellAllowed(id, false);
   const held = await deliverToSession(session, "Must not be submitted", 10_000);
   assert.ok(!held.ok && held.error.includes("access rules"));
-  assert.equal(readTranscriptHistory(session)?.entries.length, entries.length);
+  assert.equal(readTranscriptHistory(session)?.entries.length, afterDenial);
 });

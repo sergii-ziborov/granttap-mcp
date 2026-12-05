@@ -116,7 +116,7 @@ async function startNewAgentTask(input: {
   try {
     run = withSurvivor(handle, () => agent === 'codex'
       ? createCodexSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model, message.messageId,
-        message.effort, started)
+        message.effort, started, message.permissionMode)
       : agent === 'cursor'
         ? createCursorSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
           message.messageId, message.effort, started)

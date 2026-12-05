@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { SessionInfo } from '../../../../packages/protocol/schema';
 import { loadRuntimeConfig } from '../config';
+import { codexApproval } from '../providers/codex-approval';
 import type { DeliveryOptions, ReplyResult } from '../reply';
 import { DesktopConnection } from './connection';
 import { DesktopReceipt } from './receipts';
@@ -97,5 +98,6 @@ function turnRequest(input: { session: SessionInfo; text: string; images: string
     input: [{ type: 'text', text: options.nativeOnly || options.questionReply
       ? nativeQuestionAttachmentEnvelope(text) : text, text_elements: [] }, ...images.map(path => ({ type: 'localImage', path }))],
     ...(options.model ? { model: options.model } : {}), ...(effort ? { effort } : {}),
+    ...codexApproval(options.permissionMode, access),
     ...(sandboxPolicy ? { sandboxPolicy } : {}) };
 }

@@ -6,6 +6,7 @@ import type { AdvertisedModel } from "../../../../packages/protocol/schema";
 import { resolveCursorAgentBin } from "../reply/process/cursor-agent-bin";
 import { grokHome, resolveGrokBinary } from "../providers/grok-bin";
 import { antigravityBinary } from "../providers/antigravity/binary";
+import { antigravityModels } from "./antigravity-models";
 import { enrichGrokModels, readGrokModelDetails } from "./grok-cache";
 
 const SIGNED_OUT = /not authenticated|please log in|login required/i;
@@ -14,11 +15,11 @@ export function parseCLIModels(output: string, provider: "cursor" | "grok" | "an
   now: number): AdvertisedModel[] {
   if (SIGNED_OUT.test(output)) return [];
   const clean = output.replace(/\x1b\[[0-9;]*m/g, "");
+  if (provider === "antigravity") return antigravityModels(clean, endpointId, now);
   return clean.split("\n").flatMap(line => {
     const match = provider === "cursor"
       ? /^([a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159})\s+-\s+(.+)$/.exec(line.trim())
-      : provider === "antigravity" ? /^(gemini-[a-z0-9.-]{1,130})\s+(.+)$/.exec(line.trim())
-        : /^\s*[*-]\s+([a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159})(?:\s+\(([^)]+)\))?\s*$/.exec(line);
+      : /^\s*[*-]\s+([a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159})(?:\s+\(([^)]+)\))?\s*$/.exec(line);
     return match ? [{ modelId: match[1]!, label: (match[2] && provider !== "grok" ? match[2] : match[1]!).slice(0, 160),
       provider, endpointId, observedAt: now, source: "advertised" as const }] : [];
   }).slice(0, 240).map((row, priority) => ({ ...row, priority }));

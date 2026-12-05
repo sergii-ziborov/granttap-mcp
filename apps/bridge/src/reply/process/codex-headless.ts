@@ -1,6 +1,7 @@
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { loadRuntimeConfig } from "../../config";
 import { resolveCodexBinary } from "../../providers/codex-bin";
+import { codexApprovalArgs } from "../../providers/codex-approval";
 import { codexLogPathForSession } from "../../sessions/scan/codex";
 import { runProcess, type ProviderAdmission } from ".";
 import { providerEffortArgs, resumedEffort } from "./provider-effort";
@@ -94,7 +95,7 @@ async function resumeCodex(session: SessionInfo, text: string, timeoutMs: number
   const modelArgs = model ? ["-m", model] : [];
   const imageArgs = images.flatMap((path) => ["-i", path]);
   const args = [
-    "exec", "resume", ...accessArgs, ...mcpArgs, ...modelArgs,
+    "exec", "resume", ...accessArgs, ...codexApprovalArgs(options.permissionMode, configured), ...mcpArgs, ...modelArgs,
     ...providerEffortArgs("codex", resumedEffort("codex", session, options)), ...imageArgs,
     session.sessionId, "--json", "--skip-git-repo-check", "-",
   ];
@@ -146,11 +147,13 @@ export function runCodexNew(
   operationKey?: string,
   effort?: string,
   onNativeSession?: (sessionId: string) => void,
+  permissionMode?: string,
 ): Promise<ReplyResult> {
   // This is the supported non-interactive Codex path. It preserves the user's
   // normal sandbox, approval, hooks, model, and auth configuration.
   const imageArgs = images.flatMap((path) => ["-i", path]);
-  const args = ["exec", ...(model ? ["-m", model] : []), ...providerEffortArgs("codex", effort), ...imageArgs,
+  const args = ["exec", ...codexApprovalArgs(permissionMode), ...(model ? ["-m", model] : []),
+    ...providerEffortArgs("codex", effort), ...imageArgs,
     "--json", "--skip-git-repo-check", "-"];
   return runProcess(resolveCodexBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey,
     onNativeSession && codexTurnAdmission(onNativeSession), { parser: { kind: "codex" } });

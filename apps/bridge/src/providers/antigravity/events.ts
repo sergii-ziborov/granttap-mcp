@@ -7,6 +7,7 @@ const step = z.object({
   state: z.string(),
   step_index: z.number().int().nonnegative(),
   tool_name: z.string().max(160).optional(),
+  tool_info: z.unknown().optional(),
   text_delta: z.string().optional(),
 });
 const result = z.object({
@@ -20,6 +21,13 @@ const event = z.discriminatedUnion("event", [
   z.object({ event: z.literal("result"), result }),
 ]);
 export type AntigravityEvent = z.infer<typeof event>;
+
+const toolError = z.object({ error: z.object({ message: z.string() }) });
+
+export function antigravityApprovalDenied(value: unknown): boolean {
+  const detail = toolError.safeParse(value);
+  return detail.success && /permission check failed|user denied permission/i.test(detail.data.error.message);
+}
 
 /** Retain only a bounded partial NDJSON line. Raw provider diagnostics never leave the computer. */
 export function antigravityEvents(receive: (event: AntigravityEvent) => void): (chunk: string) => void {
