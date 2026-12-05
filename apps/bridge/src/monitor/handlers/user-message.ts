@@ -75,7 +75,14 @@ async function startNewAgentTask(input: {
     }
   }
   const resolved = prepareTaskAttachments(message, client.room);
-  if (!resolved.ok) return refuse(ATTACHMENT_MISSING_ERROR);
+  if (!resolved.ok) {
+    if (!message.messageId) return refuse(ATTACHMENT_MISSING_ERROR);
+    // The phone has the original bytes and can retry this transport attempt.
+    // Leave the task origin pending for messages that already depend on it.
+    await sendDeliveryReceipt(client, message.messageId, 'rejected', ATTACHMENT_MISSING_ERROR, undefined,
+      input.peerPublicKey);
+    return 'rejected';
+  }
   const admission = input.origin?.registry.begin(input.origin.scope,
     { ...message, attachments: resolved.attachments, attachmentRefs: undefined });
   if (admission && admission.state !== 'started') {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
+import { ATTACHMENT_MISSING_ERROR } from '../../../../../packages/protocol/schema';
 import { peekAttachment, storeAttachment } from '../../delivery/attachment-store';
 import { resolveTaskOriginJob, TaskOriginRegistry } from '../index';
 
@@ -128,6 +129,46 @@ for (const event of [{type:'thread.started',thread_id:'native-file-retry'}, {typ
   assert.equal(f.registry.lookup(f.scope, 'codex').sessionId, 'native-file-retry');
   assert.equal(readFileSync(launched, 'utf8'), 'launch\n');
   assert.equal(peekAttachment(ref.attachmentId, f.client.room), undefined);
+});
+
+test('a missing upload can be sent inline while the original task and its follow-up remain pending', async t => {
+  const f = fixture(t);
+  const binary = join(f.root, 'codex.cjs'), launched = join(f.root, 'launches');
+  const note = '# Synthetic attached Markdown';
+  writeFileSync(binary, `#!${process.execPath}
+const fs = require('node:fs');
+const input = fs.readFileSync(0, 'utf8');
+const path = input.split('Pasted text 1.md: ')[1]?.trim();
+if (!path || fs.readFileSync(path, 'utf8') !== ${JSON.stringify(note)}) process.exit(1);
+fs.appendFileSync(${JSON.stringify(launched)}, 'launch\\n');
+for (const event of [{type:'thread.started',thread_id:'native-inline-note'}, {type:'turn.started'},
+  {type:'item.completed',item:{type:'agent_message',text:'Read the file'}}, {type:'turn.completed'}]) {
+  console.log(JSON.stringify(event));
+}
+`, { mode: 0o755 });
+  const previous = process.env.GRANTTAP_CODEX_BIN;
+  process.env.GRANTTAP_CODEX_BIN = binary;
+  t.after(() => {
+    if (previous == null) delete process.env.GRANTTAP_CODEX_BIN;
+    else process.env.GRANTTAP_CODEX_BIN = previous;
+  });
+  const file = { name: 'Pasted text 1.md', mimeType: 'text/markdown' };
+  const named = { ...f.message, attachmentRefs: [{ ...file, attachmentId: 'unavailable-upload' }] };
+  const queued = { jobId: 'follow-up', operation: { type: 'user.message.continue',
+    originMessageId: f.scope.originMessageId, agent: 'codex', text: 'Follow up', createdAt: 3 } } as never;
+  assert.equal(await handleUserMessage(f.client as never, named, undefined, 'controller'), 'rejected');
+  assert.ok(f.said.some(item => (item as { error?: string }).error === ATTACHMENT_MISSING_ERROR));
+  assert.equal(existsSync(launched), false);
+  assert.equal(resolveTaskOriginJob(f.registry, queued, 'room', 'controller').state, 'waiting');
+  assert.ok(!f.said.some(item => item.kind === 'response'), 'the chat has no terminal answer');
+
+  const resent = { ...f.message, messageId: 'new-attempt', retryId: 'new-attempt:123',
+    attachments: [{ ...file, data: Buffer.from(note).toString('base64') }] };
+  assert.equal(await handleUserMessage(f.client as never, resent, undefined, 'controller'), 'accepted');
+  assert.equal(f.registry.lookup(f.scope, 'codex').sessionId, 'native-inline-note');
+  assert.equal(resolveTaskOriginJob(f.registry, queued, 'room', 'controller').state, 'ready');
+  assert.equal(await handleUserMessage(f.client as never, resent, undefined, 'controller'), 'accepted');
+  assert.equal(readFileSync(launched, 'utf8'), 'launch\n');
 });
 
 test('a new task refused before it starts tells the phone, fails its follow-ups, and can be retried', async t => {

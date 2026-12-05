@@ -32,6 +32,10 @@ long run stopped, reaches the chat when the run ends; unattended runs are
 bounded at six hours. New-task startup events are status updates; the
 correlated result is terminal. Delivery integration tests live in `tests/delivery`.
 
+A missing staged attachment rejects that transport attempt so the phone can
+resend its saved bytes. The task origin stays pending while the file is resent,
+keeping its queued follow-ups eligible for the eventual native chat.
+
 The routing monitor writes one line for each phone request it drops
 (`dropped-requests/`): one it cannot open or read, and one whose
 handler failed before answering, such as an answer the relay queue gave up.
