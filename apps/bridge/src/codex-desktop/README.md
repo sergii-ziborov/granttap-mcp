@@ -36,7 +36,7 @@ That app still holds each chat it has loaded as its single writer, by keeping
 `thread-writer-locks/<chat>.lock` in the Codex home locked, and `codex exec resume`
 then refuses the chat. A queued phone message to a Codex chat therefore waits while
 that lock is taken (`writer-lock/`, macOS `lockf -s -k -n -t 0`, read at most
-every 15 s per chat) and goes once the app lets go; on 3 December 2026 such
+every 15 s while working or 2 s once idle) and goes once the app lets go; on 3 December 2026 such
 messages were refused within two seconds instead. A resumed chat keeps its own
 model unless the phone chose one, and a Codex notice (an `error` item) no longer
 turns a completed turn's answer into a failure.

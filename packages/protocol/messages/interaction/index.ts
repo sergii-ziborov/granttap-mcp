@@ -149,6 +149,7 @@ export const AgentEvent = z.object({
   /** The waiting agent accepts a declining reply to this question. */
   questionDecline: QuestionDecline.optional(),
   kind: z.enum(["question", "status", "response"]).optional(),
+  queueWaitReason: z.literal("codex-writer").optional(),
   sessionId: z.string().optional(),
   agent: CodingAgent.optional(),
   projectId: z.string().min(1).max(128).optional(),

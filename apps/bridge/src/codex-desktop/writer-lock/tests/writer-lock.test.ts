@@ -30,17 +30,34 @@ test('a Codex chat counts as held only while its writer lock is taken, read at m
   const home = codexHome(t);
   let held = true, probes = 0;
   const probe = () => { probes += 1; return held; };
-  assert.equal(codexChatHeldElsewhere(CHAT, 0, probe, true), false, 'no lock file: nobody holds the chat');
+  assert.equal(codexChatHeldElsewhere(CHAT, { now: 0, probe, available: true }), false, 'no lock file: nobody holds the chat');
   assert.equal(probes, 0);
   forgetCodexChatHolds();
   writeFileSync(join(home, 'thread-writer-locks', `${CHAT}.lock`), '');
-  assert.equal(codexChatHeldElsewhere(CHAT, 1_000, probe, true), true);
+  assert.equal(codexChatHeldElsewhere(CHAT, { now: 1_000, probe, available: true }), true);
   held = false;
-  assert.equal(codexChatHeldElsewhere(CHAT, 14_000, probe, true), true, 'the answer is reused for 15 s');
-  assert.equal(codexChatHeldElsewhere(CHAT, 16_000, probe, true), false, 'and read again after');
+  assert.equal(codexChatHeldElsewhere(CHAT, { now: 14_000, probe, available: true }), true, 'the answer is reused for 15 s');
+  assert.equal(codexChatHeldElsewhere(CHAT, { now: 16_000, probe, available: true }), false, 'and read again after');
   assert.equal(probes, 2);
-  assert.equal(codexChatHeldElsewhere(CHAT, 40_000, probe, false), false, 'without lockf the CLI decides');
-  assert.equal(codexChatHeldElsewhere('../escape', 40_000, () => true, true), false);
+  assert.equal(codexChatHeldElsewhere(CHAT, { now: 40_000, probe, available: false }), false, 'without lockf the CLI decides');
+  assert.equal(codexChatHeldElsewhere('../escape', { now: 40_000, probe: () => true, available: true }), false);
+});
+
+test('an idle Codex chat releases its waiting message as soon as the writer lets it go', (t) => {
+  const home = codexHome(t);
+  writeFileSync(join(home, 'thread-writer-locks', `${CHAT}.lock`), '');
+  let held = true;
+  const options = { probe: () => held, available: true };
+  const job = { sessionId: CHAT, deliveryMode: 'queued' } as never;
+  const session = { agent: 'codex', sessionId: CHAT, state: 'idle' } as never;
+  const ready = (now: number, idle: boolean) => taskDispatchReady(job, { session, generatedAt: now,
+    paused: false, inFlight: false, heldElsewhere: codexChatHeldElsewhere(CHAT, { ...options, now, idle }) }, now);
+
+  assert.equal(ready(1_000, false), false);
+  assert.equal(ready(3_000, true), false, 'a final answer alone does not remove the native writer');
+  held = false;
+  assert.equal(ready(4_999, true), false);
+  assert.equal(ready(5_000, true), true, 'the next queue pass can admit the original job');
 });
 
 test('macOS lockf sees a lock another process holds, and neither makes nor removes the file', { skip: process.platform !== 'darwin' }, async (t) => {

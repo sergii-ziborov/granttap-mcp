@@ -6,6 +6,7 @@ import test from 'node:test';
 import { generateKeyPair } from '../../../../../../packages/core/crypto';
 import { Payload, type TaskDispatch } from '../../../../../../packages/protocol/schema';
 import { startTaskDispatchMonitor } from '../monitor';
+import { queueWaitNotices } from '../wait-notices';
 
 test('a queued message reports its arrival once, while its chat keeps it waiting', async t => {
   const root = mkdtempSync(join(tmpdir(), 'granttap-arrival-'));
@@ -44,4 +45,28 @@ test('a queued message reports its arrival once, while its chat keeps it waiting
   assert.equal(Payload.safeParse(arrivals[0]?.payload).success, true);
   assert.equal((arrivals[0]?.payload as { messageId: string }).messageId, 'arrival-message-01');
   assert.equal(claims, 0, 'arriving is not starting');
+});
+
+
+test('a desktop writer wait is a scoped status for the original message', async () => {
+  const sent: Array<{ payload: unknown; peer?: string }> = [];
+  const report = queueWaitNotices({ send: async (payload: unknown, _to: string, options: { peerPublicKey?: string }) => {
+    sent.push({ payload, peer: options.peerPublicKey });
+  } } as never, 'computer');
+  const now = Date.now();
+  const job: TaskDispatch = { type: 'task.dispatch', jobId: 'writer-wait-01', token: 'a'.repeat(64),
+    sessionId: 'desktop-chat', notBefore: now, expiresAt: now + 120_000, createdAt: now,
+    operation: { type: 'user.message', sessionId: 'desktop-chat', messageId: 'writer-message-01', text: 'Synthetic', createdAt: now } };
+  report(job, 'controller', 'writer');
+  report(job, 'controller', 'writer');
+  assert.equal(sent.length, 1);
+  const notice = sent[0];
+  assert.ok(notice);
+  assert.equal(notice.peer, 'controller');
+  const payload = Payload.parse(notice.payload);
+  assert.ok(payload.type === 'agent.event');
+  assert.equal(payload.kind, 'status');
+  assert.equal(payload.sessionId, 'desktop-chat');
+  assert.equal(payload.originMessageId, 'writer-message-01');
+  assert.equal(payload.queueWaitReason, 'codex-writer');
 });

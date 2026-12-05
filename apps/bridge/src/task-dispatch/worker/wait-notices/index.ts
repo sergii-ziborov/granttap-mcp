@@ -4,7 +4,7 @@ import { agentEventForUserMessage } from '../../../monitor/handlers/receipts';
 
 const labels = {
   origin: 'This message is waiting for the original task to start or finish its first turn on this computer.',
-  writer: 'The Codex app on this computer is holding the chat. This message waits until it releases the chat.',
+  writer: 'Codex on this computer still holds the chat. The original queued message will start automatically when Codex releases it.',
 };
 type WaitReason = keyof typeof labels;
 
@@ -18,8 +18,9 @@ export function queueWaitNotices(client: RelayClient, ownKey: string) {
     recent.set(job.jobId, reason);
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     const message = operation.type === 'user.message' ? operation : { ...operation, type: 'user.message' as const };
-    void client.send(agentEventForUserMessage(message, labels[reason], job.sessionId, 'status'),
-      'phone', { peerPublicKey: peer, ttlMs: 15 * 60_000 }).then(() => {
+    const status = agentEventForUserMessage(message, labels[reason], job.sessionId, 'status');
+    if (reason === 'writer') status.queueWaitReason = 'codex-writer';
+    void client.send(status, 'phone', { peerPublicKey: peer, ttlMs: 15 * 60_000 }).then(() => {
       process.stderr.write(`[monitor] Queued message ${message.messageId} waiting for ${reason}.\n`);
     }).catch(() => {
       if (recent.get(job.jobId) === reason) recent.delete(job.jobId);

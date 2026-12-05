@@ -147,14 +147,16 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
         return false;
       }
       const { session, generatedAt } = listedSession(input.client, job.sessionId);
-      const observation = { ...dispatchSessionObservation(session, generatedAt),
+      const observed = dispatchSessionObservation(session, generatedAt);
+      const idle = observed.session?.state === 'idle';
+      const observation = { ...observed,
         inFlight: isDeliveryInFlight(job.sessionId
           ?? newTaskDeliveryKey(job.operation.agent ?? 'codex', newTaskOperationKey(job.operation))),
         paused: !!job.sessionId && isSessionPaused(job.sessionId),
-        heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId) };
+        heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId, { idle }) };
       const ready = taskDispatchReady(job, observation);
       if (!ready) {
-        if (observation.heldElsewhere && !observation.inFlight && !observation.paused) reportWait(job, peer, 'writer');
+        if (idle && observation.heldElsewhere && !observation.inFlight && !observation.paused) reportWait(job, peer, 'writer');
         waitsBehindRun(job, observation.inFlight, session);
         waitingSince.set(job.jobId, waitingSince.get(job.jobId) ?? Date.now());
       }

@@ -15,8 +15,9 @@ import { codexHome } from '../socket-path';
 
 const LOCKF = '/usr/bin/lockf';
 const HELD = 75;
-/** A chat's answer is reused this long, so a waiting message tries the lock every 15 s at most. */
+/** While a turn runs, the queue does not need to check the writer on every pass. */
 const REUSE_MS = 15_000;
+const IDLE_REUSE_MS = 2_000;
 const SAFE_ID = /^[A-Za-z0-9-]{8,128}$/;
 
 export type LockProbe = (path: string) => boolean;
@@ -30,11 +31,15 @@ const answers = new Map<string, { at: number; held: boolean }>();
 const told = new Set<string>();
 
 /** Whether the Codex app (or any other Codex process) holds this chat now. */
-export function codexChatHeldElsewhere(sessionId: string, now = Date.now(), probe: LockProbe = lockfHeld,
-  available = process.platform === 'darwin' && existsSync(LOCKF)): boolean {
+export function codexChatHeldElsewhere(sessionId: string, options: {
+  idle?: boolean; now?: number; probe?: LockProbe; available?: boolean;
+} = {}): boolean {
+  const { idle, now = Date.now(), probe = lockfHeld,
+    available = process.platform === 'darwin' && existsSync(LOCKF) } = options;
   if (!available || !SAFE_ID.test(sessionId)) return false;
   const known = answers.get(sessionId);
-  if (known && now - known.at >= 0 && now - known.at < REUSE_MS) return known.held;
+  const reuseMs = idle ? IDLE_REUSE_MS : REUSE_MS;
+  if (known && now - known.at >= 0 && now - known.at < reuseMs) return known.held;
   const path = join(codexHome(), 'thread-writer-locks', `${sessionId}.lock`);
   let held = false;
   try { held = existsSync(path) && probe(path); } catch { held = false; }

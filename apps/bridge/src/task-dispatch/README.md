@@ -20,7 +20,8 @@ That is a type of its own: earlier apps read any other receipt status as a refus
 A follow-up written before its chat existed (`user.message.continue`) gets one too. Up to 0.8.209
 it did not, so the phone said "Saved on relay" even though the computer already held it.
 The worker reports once to the sending controller when a message is waiting for
-the original task or the Codex desktop writer. A confirmed failure or cancellation
+the original task or an idle Codex chat held by the desktop writer. The writer status carries a
+`codex-writer` reason so the phone can show it directly on the original queued message. A confirmed failure or cancellation
 of the original task ends that wait. An absent relay job is checked again after
 the grace period for older sends.
 
