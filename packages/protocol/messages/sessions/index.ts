@@ -152,6 +152,12 @@ export const SessionInfo = z.object({
   lastActivityAt: z.number(),
   /** Timestamp of a visible user or assistant message; absent when no message timestamp is known. */
   lastMessageAt: z.number().optional(),
+  /** An explicit provider turn start that has not been followed by a turn end. */
+  activeTurnStartedAt: z.number().finite().positive().optional(),
+  responseDelay: z.object({
+    since: z.number().finite().positive(),
+    restartSuggested: z.boolean(),
+  }).strict().optional(),
   tokensSession: z.number(),
   tokensLastTurn: z.number(),
   contextTokensUsed: z.number().optional(),

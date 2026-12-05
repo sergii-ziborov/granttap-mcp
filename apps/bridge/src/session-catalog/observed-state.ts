@@ -7,7 +7,7 @@ import {nativeTranscriptSource} from '../sessions/native-source';
 import {claudeLogPath} from '../sessions/scan/claude/shared';
 import {previousNativeLines} from '../transcript-history/native-lines';
 import {observeClaudeTurn,claudeTurnState,claudeWaits,withClaudeWaits,type ClaudeTurnClock} from '../sessions/scan/claude/turn-state';
-import {observeCodexTurn,codexTurnState,type CodexTurnClock} from '../sessions/scan/codex/turn-state';
+import {observeCodexTurn,codexActiveTurnStartedAt,codexTurnState,type CodexTurnClock} from '../sessions/scan/codex/turn-state';
 import {ts} from '../sessions/support/common';
 import {grokResumeActivity} from '../providers/grok-activity';
 import {cursorConversationSession} from '../sessions/cursor';
@@ -86,8 +86,11 @@ function observeNativeTail(input:SessionInfo,native:SessionInfo):SessionObservat
     const state=native.agent==='claude'?claudeTurnState(clock!.claude,at,input.state)
       :clock!.codex.startedAt||clock!.codex.endedAt?codexTurnState(clock!.codex,at):input.state;
     // A Codex chat that went on after a stopped turn no longer shows that stop.
-    if(native.agent!=='claude')return {session:state==='working'?withoutStop({...input,state,lastActivityAt:at})
-      :{...input,state,lastActivityAt:at},revision:`${revision}:${state}`};
+    if(native.agent!=='claude'){
+      const session={...input,state,lastActivityAt:at,
+        activeTurnStartedAt:codexActiveTurnStartedAt(clock.codex,input.activeTurnStartedAt)};
+      return {session:state==='working'?withoutStop(session):session,revision:`${revision}:${state}`};
+    }
     const waits=claudeWaits(clock!.claude,clock!.claude.turnEnded);
     return {session:withClaudeWaits({...input,state,lastActivityAt:at},waits),
       revision:`${revision}:${state}:${waits.backgroundTasks??0}:${waits.usageLimit?.resetsAt??0}`};

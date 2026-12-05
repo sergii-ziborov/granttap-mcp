@@ -11,7 +11,7 @@ import {
 } from "./shared";
 import { codexCapabilityUsage } from "./activity";
 import { safeParse, ts } from "../../support/common";
-import { codexTurnState, observeCodexTurn, type CodexTurnClock } from "./turn-state";
+import { codexActiveTurnStartedAt, codexTurnState, observeCodexTurn, type CodexTurnClock } from "./turn-state";
 import type { SessionInfo } from "../../../../../../packages/protocol/schema";
 import { childTitle } from "../../support/child-threads";
 import { visibleUserText } from "../../support/activity-helpers";
@@ -268,6 +268,7 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
     startedAt: state.startedAt || state.lastActivityAt,
     lastActivityAt: state.lastActivityAt,
     ...(state.lastMessageAt ? { lastMessageAt: state.lastMessageAt } : {}),
+    activeTurnStartedAt: codexActiveTurnStartedAt(state.turn, previous?.session.activeTurnStartedAt),
     tokensSession: state.tokensSession,
     tokensLastTurn: state.tokensLastTurn,
     contextTokensUsed: state.contextTokensUsed,

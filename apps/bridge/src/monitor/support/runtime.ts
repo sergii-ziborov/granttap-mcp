@@ -54,6 +54,7 @@ import { annotateCompactionCatalog } from "../../context-compaction";
 import { startCatalogFollowUps } from "../catalog-follow-ups";
 import { attachWorkingTrees } from "../../working-tree";
 import { stopLiveMap } from "../../live-map";
+import { annotateTaskResponseDelay, publishTaskResponseDelays } from "../../task-response-delay";
 
 export type SessionMonitor = {
   publish: () => Promise<void>;
@@ -170,9 +171,12 @@ async function publishMonitorTick(input: {
   const snapshot = await monitorSnapshot({ includeHistory, forceHistory, subscriptions, history });
   if (!input.active()) return { lastHistoryPublishedAt };
   const observed = decorateTaskOriginCatalog(refreshObservedCatalog(snapshot), client.room);
-  const status = annotateCompactionCatalog({ ...observed, sessions: attachWorkingTrees(annotateQueueHolds(annotateLimitContinuations(observed.sessions))) });
+  const sessions = attachWorkingTrees(annotateQueueHolds(annotateLimitContinuations(observed.sessions)));
+  const now = Date.now();
+  const status = annotateCompactionCatalog({ ...observed, sessions: sessions.map(session => annotateTaskResponseDelay(session, now)) });
   rememberPublishedCatalog(client, status);
   await client.send(status, "phone", { ttlMs: INTERVAL_MS * 24, reliable: false });
+  void publishTaskResponseDelays(client, status.sessions, now).catch(() => {});
   // Provider review is independent of task visibility; a hung hook RPC must
   // never hold the current catalog behind its discovery timeout.
   void refreshCodexHooks().catch(() => {});
