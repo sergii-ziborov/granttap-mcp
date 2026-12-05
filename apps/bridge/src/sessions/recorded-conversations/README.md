@@ -6,3 +6,5 @@ and each conversation keeps its original provider, native ID, and workspace.
 The Cursor storage names and entry identities stay compatible with existing chats.
 Readers page the append-only visible history and include a live answer only on
 the current page. Provider adapters decide which native events belong in it.
+
+Licensed under the [GrantTap Commercial Source License](../../../../../LICENSE).

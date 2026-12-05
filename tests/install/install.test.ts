@@ -199,9 +199,11 @@ test("agent integration inspection is read-only and reports binaries and hooks s
   ]);
   const fakeClaude = join(binDir, "claude");
   const fakeCodex = join(binDir, "codex");
+  const fakeAntigravity = join(binDir, "agy");
   await Promise.all([
     writeFile(fakeClaude, "#!/bin/sh\n", { mode: 0o755 }),
     writeFile(fakeCodex, "#!/bin/sh\n", { mode: 0o755 }),
+    writeFile(fakeAntigravity, "#!/bin/sh\n", { mode: 0o755 }),
     writeFile(join(claudeDir, "settings.json"), JSON.stringify({
       hooks: { PreToolUse: [{
         matcher: "Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*|Skill|skill__.*|AskUserQuestion",
@@ -248,6 +250,7 @@ test("agent integration inspection is read-only and reports binaries and hooks s
     { agent: "claude", installed: true, hookConfigured: true, updateCommand: "claude update" },
     { agent: "cursor", installed: false, hookConfigured: false },
     { agent: "grok", installed: false, hookConfigured: false },
+    { agent: "antigravity", installed: true, hookConfigured: false },
   ]);
 
   await Promise.all([
@@ -270,5 +273,6 @@ test("agent integration inspection is read-only and reports binaries and hooks s
     { agent: "claude", installed: true, hookConfigured: false, updateCommand: "claude update" },
     { agent: "cursor", installed: false, hookConfigured: false },
     { agent: "grok", installed: false, hookConfigured: false },
+    { agent: "antigravity", installed: true, hookConfigured: false },
   ], "partial matchers and flat TOML commands are not complete hook installations");
 });

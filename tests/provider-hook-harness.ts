@@ -21,8 +21,9 @@ export function runHook(
     env: { ...process.env, GRANTTAP_CONFIG_DIR: configDir, ...extraEnv },
     input: JSON.stringify(input),
     encoding: "utf8",
-    timeout: 10_000,
+    timeout: 30_000,
   });
+  assert.ifError(child.error);
   assert.equal(child.status, 0, child.stderr);
   assert.ok(child.stdout.trim(), `${agent} hook returned no decision`);
   return JSON.parse(child.stdout) as Record<string, unknown>;

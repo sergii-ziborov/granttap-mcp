@@ -96,8 +96,17 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.233 on npm and GrantTap 1.0.10 on the App
-Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
+GrantTap MCP 0.8.234 adds:
+
+- **Google Antigravity CLI (Beta).** Start a text task from GrantTap and
+  continue the same conversation on a paired computer with `agy` installed
+  and signed in. The iPhone and iPad picker requires GrantTap 1.0.12
+  (build 353) or later.
+- **Delayed responses.** After 30 minutes without a final answer, the
+  computer reports the delay. On a compatible app, a turn that also has
+  no recent activity offers a restart.
+
+Previous releases include:
 
 - **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
   or record up to 60 seconds with the camera. The phone shrinks the video and
@@ -125,8 +134,7 @@ Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
   repository to another's Mesh. Moving a chat to another Mesh offers a new Mesh
   for the repository the chat works in (0.8.232).
 - **Tokens by tool.** The helper counts the tokens each MCP server, tool, skill
-  and command was sent and gave back (0.8.222); the app shows them from 1.0.11,
-  which is in App Review.
+  and command was sent and gave back (0.8.222). The app shows them from 1.0.11.
 - **Codex delivery that survives the Codex app.** When the desktop Codex app no
   longer serves its old connection, phone messages continue the chat through the
   Codex CLI instead of being refused (0.8.230). While the Codex app holds a chat
@@ -139,12 +147,9 @@ Store (iPhone and iPad since 1 December 2026, Mac since 2 December 2026):
 - **End-to-end encrypted relay.** Messages, approvals and catalogs travel as
   ciphertext; a relay wake carries no task content.
 
-Next, in GrantTap 1.0.11 for iPhone and iPad (in App Review since 2 December
-2026, not released yet): Usage → Tokens by tool, Mesh → Skills for every project
-on a computer, and reordering or editing queued messages even after they reached
-the computer (needs GrantTap MCP 0.8.223 or newer). Restarting a hung Codex or
-Claude chat and moving a chat to another Mesh are in TestFlight testing; this
-helper already answers them (0.8.226–0.8.229).
+GrantTap 1.0.11 for iPhone and iPad also includes Mesh → Skills for each project
+on a computer and reordering or editing queued messages after they reach the
+computer (requires GrantTap MCP 0.8.223 or later).
 
 ## Start here
 

@@ -14,3 +14,5 @@ Task access settings or Project rules. The initial integration accepts text
 turns. Supported versions advertise Antigravity separately from the legacy
 provider preference payload. Local tests exercise creation and actual continuation
 through the bridge, independent of provider auth or network, with a fixture CLI.
+
+Licensed under the [GrantTap Commercial Source License](../../../../../LICENSE).
