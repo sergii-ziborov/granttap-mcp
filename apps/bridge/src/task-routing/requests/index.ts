@@ -14,7 +14,7 @@ export const RoutingRequirementsInput = TaskRoutingNeeds.extend({ reason: z.enum
   requiredTools: TaskRoutingNeeds.shape.requiredTools.default(['git']) }).strict();
 const Source = z.object({ sessionId: z.string().min(1).max(256), projectId: z.string().min(1).max(128),
   nativeSessionId: z.string().min(1).max(256).optional(),
-  taskId: z.string().min(1).max(128), provider: z.enum(['claude', 'codex', 'cursor', 'grok']),
+  taskId: z.string().min(1).max(128), provider: z.enum(['claude', 'codex', 'cursor', 'grok', 'antigravity']),
   model: z.string().min(1).max(200), effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional() }).strict();
 const Row = z.object({ id: z.string().uuid(), operation: z.string().min(1).max(128), source: Source,
   requirements: RoutingRequirementsInput, createdAt: z.number(), expiresAt: z.number(),

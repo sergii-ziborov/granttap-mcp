@@ -8,6 +8,7 @@ import { loadRuntimeConfig } from "../../config";
 import { deliveryRoutingError } from "../../capabilities";
 import {
   createClaudeSession,
+  createAntigravitySession,
   createCodexSession,
   createCursorSession,
   createGrokSession,
@@ -41,11 +42,11 @@ async function startNewAgentTask(input: {
   const { client, message, say } = input;
   const agent = message.agent ?? "codex";
   const displayName = {
-    claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build",
+    claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
   }[agent];
   const refuse = (reason: string) => refuseNewTask({ client, message, displayName, reason, say,
     origin: input.origin, peerPublicKey: input.peerPublicKey });
-  if (!loadRuntimeConfig().providerSettings[agent]) return refuse(`${displayName} is disabled in GrantTap Settings.`);
+  if (loadRuntimeConfig().providerSettings[agent] === false) return refuse(`${displayName} is disabled in GrantTap Settings.`);
   const requestedCwd = message.cwd?.trim();
   let admittedProjectId: string | undefined;
   if (requestedCwd) {
@@ -84,6 +85,7 @@ async function startNewAgentTask(input: {
     try { input.origin?.registry.started(input.origin.scope, sessionId); } catch { /* The run's end records it. */ }
     linkStartedFromPhone(agent, sessionId, message.startedBy);
     if (agent === 'codex') void say('Codex started working.', sessionId, false, 'status').catch(() => {});
+    if (agent === 'antigravity') void say('Google Antigravity opened the conversation.', sessionId, false, 'status').catch(() => {});
   };
   // Follow-ups written before this chat existed reach it after its first turn.
   const prompt = projectGuidancePrompt(admittedProjectId, withQueueNote(message.text, input.queuedBehind?.()));
@@ -100,7 +102,7 @@ async function startNewAgentTask(input: {
         ? createCursorSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
           message.messageId, message.effort, started)
         // The mode New Task chose holds from the chat's first turn, not only from its second.
-        : { claude: createClaudeSession, grok: createGrokSession }[agent](prompt, requestedCwd, PHONE_RUN_LIMIT_MS,
+        : { claude: createClaudeSession, grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, requestedCwd, PHONE_RUN_LIMIT_MS,
           resolved.attachments, message.model, message.messageId, message.effort, started, message.permissionMode)).catch(() => {
       input.origin?.registry.complete(input.origin.scope, { ok: true });
       return { ok: false, error: 'The provider task stopped unexpectedly.' } as ReplyResult;

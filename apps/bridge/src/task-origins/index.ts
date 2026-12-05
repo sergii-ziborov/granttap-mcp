@@ -13,7 +13,7 @@ const Scope = z.object({ room: z.string().min(1).max(180), peerPublicKey: z.stri
   originMessageId: z.string().min(1).max(180) }).strict();
 export type TaskOriginScope = z.infer<typeof Scope>;
 const Record = z.object({ scope: Scope, digest: z.string().length(64),
-  agent: z.enum(['codex', 'claude', 'cursor', 'grok']), projectId: z.string().optional(),
+  agent: z.enum(['codex', 'claude', 'cursor', 'grok', 'antigravity']), projectId: z.string().optional(),
   phase: z.enum(['creating', 'ready', 'failed', 'uncertain']),
   owner: z.number().int().positive(), createdAt: z.number().finite(), expiresAt: z.number().finite(),
   lastRetryId: z.string().optional(),

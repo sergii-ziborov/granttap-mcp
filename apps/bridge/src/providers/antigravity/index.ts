@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import type { SessionInfo } from "../../../../../packages/protocol/schema";
+import { beginRecordedTurn, conversationSessions, recordedConversationHistory, recordedConversationSession }
+  from "../../sessions/recorded-conversations";
+import { runProcess } from "../../reply/process";
+import type { ReplyResult } from "../../reply";
+import { antigravityBinary } from "./binary";
+import { antigravityRefusal } from "./admission";
+import { antigravityEvents, conversationId } from "./events";
+export { antigravityBinary } from "./binary";
+export { antigravityCatalogStatus } from "./catalog-status";
+
+export function antigravityHistory(session: SessionInfo, cursor?: string) {
+  return recordedConversationHistory("antigravity", session, cursor);
+}
+
+export function antigravitySession(id: string) {
+  return recordedConversationSession("antigravity", id);
+}
+
+export function scanAntigravity(limit: number) {
+  const sessions = conversationSessions("antigravity").slice(0, limit)
+    .flatMap(item => antigravitySession(item.sessionId) ?? []);
+  return { sessions, tokensRecent: 0 };
+}
+
+type TurnInput = { text: string; cwd: string; timeoutMs: number; session?: SessionInfo;
+  model?: string; effort?: string; key?: string; onNativeSession?: (id: string) => void;
+  onAgentActivity?: (id: string) => void };
+
+const STOPPED = "Google Antigravity stopped before completing this turn. Check the original conversation before retrying.";
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+function antigravityArgs(input: TurnInput): string[] {
+  // Keep native Ask actions in review mode. Headless Antigravity denies actions that need a live approval.
+  const settings = JSON.stringify({ toolPermission: "request-review" });
+  return ["--input-format", "stream-json", "--output-format", "stream-json", "--sandbox",
+    "--disable-slash-commands", "--settings", settings,
+    ...(input.session ? ["--conversation", input.session.sessionId] : []),
+    ...(input.model ? ["--model", input.model] : []),
+    ...(input.effort && EFFORTS.includes(input.effort) ? ["--effort", input.effort] : [])];
+}
+
+/** Use Google's local CLI and keep only visible evidence for GrantTap-managed conversations. */
+export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
+  const command = antigravityBinary();
+  if (!command) return { ok: false, error: "Install Google Antigravity CLI on this computer before starting this task." };
+  if (input.session && !conversationId.safeParse(input.session.sessionId).success) {
+    return { ok: false, error: "This Google Antigravity conversation has no valid native ID." };
+  }
+  let refusal;
+  try { refusal = antigravityRefusal(input.cwd, input.session?.sessionId); }
+  catch { refusal = "GrantTap could not verify the workspace rules for Google Antigravity."; }
+  if (refusal) return { ok: false, error: refusal };
+  let id = input.session?.sessionId;
+  let turn: ReturnType<typeof beginRecordedTurn> | undefined;
+  let final: { status: string; response?: string; usage?: { total_tokens: number } } | undefined;
+  let active = false;
+  let answer = "";
+  const toolSteps = new Set<number>();
+  const turnKey = randomUUID();
+  const onOutput = antigravityEvents(event => {
+    const native = event.event === "result" ? event.result : event.step_update;
+    if (id && id !== native.conversation_id) return;
+    if (event.event === "result" && !turn && event.result.status !== "SUCCESS") return;
+    if (!turn) {
+      id = native.conversation_id;
+      turn = beginRecordedTurn("antigravity", { sessionId: id, cwd: input.cwd,
+        text: input.text, session: input.session, model: input.model });
+      input.onNativeSession?.(id);
+    }
+    let confirmsActivity = false;
+    if (event.event === "result") {
+      final = event.result;
+      if (final.status === "SUCCESS") {
+        answer = final.response ?? answer;
+        confirmsActivity = true;
+      }
+    } else {
+      const step = event.step_update;
+      confirmsActivity = step.step_type === "agent_response" || step.step_type === "tool";
+      if (step.step_type === "agent_response" && step.text_delta) {
+        answer = (answer + step.text_delta).slice(-64_000);
+        turn.update(answer);
+      }
+      if (step.step_type === "tool" && step.tool_name && !toolSteps.has(step.step_index) && toolSteps.size < 256) {
+        toolSteps.add(step.step_index);
+        const name = /^[\w.-]+$/.test(step.tool_name) ? step.tool_name : "Tool";
+        turn.entry({ id: `antigravity-tool:${turnKey}:${step.step_index}`,
+          kind: "tool", toolName: name, text: name, createdAt: Date.now() });
+      }
+    }
+    if (!active && confirmsActivity && id) { active = true; input.onAgentActivity?.(id); }
+  });
+  const stdin = JSON.stringify({ event: "user", message: { content: input.text } }) + "\n";
+  const execution = await runProcess(command, antigravityArgs(input), input.cwd, input.timeoutMs,
+    () => final?.status === "SUCCESS" && id && answer.trim()
+      ? { ok: true, text: answer.trim().slice(-4_000), sessionId: id }
+      : { ok: false, error: STOPPED },
+    stdin, input.key ?? id, { onOutput, captureOutput: false, confirmed: () => active });
+  const outcome = execution.ok || execution.error.startsWith("Sign-in required") || execution.error.startsWith("Stopped:")
+    ? execution : { ...execution, error: STOPPED };
+  if (turn) {
+    try {
+      if (outcome.ok) turn.update(answer);
+      turn.finish(outcome.ok ? undefined : outcome.error, final?.usage?.total_tokens);
+    } catch { /* A provider turn already admitted must not be sent again because its mirror failed. */ }
+  }
+  return outcome;
+}

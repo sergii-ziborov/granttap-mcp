@@ -1,0 +1,16 @@
+# Google Antigravity CLI
+
+Public entry is `index.ts`. The computer resolves the user's installed `agy`
+binary and uses its documented [headless stream protocol](https://antigravity.google/docs/cli/headless/).
+It neither installs the CLI nor signs in. Prompts travel on stdin. Follow-ups
+pass only the original conversation ID. The private recorded conversation owns
+the visible history, live state, tool names and provider-reported token totals
+of turns created in GrantTap. It does not read the provider's desktop store.
+
+The connection opts into terminal sandboxing and uses Antigravity's native
+review setting. Actions requiring interactive confirmation can be refused by
+the provider. GrantTap rejects this route when it cannot enforce applicable
+Task access settings or Project rules. The initial integration accepts text
+turns. Supported versions advertise Antigravity separately from the legacy
+provider preference payload. Local tests exercise creation and actual continuation
+through the bridge, independent of provider auth or network, with a fixture CLI.

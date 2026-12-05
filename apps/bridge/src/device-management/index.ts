@@ -65,6 +65,10 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
   if (exclusive) mutating = true;
   try {
     if (request.action.startsWith('provider-login')) {
+      if (request.agent === 'antigravity') {
+        await send(result('failed', 'Sign in to Google Antigravity through agy on this computer.'));
+        return;
+      }
       const emit = (login: NonNullable<DeviceManagementResult['login']>) => {
         const phase = login.phase === 'signed-in' || login.phase === 'cancelled' ? 'completed'
           : login.phase === 'failed' || login.phase === 'expired' ? 'failed' : 'waiting';

@@ -5,7 +5,7 @@ export type RoutingCandidate = {
   os: string; architecture: string; cpuUtilization?: number; availableMemoryBytes?: number;
   availableDiskBytes?: number;
   gpu?: { vendor: string; available: boolean; memoryBytes?: number };
-  provider: 'claude' | 'codex' | 'cursor' | 'grok'; providerReady?: boolean;
+  provider: 'claude' | 'codex' | 'cursor' | 'grok' | 'antigravity'; providerReady?: boolean;
   modelId: string; modelConfirmed: boolean; modelObservedAt: number; supportedEfforts?: string[];
   requiredToolsPresent?: boolean; quotaExhausted?: boolean;
 };

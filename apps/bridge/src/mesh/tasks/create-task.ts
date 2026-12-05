@@ -2,7 +2,7 @@ import { inspectRepository } from "../catalog";
 import { computerId } from "../identity/computer";
 import { admitNewTask, ExecutionPolicyStoreError, loadExecutionPolicy } from "../runtime/execution-policy";
 import { localMeshStore } from "../local-remote/local";
-import { allowedModelIds, catalogFromSessions } from "../catalog/models";
+import { allowedModelIds, catalogFromEndpoint, catalogFromSessions } from "../catalog/models";
 import { scanSessionHistory, scanSessions } from "../../sessions";
 
 const DETAILS = {
@@ -61,7 +61,7 @@ export function evaluateCreateTask(input: {
   // Its agent choice is free, so one that never ran there is not a stranger.
   const known = (requestedProjectId && store.hasLocalBinding(requestedProjectId, input.cwd, endpoint))
     || [...scanSessions().sessions, ...scanSessionHistory()].some((session) =>
-      session.agent === input.agent && session.cwd === input.cwd);
+      (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
   if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
   const repository = inspectRepository(input.cwd);
   const resolved = resolveCreateTaskProject({
@@ -77,7 +77,8 @@ export function evaluateCreateTask(input: {
     if (!(error instanceof ExecutionPolicyStoreError)) throw error;
     return { ok: false, reason: "policy_unavailable", detail: DETAILS.policy_unavailable };
   }
-  const catalog = catalogFromSessions(endpoint, scanSessions().sessions);
+  const sessions = scanSessions().sessions;
+  const catalog = input.agent === "antigravity" ? catalogFromEndpoint(endpoint, sessions) : catalogFromSessions(endpoint, sessions);
   const admitted = admitNewTask({
     policy,
     localEndpointId: endpoint,

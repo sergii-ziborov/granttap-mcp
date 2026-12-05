@@ -35,7 +35,7 @@ export type RuntimeConfig = {
   sessionShellDisabled: string[];
   /** Chats held from the phone: every tool call is refused until resumed. */
   pausedSessions: string[];
-  providerSettings: ProviderRuntimeSettings;
+  providerSettings: ProviderRuntimeSettings & { antigravity?: boolean };
   meshEnabled: boolean;
   /** Off by default: compile a bounded Mesh packet for the calling Task. */
   contextCompilerEnabled: boolean;
@@ -67,7 +67,7 @@ const DEFAULT_RUNTIME: RuntimeConfig = {
   engineSha256: null,
 };
 
-function parseProviderSettings(raw: unknown): ProviderRuntimeSettings {
+function parseProviderSettings(raw: unknown): RuntimeConfig["providerSettings"] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ...DEFAULT_RUNTIME.providerSettings };
   }
@@ -77,6 +77,7 @@ function parseProviderSettings(raw: unknown): ProviderRuntimeSettings {
     codex: value.codex !== false,
     cursor: value.cursor !== false,
     grok: value.grok !== false,
+    ...(typeof value.antigravity === "boolean" ? { antigravity: value.antigravity } : {}),
   };
 }
 
@@ -206,7 +207,7 @@ export function loadRuntimeConfig(): RuntimeConfig {
 }
 
 export function isProviderEnabled(provider: CodingAgent): boolean {
-  return loadRuntimeConfig().providerSettings[provider];
+  return loadRuntimeConfig().providerSettings[provider] !== false;
 }
 
 export function isMeshEnabled(): boolean {

@@ -251,6 +251,7 @@ export const SessionsStatus = z.object({
   autoAcceptByProject: z.record(z.string(), AutoAcceptLevel).optional(),
   autoAcceptPaused: z.boolean().optional(),
   providerSettings: ProviderRuntimeSettings.optional(),
+  antigravityAvailable: z.boolean().optional(),
   meshEnabled: z.boolean().optional(),
   contextCompilerEnabled: z.boolean().optional(),
   configRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),

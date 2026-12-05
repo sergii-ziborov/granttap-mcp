@@ -6,7 +6,7 @@ export const Detail = z.string().trim().min(1).max(1_000);
 export const Path = z.string().trim().min(1).max(1_024);
 export const GitSha = z.string().regex(/^[0-9a-f]{7,64}$/i);
 
-export const MeshProvider = z.enum(["claude", "codex", "cursor", "grok"]);
+export const MeshProvider = z.enum(["claude", "codex", "cursor", "grok", "antigravity"]);
 export type MeshProvider = z.infer<typeof MeshProvider>;
 export const MeshExecutionProvider = z.union([MeshProvider, z.literal("grok_bot")]);
 export type MeshExecutionProvider = z.infer<typeof MeshExecutionProvider>;

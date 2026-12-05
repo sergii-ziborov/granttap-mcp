@@ -65,7 +65,7 @@ export const UserMessage = z.object({
    * A new chat the phone starts for another chat ("Run in a sub-chat"): the computer links it
    * beneath that chat, as it links a run one chat started from its shell. Ignored on a follow-up.
    */
-  startedBy: z.object({ agent: z.enum(["claude", "codex", "grok", "cursor"]),
+  startedBy: z.object({ agent: CodingAgent,
     sessionId: z.string().min(1).max(256) }).strict().optional(),
   model: z.string().min(1).max(120)
     .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/).optional(),

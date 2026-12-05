@@ -95,7 +95,7 @@ export function inspectRepository(cwd: string): RepositoryFacts {
 }
 
 function provider(value: string): MeshProvider | undefined {
-  return ["claude", "codex", "cursor", "grok"].includes(value)
+  return ["claude", "codex", "cursor", "grok", "antigravity"].includes(value)
     ? value as MeshProvider
     : undefined;
 }

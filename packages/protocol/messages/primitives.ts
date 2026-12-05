@@ -6,7 +6,7 @@ export type Role = z.infer<typeof Role>;
 /** Which agent produced a request. Open string: Claude, Codex, or another provider. */
 export const AgentId = z.string().min(1);
 
-export const CodingAgent = z.enum(["claude", "codex", "cursor", "grok"]);
+export const CodingAgent = z.enum(["claude", "codex", "cursor", "grok", "antigravity"]);
 export type CodingAgent = z.infer<typeof CodingAgent>;
 
 export const Risk = z.enum(["low", "medium", "high"]);

@@ -10,6 +10,7 @@ import {observeClaudeTurn,claudeTurnState,claudeWaits,withClaudeWaits,type Claud
 import {observeCodexTurn,codexActiveTurnStartedAt,codexTurnState,type CodexTurnClock} from '../sessions/scan/codex/turn-state';
 import {ts} from '../sessions/support/common';
 import {grokResumeActivity} from '../providers/grok-activity';
+import {antigravitySession} from "../providers/antigravity";
 import {cursorConversationSession} from '../sessions/cursor';
 import {isDeliveryInFlight} from '../reply/in-flight';
 
@@ -50,8 +51,8 @@ function withoutStop(session:SessionInfo):SessionInfo {
 }
 
 function observeNativeTail(input:SessionInfo,native:SessionInfo):SessionObservation|undefined {
-  if(native.agent==='cursor'){
-    const current=cursorConversationSession(native.sessionId);
+  if(native.agent==='cursor'||native.agent==='antigravity'){
+    const current=native.agent==='cursor'?cursorConversationSession(native.sessionId):antigravitySession(native.sessionId);
     return current?{session:{...input,state:current.state,lastActivityAt:current.lastActivityAt},revision:`${current.lastActivityAt}:${current.state}`}:undefined;
   }
   if(native.agent==='grok'){

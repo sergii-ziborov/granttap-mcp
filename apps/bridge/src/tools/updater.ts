@@ -18,12 +18,13 @@ import { compareVersions, executableOnPath, resolveClaudeBinary } from "../provi
 import { resolveCodexBinary } from "../providers/codex-bin";
 import { resolveCursorAgentBin } from "../reply/process/cursor-agent-bin";
 import { askVersion, binaryVersion, forgetVersion, stripAnsi } from "./version";
+import { antigravityBinary } from '../providers/antigravity/binary';
 import { resolveGrokBinary } from '../providers/grok-bin';
 
 export const TOOL_NAMES: Record<CodingAgent, string> = {
-  claude: "Claude Code", codex: "Codex CLI", cursor: "Cursor CLI", grok: "Grok CLI",
+  claude: "Claude Code", codex: "Codex CLI", cursor: "Cursor CLI", grok: "Grok CLI", antigravity: "Antigravity CLI",
 };
-export const AGENTS: CodingAgent[] = ["claude", "codex", "cursor", "grok"];
+export const AGENTS: CodingAgent[] = ["claude", "codex", "cursor", "grok", "antigravity"];
 
 export type ToolMethod = "native" | "npm" | "brew" | "desktop" | "unknown";
 export type ToolInstall = { method: ToolMethod; npmPrefix?: string; npmPackage?: string };
@@ -142,6 +143,7 @@ function locate(agent: CodingAgent, env: NodeJS.ProcessEnv, home: string): strin
       const bin = resolveCursorAgentBin(env);
       return bin.includes("/") ? (executable(bin) ? bin : undefined) : executableOnPath(bin, env);
     }
+    case "antigravity": return antigravityBinary(env, home);
     case "grok": {
       const path = resolveGrokBinary(env, home);
       return path.includes('/') ? (executable(path) ? path : undefined) : executableOnPath(path, env);

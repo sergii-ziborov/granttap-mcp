@@ -32,18 +32,22 @@ export function providerNetworkBlock(command: string, ...outputs: string[]): str
 
 export function providerAgent(command: string): CodingAgent | undefined {
   const executable = basename(command).toLowerCase();
+  if (executable === 'agy' || executable.startsWith('antigravity')) return 'antigravity';
   return executable.includes('grok') ? 'grok' : executable.includes('claude') ? 'claude'
     : executable.includes('codex') ? 'codex' : executable.includes('cursor') ? 'cursor' : undefined;
 }
 
-const PROVIDER_NAMES: Record<CodingAgent, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', cursor: 'Cursor' };
+const PROVIDER_NAMES: Record<CodingAgent, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok', cursor: 'Cursor',
+  antigravity: 'Google Antigravity' };
 
 /** A native sign-in prompt before admission is actionable, not a minute-long delivery timeout. */
 export function providerSignInFailure(command: string, ...outputs: string[]): string | undefined {
   const text = outputs.join('\n').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
-  if (!SIGN_IN_REQUIRED.test(text) || NETWORK_BLOCK.test(text)) return;
   const agent = providerAgent(command);
+  const antigravitySignIn = agent === 'antigravity' && /authentication required|not authenticated/i.test(text);
+  if ((!SIGN_IN_REQUIRED.test(text) && !antigravitySignIn) || NETWORK_BLOCK.test(text)) return;
   const provider = agent ? PROVIDER_NAMES[agent] : 'the coding agent';
+  if (agent === 'antigravity') return 'Sign-in required for Google Antigravity. Open agy on the computer and sign in.';
   return `Sign-in required for ${provider}. Tap Sign in in this chat, or open Devices, choose this computer, then Sign in for ${provider}. This message has not been submitted to the agent.`;
 }
 

@@ -12,7 +12,6 @@ import { prepareSurvivableRun, type SurvivableRun } from "../survival/run";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
-
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
   if (!cwd) return {};
   try {
@@ -137,6 +136,8 @@ export function runningProcessCount(key: string): number {
 export type ProviderAdmission = {
   confirmed: (stdout: string) => boolean;
   onConfirmed?: () => void;
+  onOutput?: (chunk: string) => void;
+  captureOutput?: boolean;
 } & ({ withinMs: number; timeoutMessage: string } | { withinMs?: undefined; timeoutMessage?: undefined });
 
 /** How often a run's output files are read while it runs. */
@@ -243,8 +244,14 @@ function providerOutput(watched: Watched, state: { stdout: string; stderr: strin
   finish: (result: ReplyResult) => void, admitted: () => void, watch: RunWatch) {
   const { command, child, run, admission } = watched;
   const stdout = (chunk: string) => {
-    state.stdout += chunk;
+    if (admission?.captureOutput !== false) state.stdout += chunk;
     watch.output();
+    try { admission?.onOutput?.(chunk); }
+    catch {
+      signalOwnedProcess(child, "SIGTERM");
+      finish({ ok: false, error: "Provider activity could not be recorded safely.", delivery: "native" });
+      return;
+    }
     if (state.done || state.admissionReported || !admission?.confirmed(state.stdout)) return;
     state.admissionReported = true;
     admitted();
@@ -256,7 +263,7 @@ function providerOutput(watched: Watched, state: { stdout: string; stderr: strin
     }
   };
   const stderr = (chunk: string) => {
-    state.stderr += chunk;
+    state.stderr = admission?.captureOutput === false ? (state.stderr + chunk).slice(-16_384) : state.stderr + chunk;
     watch.output();
     if (state.done || (admission && admission.confirmed(state.stdout))) return;
     const error = providerSignInFailure(command, state.stderr);

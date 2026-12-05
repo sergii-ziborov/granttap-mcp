@@ -26,7 +26,7 @@ import { workstationSnapshot } from '../workstation';
 
 export const runtimeRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const runtimeEpoch = randomUUID();
-const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor'];
+const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity'];
 
 export function runtimeRestartSupported(): boolean {
   if (process.platform !== 'darwin' || !process.getuid || !runtimeRoot.includes('/node_modules/')) return false;
@@ -68,7 +68,7 @@ export async function managementSnapshot(requester?: string): Promise<DeviceMana
   const providers = await Promise.all(agents.map(async agent => {
     const command = providerCommand(agent), installed = installedProvider(command);
     return { agent, installed, version: binaryVersion(command), authentication: await providerAuthentication(agent, command),
-      loginSupported: installed, restartSupported: installed,
+      loginSupported: installed && agent !== 'antigravity', restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       activeRequests: ownedProviderProcesses(command).length };
   }));

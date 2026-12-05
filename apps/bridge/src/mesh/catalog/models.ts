@@ -1,7 +1,7 @@
 import type { AdvertisedModel, EndpointModelCatalog, MeshProvider } from "../../../../../packages/protocol/schema";
 import { readProviderModelCatalog } from "../../provider-model-catalog";
 
-const PROVIDERS = new Set(["claude", "codex", "cursor", "grok"]);
+const PROVIDERS = new Set(["claude", "codex", "cursor", "grok", "antigravity"]);
 
 function providerOf(value: string): MeshProvider | undefined {
   return PROVIDERS.has(value) ? value as MeshProvider : undefined;

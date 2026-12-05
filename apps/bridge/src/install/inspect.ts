@@ -238,6 +238,7 @@ export function inspectAgentIntegrations(): AgentIntegrationStatus[] {
     // Grok Build's headless session contract is direct; GrantTap does not
     // claim an approval hook exists when none has been installed.
     { agent: "grok", installed: executableAvailable(grok), hookConfigured: false, ...tool("grok") },
+    { agent: "antigravity", installed: !!tools.get("antigravity")?.path, hookConfigured: false, ...tool("antigravity") },
   ];
 }
 

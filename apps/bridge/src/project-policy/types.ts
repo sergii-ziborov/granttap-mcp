@@ -8,7 +8,7 @@ import type {
 import type { EngineClientLike } from "../engine/runtime/engine-supervisor";
 
 export type ProviderCoverageTarget = {
-  provider: "claude" | "codex" | "cursor" | "grok";
+  provider: "claude" | "codex" | "cursor" | "grok" | "antigravity";
   hookConfigured: boolean;
 };
 
@@ -32,7 +32,7 @@ export function rejectionReason(error: unknown): ProjectPolicyRejectionReason {
 }
 
 export function enforcementCoverageFor(
-  provider: "claude" | "codex" | "cursor" | "grok",
+  provider: "claude" | "codex" | "cursor" | "grok" | "antigravity",
   kind: ProjectCapabilityKind,
   hookConfigured = true,
 ): ProjectEnforcementStatus {

@@ -9,6 +9,7 @@ import { recordedFileChanges } from "./changes";
 import { recordedToolDetails } from "./tool-details";
 import { completedTurnChanges } from "./turn-changes";
 import { claudeRecordedChanges, withCodexAgentChanges } from "./recorded-edits";
+import { antigravityHistory } from "../providers/antigravity";
 import { cursorActivity, cursorConversationHistory } from "../sessions/cursor";
 export { nativeImageLines } from "./images";
 export { nativeTranscriptImage } from './images/native';
@@ -35,6 +36,10 @@ export function readTranscriptHistory(input: SessionInfo, cursor?: string): Sess
   const session = localTaskTransfers().nativeSession(input);
   if (session.sessionId === input.sessionId && session.sessionId.startsWith('transfer-')
     || cursor?.startsWith('transfer-context:')) return transferHistory(input, cursor);
+  if (session.agent === "antigravity") {
+    const page = antigravityHistory(session, cursor);
+    return page ? { ...page, sessionId: input.sessionId } : undefined;
+  }
   if (session.agent === "cursor") {
     const page = cursorConversationHistory(session, cursor);
     if (!page || cursor) return page;

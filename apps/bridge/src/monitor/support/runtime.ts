@@ -1,3 +1,4 @@
+import { antigravityCatalogStatus } from "../../providers/antigravity";
 import { runtimeWorkTracker } from "../../runtime-updates/readiness";
 import { providerLogins } from '../../device-management/login';
 import { deviceManagementWorkActive } from '../../device-management';
@@ -128,7 +129,7 @@ async function monitorSnapshot(input: {
     tokenWindowHours: TOKEN_WINDOW_HOURS,
     tokensAllTime: tokensRecent,
     ...approvalCatalogStatus(runtime),
-    providerSettings: runtime.providerSettings,
+    ...antigravityCatalogStatus(runtime.providerSettings),
     meshEnabled: runtime.meshEnabled,
     contextCompilerEnabled: runtime.contextCompilerEnabled,
     agents: withCloudRunners(inspectAgentIntegrations()),

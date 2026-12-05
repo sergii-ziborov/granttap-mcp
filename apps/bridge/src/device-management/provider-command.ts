@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import type { CodingAgent } from '../../../../packages/protocol/schema';
 import { executableOnPath, resolveClaudeBinary } from '../providers/claude-bin';
 import { resolveCodexBinary } from '../providers/codex-bin';
+import { antigravityBinary } from "../providers/antigravity/binary";
 import { resolveGrokBinary } from '../providers/grok-bin';
 import { resolveCursorAgentBin } from '../reply/process/cursor-agent-bin';
 import { providerSignIns } from '../reply/process/auth-failure';
@@ -15,6 +16,7 @@ export function providerCommand(agent: CodingAgent): string {
     case 'codex': return resolveCodexBinary();
     case 'grok': return resolveGrokBinary();
     case 'cursor': return resolveCursorAgentBin();
+    case 'antigravity': return antigravityBinary() ?? 'agy';
   }
 }
 
@@ -36,7 +38,7 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
     if (u.protocol !== 'https:' || u.username || u.password) return;
     if ([...u.searchParams.keys()].some(k => /^(access_token|refresh_token|id_token|client_secret)$/i.test(k))) return;
     const domains: Record<CodingAgent, string[]> = {
-      grok: ['grok.com', 'x.ai'], codex: ['openai.com', 'chatgpt.com'],
+      antigravity: [], grok: ['grok.com', 'x.ai'], codex: ['openai.com', 'chatgpt.com'],
       claude: ['claude.ai', 'claude.com', 'anthropic.com'], cursor: ['cursor.com', 'cursor.sh'],
     };
     if (domains[agent].some(domain => u.hostname === domain || u.hostname.endsWith('.' + domain))) return u.href;
@@ -59,6 +61,7 @@ export async function providerAuthentication(agent: CodingAgent, command = provi
 
 async function reportedAuthentication(agent: CodingAgent, command: string): Promise<Authentication> {
   if (!installedProvider(command)) return 'not-installed';
+  if (agent === 'antigravity') return providerSignIns.wasRefused(agent) ? 'signed-out' : 'unknown';
   if (agent === 'grok') {
     try {
       const file = join(process.env.GRANTTAP_GROK_DIR ?? process.env.GROK_HOME ?? join(homedir(), '.grok'), 'auth.json');

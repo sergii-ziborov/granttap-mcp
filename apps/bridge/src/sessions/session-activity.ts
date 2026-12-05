@@ -4,6 +4,7 @@ import { claudeActivity } from './scan/claude';
 import { claudeThreadActivity } from './scan/claude/threads';
 import { codexActivity } from './scan/codex';
 import { cursorActivity } from './cursor';
+import { antigravityHistory } from "../providers/antigravity";
 import { grokActivity } from './scan/grok';
 import { helperRunEntries, helperRunThread } from '../helper-runs';
 
@@ -13,6 +14,7 @@ export function activityForSession(input: SessionInfo): ActivityEntry[] {
   if (session.agent === 'codex') return codexActivity(session);
   if (session.agent === 'cursor') return cursorActivity(session);
   if (session.agent === 'grok') return grokActivity(session);
+  if (session.agent === 'antigravity') return antigravityHistory(session)?.entries ?? [];
   return [];
 }
 

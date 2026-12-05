@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionInfo, UserAttachment } from "../../../../packages/protocol/schema";
 import type { CodingAgent } from "../../../../packages/protocol/schema";
+import { runAntigravity } from "../providers/antigravity";
 import { resolveClaudeBinary } from "../providers/claude-bin";
 import { parseClaudeResult } from "./payload/claude-result";
 import { runCodex, runCodexNew } from "./process/codex-headless";
@@ -89,6 +90,8 @@ export function deliverToSession(
   if (!options.ignorePause && isSessionPaused(session.sessionId)) {
     return Promise.resolve({ ok: false, error: PAUSED_SESSION_REASON });
   }
+  if (session.agent === "antigravity" && attachments.length) return Promise.resolve({ ok: false,
+    error: "Google Antigravity in GrantTap currently accepts text messages. Remove the attachments and try again." });
   if (session.agent === 'codex') options = { ...options, intentDigest: deliveryIntent(text, attachments, options) };
   const phone = Boolean(options.messageId);
   // Read when the prompt is written: the durable queue's count and the phone messages waiting here behind this one.
@@ -105,8 +108,8 @@ export function deliverToSession(
         start: request => {
           const prompt = projectGuidancePrompt(session.projectId, request.text);
           const { provider, cwd, attachments, model, operationKey, effort, onNativeSession } = request;
-          if (provider === "grok" || provider === "codex") {
-            const create = provider === "grok" ? createGrokSession : createCodexSession;
+          if (provider === "grok" || provider === "codex" || provider === "antigravity") {
+            const create = { grok: createGrokSession, codex: createCodexSession, antigravity: createAntigravitySession }[provider];
             return create(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, nativeId => {
               onNativeSession(nativeId);
               options.onAgentActivity?.(nativeId);
@@ -209,6 +212,18 @@ export function createGrokSession(
   ));
 }
 
+export function createAntigravitySession(
+  text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
+  model?: string, operationKey?: string, effort?: string, onNativeSession?: (id: string) => void,
+): Promise<ReplyResult> {
+  if (attachments.length) return Promise.resolve({ ok: false,
+    error: "Google Antigravity in GrantTap currently accepts text messages. Remove the attachments and try again." });
+  const workspace = resolveAgentWorkspace(cwd, "antigravity");
+  const key = newTaskDeliveryKey("antigravity", operationKey);
+  return queued(key, () => runAntigravity({ text, cwd: workspace, timeoutMs, model, effort, key,
+    onNativeSession: firstRunOfChat(key, onNativeSession) }));
+}
+
 function runDelivery(
   session: SessionInfo,
   text: string,
@@ -221,6 +236,8 @@ function runDelivery(
   if (session.agent === "codex") return runCodex(session, routed, timeoutMs, images, options);
   if (session.agent === "cursor") return runCursorResume(session, routed, timeoutMs, options.model);
   if (session.agent === "grok") return runGrokResume(session, routed, timeoutMs, options);
+  if (session.agent === "antigravity" && session.cwd) return runAntigravity({ session, text: routed, cwd: session.cwd,
+    timeoutMs, model: options.model ?? session.model, effort: options.effort, onAgentActivity: options.onAgentActivity });
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });
 }
 
