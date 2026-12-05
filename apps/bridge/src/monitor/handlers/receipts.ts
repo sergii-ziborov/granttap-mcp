@@ -1,7 +1,7 @@
 import type { AgentEvent, UserAttachment, UserMessage } from "../../../../../packages/protocol/schema";
 import { MAX_USER_ATTACHMENTS } from "../../../../../packages/protocol/schema";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
-import { pruneAttachments, takeAttachment } from "../../delivery/attachment-store";
+import { peekAttachment, pruneAttachments, takeAttachment } from "../../delivery/attachment-store";
 import { sendSessionPayload } from "../../host/session-keys";
 import { prunePreparedAttachments } from '../../reply';
 
@@ -88,4 +88,21 @@ export function resolveMessageAttachments(
     attachments.push(stored);
   }
   return { ok: true, attachments: attachments.slice(0, MAX_USER_ATTACHMENTS) };
+}
+
+/** A failed claim or pre-launch failure must leave the original files available for another attempt. */
+export function prepareTaskAttachments(message: Pick<UserMessage, "attachments" | "attachmentRefs">, room: string) {
+  const staged = new Set<string>();
+  const resolved = resolveMessageAttachments(message, id => {
+    if (staged.has(id)) return undefined;
+    staged.add(id);
+    return peekAttachment(id, room);
+  });
+  if (!resolved.ok) return resolved;
+  return { ...resolved, release() {
+    for (const id of staged) {
+      try { takeAttachment(id, room); } catch { /* Expiry still bounds an unreleased upload. */ }
+    }
+    staged.clear();
+  } };
 }

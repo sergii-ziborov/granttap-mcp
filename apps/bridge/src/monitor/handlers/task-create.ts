@@ -1,7 +1,6 @@
 import type { TaskCreate } from "../../../../../packages/protocol/schema";
 import { ATTACHMENT_MISSING_ERROR } from "../../../../../packages/protocol/schema";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
-import { takeAttachment } from "../../delivery/attachment-store";
 import { loadRuntimeConfig } from "../../config";
 import { loadConfigCommandState } from "../../config/commands";
 import {
@@ -17,7 +16,7 @@ import { evaluateCreateTask } from "../../mesh/tasks/create-task";
 import { recordDelegation } from "../../mesh/handoff/delegation-loop";
 import { enqueuePinnedTask } from "../../mesh/tasks/queue";
 import { sendSessionPayload } from "../../host/session-keys";
-import { resolveMessageAttachments } from "./receipts";
+import { prepareTaskAttachments } from "./receipts";
 import { acceptWhenStarted, PHONE_RUN_LIMIT_MS } from "../message-delivery/acceptance";
 
 export type TaskCreateAdmission =
@@ -64,10 +63,7 @@ export async function handleTaskCreate(
     await say(error, undefined, true);
     return { status: "rejected", error };
   }
-  const resolved = resolveMessageAttachments(
-    { attachmentRefs: message.attachmentRefs, attachments: message.attachments },
-    (attachmentId) => takeAttachment(attachmentId, client.room),
-  );
+  const resolved = prepareTaskAttachments(message, client.room);
   if (!resolved.ok) {
     return { status: "rejected", error: ATTACHMENT_MISSING_ERROR };
   }
@@ -106,10 +102,12 @@ export async function handleTaskCreate(
     message.text, message.cwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
     message.operationId,
   );
-  const settle = (result: ReplyResult, late: boolean) => result.ok
-    ? say(result.text, result.sessionId, true)
-    : say(late ? `The ${displayName} task stopped: ${result.error}`
-      : `Could not create a ${displayName} task: ${result.error}`, undefined, true);
+  const settle = (result: ReplyResult, late: boolean) => {
+    if (result.ok || result.delivery === 'native') resolved.release();
+    return result.ok ? say(result.text, result.sessionId, true)
+      : say(late ? `The ${displayName} task stopped: ${result.error}`
+        : `Could not create a ${displayName} task: ${result.error}`, undefined, true);
+  };
   const early = await acceptWhenStarted(run, (result) => settle(result, true));
   if (early === "started") return { status: "accepted" };
   await settle(early, false);

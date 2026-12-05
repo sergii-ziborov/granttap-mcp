@@ -21,7 +21,7 @@ import { deliveryTarget } from "../../sessions";
 import { publishedSession } from "../../session-catalog";
 import { localTaskOrigins, type TaskOriginRegistry, type TaskOriginScope } from '../../task-origins';
 import { agentEventForUserMessage, sendDeliveryReceipt } from "./receipts";
-import { resolveMessageAttachments } from "./receipts";
+import { prepareTaskAttachments, resolveMessageAttachments } from "./receipts";
 import { refuseNewTask } from "../message-delivery/new-task-refusal";
 import { reportMessageAgentActivity } from '../message-delivery/activity';
 import { ACCEPTANCE_WINDOW_MS, acceptWhenStarted, PHONE_RUN_LIMIT_MS } from "../message-delivery/acceptance";
@@ -74,7 +74,7 @@ async function startNewAgentTask(input: {
       return "rejected";
     }
   }
-  const resolved = resolveMessageAttachments(message, (attachmentId) => takeAttachment(attachmentId, client.room));
+  const resolved = prepareTaskAttachments(message, client.room);
   if (!resolved.ok) return refuse(ATTACHMENT_MISSING_ERROR);
   const admission = input.origin?.registry.begin(input.origin.scope,
     { ...message, attachments: resolved.attachments, attachmentRefs: undefined });
@@ -93,6 +93,7 @@ async function startNewAgentTask(input: {
   // Link the new chat as soon as its provider confirms the start.
   const started = (sessionId: string) => {
     try { input.origin?.registry.started(input.origin.scope, sessionId); } catch { /* The run's end records it. */ }
+    resolved.release();
     linkStartedFromPhone(agent, sessionId, message.startedBy);
     if (agent === 'codex') void say('Codex started working.', sessionId, false, 'status').catch(() => {});
     if (agent === 'antigravity') void say('Google Antigravity opened the conversation.', sessionId, false, 'status').catch(() => {});
@@ -123,6 +124,7 @@ async function startNewAgentTask(input: {
     return refuse(`Could not create a ${displayName} task on this computer.`);
   }
   const settle = (result: ReplyResult, late: boolean) => {
+    if (result.ok || result.delivery === 'native') resolved.release();
     if (result.ok && result.sessionId) linkStartedFromPhone(agent, result.sessionId, message.startedBy);
     return settleNewTask(client, outcome, result, late);
   };

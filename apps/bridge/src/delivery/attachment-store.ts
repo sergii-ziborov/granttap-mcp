@@ -5,7 +5,7 @@
  * the phone sends it as soon as it is picked, sealed like everything else,
  * and the message that follows names it instead of carrying it. Each one is
  * kept on disk under its id, for the message or for two hours, whichever
- * comes first, and read exactly once.
+ * comes first. New tasks keep a preview until the provider confirms the launch.
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,6 +83,15 @@ function makeRoom(dir: string, incoming: number, incomingId: string): void {
 
 /** The attachment the message named, taken off disk; nothing when it never came. */
 export function takeAttachment(attachmentId: string, room?: string, now = Date.now()): UserAttachment | undefined {
+  return stagedAttachment(attachmentId, room, now, true);
+}
+
+export function peekAttachment(attachmentId: string, room?: string, now = Date.now()): UserAttachment | undefined {
+  return stagedAttachment(attachmentId, room, now, false);
+}
+
+function stagedAttachment(attachmentId: string, room: string | undefined, now: number,
+  consume: boolean): UserAttachment | undefined {
   const id = safeId(attachmentId);
   if (!id) return undefined;
   const path = join(directory(), `${id}.json`);
@@ -92,7 +101,7 @@ export function takeAttachment(attachmentId: string, room?: string, now = Date.n
     };
     // Another pairing's attachment is left where it is, for its own message.
     if (typeof record.room === "string" && room != null && record.room !== room) return undefined;
-    rmSync(path, { force: true });
+    if (consume) rmSync(path, { force: true });
     if (typeof record.receivedAt === "number" && now - record.receivedAt > ATTACHMENT_TTL_MS) return undefined;
     if (typeof record.name !== "string" || typeof record.mimeType !== "string" || typeof record.data !== "string") {
       return undefined;

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
+import { peekAttachment, storeAttachment } from '../../delivery/attachment-store';
 import { resolveTaskOriginJob, TaskOriginRegistry } from '../index';
 
 function fixture(t: TestContext) {
@@ -93,6 +94,40 @@ test('an unclaimed creation releases its reservation, while a workspace failure 
   assert.ok(f.said.some(item => /Could not create/.test(item.text ?? '')));
   assert.match((f.said.at(-1) as { error?: string }).error ?? '', /^Could not create a Codex task/,
     'the rejection receipt carries the same reason');
+});
+
+test('a new task keeps its uploaded file when the computer cannot record the first start attempt', async t => {
+  const f = fixture(t);
+  const binary = join(f.root, 'codex.cjs'), launched = join(f.root, 'launches');
+  const note = 'Original synthetic document';
+  writeFileSync(binary, `#!${process.execPath}
+const fs = require('node:fs');
+const input = fs.readFileSync(0, 'utf8');
+const path = input.split('Fixture.md: ')[1]?.trim();
+if (!path || fs.readFileSync(path, 'utf8') !== ${JSON.stringify(note)}) process.exit(1);
+fs.appendFileSync(${JSON.stringify(launched)}, 'launch\\n');
+for (const event of [{type:'thread.started',thread_id:'native-file-retry'}, {type:'turn.started'},
+  {type:'item.completed',item:{type:'agent_message',text:'Read the file'}}, {type:'turn.completed'}]) {
+  console.log(JSON.stringify(event));
+}
+`, { mode: 0o755 });
+  const oldBinary = process.env.GRANTTAP_CODEX_BIN;
+  process.env.GRANTTAP_CODEX_BIN = binary;
+  t.after(() => {
+    if (oldBinary == null) delete process.env.GRANTTAP_CODEX_BIN;
+    else process.env.GRANTTAP_CODEX_BIN = oldBinary;
+  });
+  const ref = { attachmentId: 'staged-original', name: 'Fixture.md', mimeType: 'text/markdown' };
+  assert.ok(storeAttachment({ type: 'user.attachment', ...ref, data: Buffer.from(note).toString('base64'),
+    createdAt: Date.now() }, f.client.room));
+  const original = { ...f.message, attachmentRefs: [ref] };
+  await assert.rejects(handleUserMessage(f.client as never, original,
+    async () => { throw Object.assign(new Error('Temporary disk pressure'), { code: 'ENOSPC' }); }, 'controller'));
+  assert.equal(existsSync(launched), false);
+  assert.equal(await handleUserMessage(f.client as never, original, async () => {}, 'controller'), 'accepted');
+  assert.equal(f.registry.lookup(f.scope, 'codex').sessionId, 'native-file-retry');
+  assert.equal(readFileSync(launched, 'utf8'), 'launch\n');
+  assert.equal(peekAttachment(ref.attachmentId, f.client.room), undefined);
 });
 
 test('a new task refused before it starts tells the phone, fails its follow-ups, and can be retried', async t => {

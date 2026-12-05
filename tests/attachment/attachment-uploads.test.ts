@@ -97,7 +97,9 @@ test("a message names what came ahead of it, and is rejected when it did not com
   const bin = join(root, "grok-fixture");
   await writeFile(bin, `#!/usr/bin/env node
 const args = process.argv.slice(2);
-require("node:fs").writeFileSync(${JSON.stringify(promptFile)}, args[args.indexOf("-p") + 1]);
+const promptIndex = args.indexOf("-p");
+if (promptIndex < 0) process.exit(0);
+require("node:fs").writeFileSync(${JSON.stringify(promptFile)}, args[promptIndex + 1]);
 process.stdout.write(JSON.stringify({ type: "text", data: "seen" }) + "\\n");
 process.stdout.write(JSON.stringify({ type: "end", sessionId: "grok-att" }) + "\\n");
 `, { mode: 0o755 });
