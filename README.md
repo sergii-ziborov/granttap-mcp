@@ -96,7 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.235:
+Available now, with GrantTap MCP 0.8.236:
+
+- **Antigravity model and effort.** GrantTap 1.0.12 (356) can show the models
+  that the Mac's Antigravity CLI lists, with the effort levels for each model.
+  Approval options apply to the selected turn in Antigravity and Codex.
 
 - **Automatic launch retry.** If the computer runs out of memory, disk space,
   or process slots before the agent starts, GrantTap explains the wait and
