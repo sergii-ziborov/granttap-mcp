@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { DeviceManagementRequest, DeviceManagementResult } from "../../../../../packages/protocol/schema";
+import { CodingAgent, DeviceManagementRequest, DeviceManagementResult } from "../../../../../packages/protocol/schema";
 import { handleDeviceManagement } from "../../device-management";
 import { controllerPeerGate } from "../../pairing/controllers";
 import { phoneId } from "..";
@@ -45,6 +45,7 @@ test("a phone sees every phone of the computer, itself marked, in the status it 
   const { f, ask } = computer(t, 2, [0, 100, null]);
   const answer = await ask(f.extras[0]!, { action: "status" });
   assert.equal(DeviceManagementResult.safeParse(answer.value).success, true);
+  assert.deepEqual(new Set(answer.value.snapshot?.providers.map(provider => provider.agent)), new Set(CodingAgent.options));
   const phones = answer.value.snapshot?.phones ?? [];
   assert.deepEqual(phones.map((phone) => phone.id), [f.primary, ...f.extras].map(phoneId));
   assert.deepEqual(phones.map((phone) => phone.thisPhone), [false, true, false]);
