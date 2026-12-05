@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-GrantTap MCP 0.8.234 adds:
+Available now, with GrantTap MCP 0.8.234:
 
 - **Google Antigravity CLI (Beta).** Start a text task from GrantTap and
   continue the same conversation on a paired computer with `agy` installed
