@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
-import type { Payload } from '../../../../../../packages/protocol/schema';
-import { handleInboundUserMessage } from '..';
+import type { Payload } from '../../../../../../../packages/protocol/schema';
+import { handleInboundUserMessage } from '../..';
 
 test('a new task starts even while confirmation and status messages cannot reach the relay', async t => {
   const root = await mkdtemp(join(tmpdir(), 'granttap-busy-relay-'));

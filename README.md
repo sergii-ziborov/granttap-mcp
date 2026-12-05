@@ -96,8 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.234:
+Available now, with GrantTap MCP 0.8.235:
 
+- **Automatic launch retry.** If the computer runs out of memory, disk space,
+  or process slots before the agent starts, GrantTap explains the wait and
+  retries the original launch automatically.
 - **Google Antigravity CLI (Beta).** Start a text task from GrantTap and
   continue the same conversation on a paired computer with `agy` installed
   and signed in. The iPhone and iPad picker requires GrantTap 1.0.12

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { retryPrelaunch } from '../prelaunch';
+import { retryPrelaunch } from '.';
 import { survivalEnabled, type RunParser } from '../survival';
 import { prepareSurvivableRun, type SurvivableRun } from '../survival/run';
 

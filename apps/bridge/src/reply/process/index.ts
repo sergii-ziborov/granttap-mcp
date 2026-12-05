@@ -10,7 +10,7 @@ import type { ReplyResult } from "../payload/types";
 import type { RunParser } from "../survival";
 import type { SurvivableRun } from "../survival/run";
 import { abortPrelaunches, STOPPED_ERROR } from "../prelaunch";
-import { launchProvider } from "./launch";
+import { launchProvider } from "../prelaunch/provider";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
