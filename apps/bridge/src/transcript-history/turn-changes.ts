@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+import { committedChanges, MAX_RECORDED_COMMITS, recordedCommit, type RecordedCommit } from "./committed-edits";
 import { safeParse, ts } from "../sessions/support/common";
 import { nativeChanges, recordedFileChanges, type RecordedFileChange } from "./changes";
 import { nativeHistoryCursor, previousNativeLines, type NativeLine } from "./native-lines";
@@ -6,24 +8,23 @@ import { nativeHistoryCursor, previousNativeLines, type NativeLine } from "./nat
 type Summary = { files: RecordedFileChange[]; complete: boolean; startedAt?: number };
 const summaries = new Map<string, Summary>();
 
-function collectFiles(edits: RecordedFileChange[]): Summary {
+function collectFiles(edits: RecordedFileChange[]): RecordedFileChange[] {
   const byPath = new Map<string, RecordedFileChange>();
   for (const edit of edits) {
     const previous = byPath.get(edit.path);
     const diff = previous ? `${previous.diff}\n${edit.diff}` : edit.diff;
-    byPath.set(edit.path, { path: edit.path,
+    byPath.set(edit.path, { ...edit, path: edit.path,
       linesAdded: (previous?.linesAdded ?? 0) + edit.linesAdded,
       linesRemoved: (previous?.linesRemoved ?? 0) + edit.linesRemoved,
       diff: diff.slice(0, 2048),
       diffTruncated: previous?.diffTruncated || edit.diffTruncated || diff.length > 2048 });
   }
-  return { files: [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path)).slice(0, 64),
-    complete: byPath.size <= 64 };
+  return [...byPath.values()];
 }
 
 /** A completed reply's native edits, including rows outside its visible page. */
 export function completedTurnChanges(path: string, sessionId: string, finalId: string,
-  finalOffset: number, pageLines: NativeLine[]): Summary {
+  finalOffset: number, pageLines: NativeLine[], workspace?: string): Summary {
   const key = `${path}\0${sessionId}\0${finalId}`;
   const cached = summaries.get(key);
   if (cached) return cached;
@@ -35,6 +36,8 @@ export function completedTurnChanges(path: string, sessionId: string, finalId: s
   }
   const native = new Map<string, RecordedFileChange[]>();
   const legacy: string[] = [];
+  const commits = new Map<string, RecordedCommit>();
+  let missingCommits = false;
   let legacyBytes = 0, complete = false, bounded = false;
   let startedAt: number | undefined;
   let cursor = nativeHistoryCursor(path, sessionId, finalOffset);
@@ -54,6 +57,12 @@ export function completedTurnChanges(path: string, sessionId: string, finalId: s
       if (p.type === "item_completed" && (!turnId || p.turn_id === turnId)) {
         const files = nativeChanges(p.item);
         if (files.length) native.set(p.item.id, files);
+        const commit = recordedCommit(p.item);
+        if (commit) {
+          const identity = `${commit.cwd}\0${commit.revision}`;
+          if (commits.has(identity) || commits.size < MAX_RECORDED_COMMITS) commits.set(identity, commit);
+          else missingCommits = true;
+        }
       }
       if (row.type === "response_item" && p.call_id) {
         legacyBytes += Buffer.byteLength(line.text);
@@ -66,8 +75,16 @@ export function completedTurnChanges(path: string, sessionId: string, finalId: s
   }
   const edits = native.size ? [...native.values()].reverse().flat()
     : [...recordedFileChanges(legacy).values()].flat();
-  const summary: Summary = { ...collectFiles(edits), ...(startedAt ? { startedAt } : {}) };
-  summary.complete &&= complete && (!bounded || native.size > 0);
+  const recorded = new Set(edits.map(file => workspace ? resolve(workspace, file.path) : file.path));
+  for (const commit of [...commits.values()].reverse()) {
+    const changes = committedChanges(commit);
+    missingCommits ||= !changes.complete;
+    // A commit is a fallback for shell edits. File tools already supply the
+    // recorded edits where available, including any work before the commit.
+    edits.push(...changes.files.filter(file => !recorded.has(file.path)));
+  }
+  const summary: Summary = { files: collectFiles(edits), ...(startedAt ? { startedAt } : {}),
+    complete: complete && !missingCommits && (!bounded || native.size > 0) };
   summaries.set(key, summary);
   if (summaries.size > 64) summaries.delete(summaries.keys().next().value!);
   return summary;

@@ -83,7 +83,8 @@ export function readTranscriptHistory(input: SessionInfo, cursor?: string): Sess
   for (const entry of entries) {
     if (entry.kind !== "final") continue;
     const summary = withCodexAgentChanges(session,
-      completedTurnChanges(path, session.sessionId, entry.id, offsets.get(entry.id)!, window.lines), entry.createdAt);
+      completedTurnChanges(path, session.sessionId, entry.id, offsets.get(entry.id)!, window.lines,
+        session.worktree ?? session.cwd), entry.createdAt);
     entry.fileChanges = summary.files;
     entry.fileChangesComplete = summary.complete;
   }

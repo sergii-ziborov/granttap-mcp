@@ -1,7 +1,7 @@
 import type { SessionInfo } from '../../../../../packages/protocol/schema';
 import { safeParse } from '../../sessions/support/common';
 import type { RecordedFileChange } from '../changes';
-import { claudeAgentChanges, listedChanges, mergeChange, type ListedChanges } from './claude-agents';
+import { claudeAgentChanges, listedChanges, MAX_LISTED_FILES, mergeChange, type ListedChanges } from './claude-agents';
 import { createClaudeCallReader } from './claude-calls';
 import { codexAgentChanges } from './codex-agents';
 import { withFolder } from './folders';
@@ -34,6 +34,26 @@ export function withCodexAgentChanges(session: SessionInfo, reply: { files: Reco
     const previous = byPath.get(file.path);
     byPath.set(file.path, previous ? mergeChange(previous, withFolder(file)) : withFolder(file));
   }
-  const listed = listedChanges([...byPath.values()]);
-  return { files: listed.files, complete: reply.complete && listed.complete };
+  const files = [...byPath.values()];
+  if (files.length <= MAX_LISTED_FILES) return listedChanges(files, reply.complete);
+  return { files: spreadAcrossCheckouts(files), complete: false };
+}
+
+/** With a partial reply, include each checkout before filling its remaining slots. */
+function spreadAcrossCheckouts(files: RecordedFileChange[]): RecordedFileChange[] {
+  const byFolder = new Map<string | undefined, RecordedFileChange[]>();
+  for (const file of files.sort((a, b) => a.path.localeCompare(b.path))) {
+    const group = byFolder.get(file.folder) ?? [];
+    group.push(file);
+    byFolder.set(file.folder, group);
+  }
+  const sample: RecordedFileChange[] = [];
+  for (let rank = 0; sample.length < MAX_LISTED_FILES; rank++) {
+    for (const group of byFolder.values()) {
+      const file = group[rank];
+      if (file) sample.push(file);
+      if (sample.length === MAX_LISTED_FILES) break;
+    }
+  }
+  return sample;
 }

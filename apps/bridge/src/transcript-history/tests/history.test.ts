@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { codexLogPathBySession, codexLogPathForSession } from "../../sessions/scan/codex/shared";
 import { readTranscriptHistory } from "../index";
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
@@ -88,11 +90,12 @@ test("the final reply carries edits outside the visible history page", (t) => {
   assert.ok(!page?.entries.some((entry) => entry.id.endsWith(":edit")));
 });
 
-test("a large completed native file batch is explicitly partial", (t) => {
+test("a large completed native file batch is explicitly partial and spans its checkouts", (t) => {
   const root = mkdtempSync(join(tmpdir(), "granttap-history-batch-"));
   t.after(() => { codexLogPathBySession.delete(session.sessionId); rmSync(root, { recursive: true }); });
   const path = join(root, "rollout.jsonl");
   const changes = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`/repo/file-${i}.ts`, { type: "add", content: "created" }]));
+  changes["/z-checkout/website.ts"] = { type: "add", content: "published help" };
   const payloads = [
     { type: "user_message", message: "Edit files" },
     { type: "item_completed", item: { type: "FileChange", id: "edit", status: "completed", changes } },
@@ -103,5 +106,46 @@ test("a large completed native file batch is explicitly partial", (t) => {
   codexLogPathBySession.set(session.sessionId, path);
   const final = readTranscriptHistory(session)?.entries.find((entry) => entry.kind === "final");
   assert.equal(final?.fileChanges?.length, 64);
+  assert.ok(final?.fileChanges?.some(file => file.path === "/z-checkout/website.ts"));
   assert.equal(final?.fileChangesComplete, false);
+});
+
+
+test("a completed Codex reply lists shell edits from commits in another checkout", (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "granttap-committed-edits-")));
+  const checkout = join(root, "another checkout");
+  mkdirSync(checkout);
+  t.after(() => { codexLogPathBySession.delete(session.sessionId); rmSync(root, { recursive: true }); });
+  const git = (...args: string[]) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(checkout, "native.ts"), "native\n");
+  writeFileSync(join(checkout, "shell file.ts"), "written from the shell\n");
+  writeFileSync(join(checkout, ".env"), "EXAMPLE=hidden\n");
+  git("add", "--", ".");
+  const command = "git -c user.name=Tester -c user.email=qa@example.invalid commit -m Fixture";
+  const output = git("-c", "user.name=Tester", "-c", "user.email=qa@example.invalid", "commit", "-m", "Fixture");
+  const item = { type: "CommandExecution", id: "commit", status: "completed", exit_code: 0,
+    command: ["/bin/zsh", "-lc", `git diff --check && git add -- . && ${command} && git status --short`],
+    aggregated_output: output, cwd: pathToFileURL(checkout).href };
+  const path = join(root, "rollout.jsonl");
+  const payloads = [
+    { type: "user_message", message: "Edit files" },
+    { type: "item_completed", item: { type: "FileChange", id: "edit", status: "completed",
+      changes: { [join(checkout, "native.ts")]: { type: "add", content: "native\n" } } } },
+    { type: "item_completed", item },
+    { type: "agent_message", message: "Done", phase: "final_answer" },
+    { type: "user_message", message: "Check status" },
+    { type: "item_completed", item: { ...item, id: "read", command: ["git", "log", "-1"] } },
+    { type: "item_completed", item: { ...item, id: "failed", status: "failed", exit_code: 1 } },
+    { type: "agent_message", message: "Idle", phase: "final_answer" },
+  ];
+  writeFileSync(path, payloads.map((payload, i) => JSON.stringify({ type: "event_msg", payload,
+    timestamp: new Date(1000 + i).toISOString() })).join("\n") + "\n");
+  codexLogPathBySession.set(session.sessionId, path);
+  const finals = readTranscriptHistory({ ...session, cwd: root })?.entries.filter((entry) => entry.kind === "final");
+  assert.deepEqual(finals?.[0]?.fileChanges?.map((file) => [file.path, file.linesAdded, file.folder]), [
+    [join(checkout, "native.ts"), 1, checkout], [join(checkout, "shell file.ts"), 1, checkout],
+  ]);
+  assert.match(finals?.[0]?.fileChanges?.[1]?.diff ?? "", /\+written from the shell/);
+  assert.deepEqual(finals?.[1]?.fileChanges, []);
 });

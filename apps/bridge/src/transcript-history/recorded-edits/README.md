@@ -43,3 +43,9 @@ and a secret edit, an agent still writing, the file and byte bounds, unreadable
 or missing agents, and a Codex agent's edits inside and after a turn.
 
 Licensed under the [GrantTap Commercial Source License](../../../../../LICENSE).
+
+Codex also records completed Git commits found in native command results. The
+bridge reads the referenced commit in its recorded checkout, including clean
+worktrees, and uses its files when a patch tool did not already report them.
+This includes committed shell edits across repositories. Large replies sample
+across checkouts before the existing history limits apply.
