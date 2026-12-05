@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
-import { committedChanges, MAX_RECORDED_COMMITS, recordedCommit, type RecordedCommit } from "./committed-edits";
 import { safeParse, ts } from "../sessions/support/common";
 import { nativeChanges, recordedFileChanges, type RecordedFileChange } from "./changes";
 import { nativeHistoryCursor, previousNativeLines, type NativeLine } from "./native-lines";
+import { committedChanges, MAX_RECORDED_COMMITS, recordedCommit, type RecordedCommit } from "./recorded-edits";
 
 /** `startedAt` is when the reply's turn began, when its boundary row was read. */
 type Summary = { files: RecordedFileChange[]; complete: boolean; startedAt?: number };

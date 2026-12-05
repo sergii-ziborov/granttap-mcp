@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sensitivePath } from "../sessions/support/edit-stats";
-import { repositoryRootOf } from "../sessions/support/repository-checkout";
-import { redactSecrets } from "../sessions/telemetry/command-preview";
-import type { RecordedFileChange } from "./changes";
+import { sensitivePath } from "../../sessions/support/edit-stats";
+import { repositoryRootOf } from "../../sessions/support/repository-checkout";
+import { redactSecrets } from "../../sessions/telemetry/command-preview";
+import type { RecordedFileChange } from "../changes";
 
 export type RecordedCommit = { cwd: string; revision: string };
 export const MAX_RECORDED_COMMITS = 12;

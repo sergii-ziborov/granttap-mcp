@@ -7,6 +7,7 @@ import { codexAgentChanges } from './codex-agents';
 import { withFolder } from './folders';
 export { changeFolder } from './folders';
 export type { ListedChanges } from './claude-agents';
+export { committedChanges, MAX_RECORDED_COMMITS, recordedCommit, type RecordedCommit } from './committed-edits';
 
 /**
  * The recorded edits of a Claude page, keyed by the tool call they belong to:
