@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.236:
+Available now, with GrantTap MCP 0.8.237:
 
 - **Antigravity model and effort.** GrantTap 1.0.12 (356) can show the models
   that the Mac's Antigravity CLI lists, with the effort levels for each model.
@@ -105,10 +105,9 @@ Available now, with GrantTap MCP 0.8.236:
 - **Automatic launch retry.** If the computer runs out of memory, disk space,
   or process slots before the agent starts, GrantTap explains the wait and
   retries the original launch automatically.
-- **Google Antigravity CLI (Beta).** Start a text task from GrantTap and
-  continue the same conversation on a paired computer with `agy` installed
-  and signed in. The iPhone and iPad picker requires GrantTap 1.0.12
-  (build 353) or later.
+- **Google Antigravity CLI (Beta).** Start or continue a task with attached
+  files on a paired computer with `agy` installed and signed in. The iPhone
+  and iPad picker requires GrantTap 1.0.12 (build 353) or later.
 - **Delayed responses.** After 30 minutes without a final answer, the
   computer reports the delay. On a compatible app, a turn that also has
   no recent activity offers a restart.
