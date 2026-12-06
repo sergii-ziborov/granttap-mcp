@@ -10,8 +10,10 @@ of turns created in GrantTap. It does not read the provider's desktop store.
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by
 the provider. GrantTap rejects this route when it cannot enforce applicable
-Task access settings or Project rules. The initial integration accepts text
-turns. Supported versions advertise Antigravity separately from the legacy
+Task access settings or Project rules. For attached files, GrantTap stages each
+message in a private directory and passes only that directory to Antigravity as
+an additional workspace. The visible history keeps file names. Supported versions
+advertise Antigravity separately from the legacy
 provider preference payload. Local tests exercise creation and actual continuation
 through the bridge, independent of provider auth or network, with a fixture CLI.
 

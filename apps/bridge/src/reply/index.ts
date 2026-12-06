@@ -13,7 +13,7 @@ import { parseClaudeResult } from "./payload/claude-result";
 import { runCodex, runCodexNew } from "./process/codex-headless";
 import { providerEffortArgs, resumedEffort } from "./process/provider-effort";
 import { configDir, isSessionPaused, loadRuntimeConfig, PAUSED_SESSION_REASON } from "../config";
-import { withAttachments } from "./payload/attachments";
+import { withAttachments, type PreparedAttachments } from "./payload/attachments";
 import { abortProcesses, forceStopProcesses, runProcess } from "./process";
 import { routingPrompt } from "./payload/routing";
 import type { DeliveryOptions, ReplyResult } from "./payload/types";
@@ -90,8 +90,6 @@ export function deliverToSession(
   if (!options.ignorePause && isSessionPaused(session.sessionId)) {
     return Promise.resolve({ ok: false, error: PAUSED_SESSION_REASON });
   }
-  if (session.agent === "antigravity" && attachments.length) return Promise.resolve({ ok: false,
-    error: "Google Antigravity in GrantTap currently accepts text messages. Remove the attachments and try again." });
   if (session.agent === 'codex') options = { ...options, intentDigest: deliveryIntent(text, attachments, options) };
   const phone = Boolean(options.messageId);
   // Read when the prompt is written: the durable queue's count and the phone messages waiting here behind this one.
@@ -120,20 +118,13 @@ export function deliverToSession(
           }
           return createClaudeSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort);
         },
-        resume: (native, body, images, settings) => withAttachments(images, body, prepared => runDelivery(native,
-          native.agent === "codex" ? prepared.prompt : prepared.claudePrompt, timeoutMs, prepared.images, settings)),
+        resume: (native, body, images, settings) => withAttachments(images, body, prepared =>
+          runDelivery(native, body, timeoutMs, prepared, settings)),
       },
     )) ?? { ok: false, error: "The prepared transfer is unavailable." }, phone));
   }
   return queued(session.sessionId, () => withAttachments(attachments, withQueueNote(text, behind()), (prepared) =>
-    runDelivery(
-      session,
-      session.agent === "codex" ? prepared.prompt : prepared.claudePrompt,
-      timeoutMs,
-      prepared.images,
-      options,
-    ),
-  ), phone);
+    runDelivery(session, text, timeoutMs, prepared, options)), phone);
 }
 
 /** A message from the phone home screen intentionally creates a new task. */
@@ -216,27 +207,29 @@ export function createAntigravitySession(
   text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
   model?: string, operationKey?: string, effort?: string, onNativeSession?: (id: string) => void, permissionMode?: string,
 ): Promise<ReplyResult> {
-  if (attachments.length) return Promise.resolve({ ok: false,
-    error: "Google Antigravity in GrantTap currently accepts text messages. Remove the attachments and try again." });
   const workspace = resolveAgentWorkspace(cwd, "antigravity");
   const key = newTaskDeliveryKey("antigravity", operationKey);
-  return queued(key, () => runAntigravity({ text, cwd: workspace, timeoutMs, model, effort, key, permissionMode,
-    onNativeSession: firstRunOfChat(key, onNativeSession) }));
+  return queued(key, () => withAttachments(attachments, text, (prepared) => runAntigravity({
+    text: prepared.claudePrompt, historyText: text, attachments: prepared.staged,
+    cwd: workspace, timeoutMs, model, effort, key, permissionMode,
+    onNativeSession: firstRunOfChat(key, onNativeSession) }), timeoutMs));
 }
 
 function runDelivery(
   session: SessionInfo,
-  text: string,
+  historyText: string,
   timeoutMs: number,
-  images: string[],
+  prepared: PreparedAttachments,
   options: DeliveryOptions,
 ): Promise<ReplyResult> {
+  const text = session.agent === "codex" ? prepared.prompt : prepared.claudePrompt;
   const routed = routingPrompt(session, text, options);
   if (session.agent === "claude") return runClaude(session, routed, timeoutMs, options);
-  if (session.agent === "codex") return runCodex(session, routed, timeoutMs, images, options);
+  if (session.agent === "codex") return runCodex(session, routed, timeoutMs, prepared.images, options);
   if (session.agent === "cursor") return runCursorResume(session, routed, timeoutMs, options.model);
   if (session.agent === "grok") return runGrokResume(session, routed, timeoutMs, options);
   if (session.agent === "antigravity" && session.cwd) return runAntigravity({ session, text: routed, cwd: session.cwd,
+    historyText: prepared.staged ? historyText : undefined, attachments: prepared.staged,
     timeoutMs, model: options.model ?? session.model, effort: options.effort, permissionMode: options.permissionMode,
     onAgentActivity: options.onAgentActivity });
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });

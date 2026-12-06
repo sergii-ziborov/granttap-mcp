@@ -3,6 +3,7 @@ import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { beginRecordedTurn, conversationSessions, recordedConversationHistory, recordedConversationSession }
   from "../../sessions/recorded-conversations";
 import { runProcess } from "../../reply/process";
+import type { StagedAttachments } from "../../reply/payload/attachments";
 import type { ReplyResult } from "../../reply";
 import { antigravityBinary } from "./binary";
 import { antigravityRefusal } from "./admission";
@@ -25,6 +26,7 @@ export function scanAntigravity(limit: number) {
 }
 
 type TurnInput = { text: string; cwd: string; timeoutMs: number; session?: SessionInfo;
+  historyText?: string; attachments?: StagedAttachments;
   model?: string; effort?: string; permissionMode?: string; key?: string; onNativeSession?: (id: string) => void;
   onAgentActivity?: (id: string) => void };
 
@@ -38,6 +40,7 @@ function antigravityArgs(input: TurnInput): string[] {
   const mode = input.permissionMode === "acceptEdits" ? "accept-edits" : input.permissionMode;
   return ["--input-format", "stream-json", "--output-format", "stream-json", "--sandbox",
     "--disable-slash-commands", "--settings", settings,
+    ...(input.attachments ? ["--add-dir", input.attachments.directory] : []),
     ...(mode === "auto" || mode === "accept-edits" || mode === "plan" ? ["--mode", mode] : []),
     ...(input.session ? ["--conversation", input.session.sessionId] : []),
     ...(input.model ? ["--model", input.model] : []),
@@ -70,7 +73,8 @@ export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
     if (!turn) {
       id = native.conversation_id;
       turn = beginRecordedTurn("antigravity", { sessionId: id, cwd: input.cwd,
-        text: input.text, session: input.session, model: input.model });
+        text: input.historyText ?? input.text, attachments: input.attachments?.names,
+        session: input.session, model: input.model });
       input.onNativeSession?.(id);
     }
     let confirmsActivity = false;

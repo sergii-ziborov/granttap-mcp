@@ -10,7 +10,7 @@ type ToolFactory = (prefix: string, write: (entry: ActivityEntry) => void) => { 
 
 /** Preserve the visible part of a provider execution independently of its native conversation store. */
 export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId: string; cwd: string; text: string;
-  session?: SessionInfo; model?: string }, buildTools?: ToolFactory) {
+  session?: SessionInfo; model?: string; attachments?: string[] }, buildTools?: ToolFactory) {
   const previous = readConversation(input.sessionId, provider);
   if (previous && !sameConversationWorkspace(previous, input.cwd)) throw new Error("Conversation history belongs to another workspace");
   const now = Date.now(), turn = randomUUID(), base = input.session ?? previous?.session;
@@ -23,7 +23,8 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
   } };
   writeConversation(record, provider);
   appendConversationEntry(input.sessionId, { id: `${provider}-turn:${turn}:user`, kind: "user",
-    text: input.text.slice(0, 64_000), createdAt: now }, provider);
+    text: input.text.slice(0, 64_000), createdAt: now,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}) }, provider);
   let response = "", timer: NodeJS.Timeout | undefined, finished = false, segment = 0;
   const change = (apply: (current: ConversationRecord) => void) => {
     const current = readConversation(input.sessionId, provider);

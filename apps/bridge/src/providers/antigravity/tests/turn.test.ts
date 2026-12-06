@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -54,6 +54,8 @@ test("normal task routes open, persist, page and continue the exact Antigravity 
     rmSync(root, { recursive: true, force: true });
   });
   writeFileSync(exe, `#!/usr/bin/env node
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const args = process.argv.slice(2);
 const resumed = args.includes("--conversation");
 const id = ${JSON.stringify(id)};
@@ -69,7 +71,13 @@ process.stdin.on("end", () => {
     return;
   }
   const expected = resumed ? "Synthetic follow-up" : "Synthetic new task";
-  if (prompt.message.content !== expected || args.includes(expected) || !args.includes("--sandbox")
+  const attachmentDirectory = args[args.indexOf("--add-dir") + 1];
+  const name = resumed ? "follow up.txt" : "Pasted text 1.md";
+  const file = join(attachmentDirectory, "1-" + name);
+  if (typeof prompt.message.content !== "string" || !prompt.message.content.startsWith(expected + "\\n\\n")
+    || !prompt.message.content.includes(file) || readFileSync(file, "utf8") !== "Attachment fixture"
+    || args.filter(arg => arg === "--add-dir").length !== 1 || args.includes("--dangerously-skip-permissions")
+    || args.includes(expected) || !args.includes("--sandbox")
     || args[args.indexOf("--model") + 1] !== "gemini-4-neon"
     || args[args.indexOf("--mode") + 1] !== (resumed ? "accept-edits" : "auto")
     || args[args.indexOf("--effort") + 1] !== (resumed ? "low" : "high")
@@ -81,8 +89,11 @@ process.stdin.on("end", () => {
     usage:{total_tokens: resumed ? 20 : 10}}}));
 });
 `, { mode: 0o755 });
+  const attachment = (name: string, mimeType: string) => [{ name, mimeType,
+    data: Buffer.from("Attachment fixture").toString("base64") }];
   const opened: string[] = [];
-  const result = await createAntigravitySession("Synthetic new task", workspace, 10_000, [], "gemini-4-neon", "first",
+  const result = await createAntigravitySession("Synthetic new task", workspace, 10_000,
+    attachment("Pasted text 1.md", "text/markdown"), "gemini-4-neon", "first",
     "high", native => opened.push(native), "auto");
   assert.deepEqual(result, { ok: true, sessionId: id, text: "Synthetic new task done" });
   assert.deepEqual(opened, [id]);
@@ -92,12 +103,15 @@ process.stdin.on("end", () => {
   assert.equal(session.tokensSession, 10);
   assert.equal(readTranscriptHistory(session)?.entries.at(-1)?.kind, "final");
 
-  const resumed = await deliverToSession(session, "Synthetic follow-up", 10_000, [],
+  const resumed = await deliverToSession(session, "Synthetic follow-up", 10_000, attachment("follow up.txt", "text/plain"),
     { permissionMode: "acceptEdits", effort: "low" });
   assert.deepEqual(resumed, { ok: true, sessionId: id, text: "Synthetic follow-up done" });
   const entries = readTranscriptHistory(session)?.entries ?? [];
   assert.deepEqual(entries.filter(row => row.kind === "user").map(row => row.text),
     ["Synthetic new task", "Synthetic follow-up"]);
+  assert.deepEqual(entries.filter(row => row.kind === "user").map(row => row.attachments),
+    [["Pasted text 1.md"], ["follow up.txt"]]);
+  assert.deepEqual(readdirSync(join(root, "state", "workspaces", "message-attachments")), []);
   assert.equal(scanSessions().sessions.find(row => row.sessionId === id)?.tokensSession, 30);
 
   const denied = await deliverToSession(session, "Synthetic approval denial", 10_000, [], { permissionMode: "auto" });

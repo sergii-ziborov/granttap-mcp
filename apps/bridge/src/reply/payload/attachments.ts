@@ -6,7 +6,8 @@ import type { ReplyResult } from "./types";
 import { configDir } from '../../config';
 import { retryPrelaunch } from '../prelaunch';
 
-type PreparedAttachments = { prompt: string; claudePrompt: string; images: string[] };
+export type StagedAttachments = { directory: string; names: string[] };
+export type PreparedAttachments = { prompt: string; claudePrompt: string; images: string[]; staged?: StagedAttachments };
 
 function attachmentWorkspace(configRoot: string): string {
   return resolve(configRoot, 'workspaces', 'message-attachments');
@@ -33,6 +34,7 @@ export async function withAttachments(
       prompt: `${text || "Please inspect the attached content."}${documentNote}`,
       claudePrompt: `${text || "Please inspect the attached content."}${claudeNote}`,
       images: files.filter((file) => file.image).map((file) => file.path),
+      staged: { directory, names: files.map((file) => file.name) },
     });
     retained = result.delivery === 'native' && files.length > 0;
     return result;
