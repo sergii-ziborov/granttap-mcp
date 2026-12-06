@@ -18,7 +18,7 @@ export function executableOf(row: Pick<ProcessRow, "command" | "executable">): s
 }
 
 function leafOf(path: string): string {
-  return path.split("/").pop() ?? path;
+  return path.split(/[\\/]/).pop() ?? path;
 }
 
 /** What to call a process: the executable's own name, wherever it lives. */
@@ -40,15 +40,21 @@ function isDesktopAppHelper(path: string): boolean {
 function argumentsOf(row: Pick<ProcessRow, "command" | "executable">): string[] {
   const command = row.command.trim();
   const executable = row.executable?.trim();
-  if (executable && command.startsWith(executable)) {
-    return command.slice(executable.length).trim().split(/\s+/).filter(Boolean);
+  if (process.platform !== "win32" && !executable?.includes("\\")) {
+    return executable && command.startsWith(executable)
+      ? command.slice(executable.length).trim().split(/\s+/).filter(Boolean)
+      : command.split(/\s+/).slice(1);
   }
-  return command.split(/\s+/).slice(1);
+  const prefix = executable && [`"${executable}"`, executable].find((value) =>
+    command === value || command.startsWith(value + " "));
+  const args = prefix ? command.slice(prefix.length).trim() : command;
+  const tokens = (args.match(/"[^"]*"|\S+/g) ?? []).map((token) => token.replace(/^"|"$/g, ""));
+  return prefix ? tokens : tokens.slice(1);
 }
 
 function agentForRow(row: Pick<ProcessRow, "command" | "executable">): string | undefined {
   const executable = executableOf(row);
-  const leaf = leafOf(executable).toLowerCase();
+  const leaf = leafOf(executable).toLowerCase().replace(/\.exe$/, "");
   if (!leaf || isDesktopAppHelper(executable) || isDesktopAppHelper(row.command)) return undefined;
   for (const [agent, executables] of AGENT_EXECUTABLES) {
     if (executables.includes(leaf)) return agent;

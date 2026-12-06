@@ -164,6 +164,7 @@ const ENV_CHUNK = 64;
 
 export const readSessionEnvironment: EnvironmentReader = async (pids) => {
   const out = new Map<number, string>();
+  if (process.platform === "win32") return out;
   for (let index = 0; index < pids.length; index += ENV_CHUNK) {
     const chunk = pids.slice(index, index + ENV_CHUNK);
     try {

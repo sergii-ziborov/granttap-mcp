@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ProcessRow } from "./process-sampler";
+import { sampleWindowsProcessRows } from "./windows-process-reader";
 
 const run = promisify(execFile);
 
@@ -86,6 +87,7 @@ export function withCommandLines(rows: readonly ProcessRow[], commands: Readonly
  */
 export async function sampleProcessRows(): Promise<ProcessRow[]> {
   try {
+    if (process.platform === "win32") return await sampleWindowsProcessRows();
     const [{ stdout: executables }, { stdout: commands }] = await Promise.all([
       run("ps", ["-Ao", "pid=,ppid=,pcpu=,rss=,time=,etime=,comm="], { encoding: "utf8", maxBuffer: 4_000_000, timeout: 5_000 }),
       run("ps", ["-Ao", "pid=,command="], { encoding: "utf8", maxBuffer: 4_000_000, timeout: 5_000 }),
