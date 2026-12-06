@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -10,6 +11,9 @@ import { beginDelivery } from '../../delivery';
 import { ATTACHMENT_MISSING_ERROR } from '../../../../../packages/protocol/schema';
 import { peekAttachment, storeAttachment } from '../../delivery/attachment-store';
 import { resolveTaskOriginJob, TaskOriginRegistry } from '../index';
+import { inspectRepository } from '../../mesh/catalog';
+import { computerId } from '../../mesh/identity/computer';
+import { localMeshStore, resetLocalMeshStore } from '../../mesh/local-remote/local';
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'granttap-origin-creation-'));
@@ -204,4 +208,55 @@ test('an interrupted new task lease cannot acknowledge a redelivery before valid
   assert.equal(beginDelivery(f.message.messageId), 'started');
   assert.equal(await handleInboundUserMessage(f.client as never, f.message, async () => {}, 'controller'), false);
   assert.deepEqual(f.said, []);
+});
+
+
+test('a phone task with Markdown starts from a subfolder of its bound checkout', async t => {
+  const f = fixture(t);
+  const root = join(f.root, 'repo'), cwd = join(root, 'docs');
+  const unrelatedCheckout = join(f.root, 'other-checkout');
+  const remote = 'https://github.com/example/phone-task-fixture.git';
+  for (const directory of [cwd, unrelatedCheckout]) mkdirSync(directory, { recursive: true });
+  for (const checkout of [root, unrelatedCheckout]) {
+    execFileSync('git', ['init', '-q', checkout]);
+    execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', remote]);
+  }
+  resetLocalMeshStore();
+  t.after(resetLocalMeshStore);
+  const repository = inspectRepository(root);
+  const store = localMeshStore(), endpoint = computerId(), projectId = 'bound-project';
+  store.upsertProject({ projectId, name: 'Fixture', canonicalRepositoryId: repository.canonicalRepositoryId, createdAt: 1 });
+  store.upsertBinding({ bindingId: 'local-binding', projectId, endpointId: endpoint, available: true,
+    localPathHint: repository.root, repositoryId: repository.canonicalRepositoryId, displayName: 'Fixture' });
+
+  const binary = join(f.root, 'codex.cjs'), marker = join(f.root, 'launched');
+  const note = '# File from the phone';
+  writeFileSync(binary, `#!${process.execPath}
+const fs = require('node:fs');
+const input = fs.readFileSync(0, 'utf8');
+const file = input.split('Pasted text 1.md: ')[1]?.trim();
+if (!file || fs.readFileSync(file, 'utf8') !== ${JSON.stringify(note)} || process.cwd() !== ${JSON.stringify(realpathSync(cwd))}) {
+  process.exit(1);
+}
+fs.appendFileSync(${JSON.stringify(marker)}, 'launch\\n');
+for (const event of [{type:'thread.started',thread_id:'bound-native'}, {type:'turn.started'},
+  {type:'item.completed',item:{type:'agent_message',text:'Read the file'}}, {type:'turn.completed'}]) {
+  console.log(JSON.stringify(event));
+}
+`, { mode: 0o755 });
+  const previous = process.env.GRANTTAP_CODEX_BIN;
+  process.env.GRANTTAP_CODEX_BIN = binary;
+  t.after(() => {
+    if (previous == null) delete process.env.GRANTTAP_CODEX_BIN;
+    else process.env.GRANTTAP_CODEX_BIN = previous;
+  });
+  const attachments = [{ name: 'Pasted text 1.md', mimeType: 'text/markdown', data: Buffer.from(note).toString('base64') }];
+  const wrong = { ...f.message, messageId: 'other', taskOriginId: 'other', cwd: unrelatedCheckout, projectId, attachments };
+  assert.equal(await handleUserMessage(f.client as never, wrong, undefined, 'controller'), 'rejected');
+  assert.equal(existsSync(marker), false, 'the same remote does not authorize another checkout');
+
+  const original = { ...f.message, cwd, projectId, attachments };
+  assert.equal(await handleUserMessage(f.client as never, original, undefined, 'controller'), 'accepted');
+  assert.deepEqual(f.registry.lookup(f.scope, 'codex', projectId), { state: 'ready', sessionId: 'bound-native', projectId });
+  assert.equal(readFileSync(marker, 'utf8'), 'launch\n');
 });

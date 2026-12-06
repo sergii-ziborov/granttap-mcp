@@ -57,16 +57,20 @@ export function evaluateCreateTask(input: {
   const endpoint = input.localEndpointId ?? computerId();
   const store = localMeshStore();
   const requestedProjectId = input.projectId?.trim();
-  // The Mesh composer offers folders this computer registered for the Project.
-  // Its agent choice is free, so one that never ran there is not a stranger.
-  const known = (requestedProjectId && store.hasLocalBinding(requestedProjectId, input.cwd, endpoint))
-    || [...scanSessions().sessions, ...scanSessionHistory()].some((session) =>
-      (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
-  if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
   const repository = inspectRepository(input.cwd);
+  const binding = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
+  // The phone may remember a working directory inside the registered checkout.
+  // Its Git root must match the binding; a second checkout with the same remote does not qualify.
+  const boundCheckout = requestedProjectId && binding?.projectId === requestedProjectId && binding.available
+    && (binding.localPathHint === input.cwd
+      || (repository.worktree !== undefined && binding.localPathHint === repository.root));
+  const sessions = scanSessions().sessions;
+  const known = boundCheckout || [...sessions, ...scanSessionHistory()].some((session) =>
+    (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
+  if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
   const resolved = resolveCreateTaskProject({
     requestedProjectId: input.projectId,
-    endpointBinding: store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint),
+    endpointBinding: binding,
     inferredProjectId: store.projectIdForRepository(repository.canonicalRepositoryId, endpoint),
   });
   if (!resolved.ok) return resolved;
@@ -77,7 +81,6 @@ export function evaluateCreateTask(input: {
     if (!(error instanceof ExecutionPolicyStoreError)) throw error;
     return { ok: false, reason: "policy_unavailable", detail: DETAILS.policy_unavailable };
   }
-  const sessions = scanSessions().sessions;
   const catalog = input.agent === "antigravity" ? catalogFromEndpoint(endpoint, sessions) : catalogFromSessions(endpoint, sessions);
   const admitted = admitNewTask({
     policy,
