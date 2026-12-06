@@ -11,7 +11,7 @@
 import { basename } from "node:path";
 import type { SessionInfo, SessionStopped } from "../../../../../../../packages/protocol/schema";
 import { ts } from "../../../support/common";
-import { visibleCodexAssistantText } from "../assistant-text";
+import { visibleCodexAssistantText } from "../activity/assistant-text";
 
 /** The same hour after which a limited chat is shown as simply idle (`claude/turn-state/waits.ts`). */
 export const LIMIT_STALE_MS = 3_600_000;

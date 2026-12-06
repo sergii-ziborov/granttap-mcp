@@ -16,16 +16,17 @@ const arguments_ = { meshEvent: { projectId: "project-pretool", taskId: "task-pr
   eventType: "TASK_PROGRESS", payload: { summary: "Checking the release" } }, operationId: "pretool-scope" };
 
 async function fixture(t: TestContext) {
-  const previous = process.env.GRANTTAP_CONFIG_DIR;
-  const claudeSession = process.env.CLAUDE_CODE_SESSION_ID;
   const root = await mkdtemp(join(tmpdir(), "granttap-codex-pretool-"));
   const nativeRoots = ["GRANTTAP_CODEX_DIR", "GRANTTAP_CODEX_SESSIONS_DIR", "GRANTTAP_CLAUDE_PROJECTS_DIR",
     "GRANTTAP_CURSOR_TRANSCRIPTS_DIR", "GRANTTAP_CURSOR_STATE_DB", "GRANTTAP_GROK_DIR", "GRANTTAP_GROK_SESSIONS_DIR"];
-  const nativeBefore = nativeRoots.map(key => process.env[key]);
+  const hostSessions = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GROK_SESSION_ID"];
+  const fixtureKeys = ["GRANTTAP_CONFIG_DIR", ...nativeRoots, ...hostSessions];
+  const previous = fixtureKeys.map(key => process.env[key]);
   for (const key of nativeRoots) process.env[key] = join(root, key);
   const relay = await forwardingRelay();
   process.env.GRANTTAP_CONFIG_DIR = root;
-  delete process.env.CLAUDE_CODE_SESSION_ID;
+  // The in-memory server represents a fresh host, even when a real coding chat starts the test.
+  for (const key of hostSessions) delete process.env[key];
   resetRelay();
   resetLocalMeshStore();
   saveConfig(machineConfigPath(), createPairing(relay.url).machineCfg);
@@ -40,13 +41,9 @@ async function fixture(t: TestContext) {
   t.after(async () => {
     resetRelay();
     resetLocalMeshStore();
-    if (previous === undefined) delete process.env.GRANTTAP_CONFIG_DIR;
-    else process.env.GRANTTAP_CONFIG_DIR = previous;
-    if (claudeSession === undefined) delete process.env.CLAUDE_CODE_SESSION_ID;
-    else process.env.CLAUDE_CODE_SESSION_ID = claudeSession;
-    nativeRoots.forEach((key, i) => {
-      if (nativeBefore[i] === undefined) delete process.env[key];
-      else process.env[key] = nativeBefore[i];
+    fixtureKeys.forEach((key, i) => {
+      if (previous[i] === undefined) delete process.env[key];
+      else process.env[key] = previous[i];
     });
     await relay.close();
     await rm(root, { recursive: true, force: true });
@@ -67,7 +64,7 @@ test("an allowed Codex MCP call gets its Mesh scope without a PermissionRequest"
   const client = await connectInMemory(createGrantTapServer());
   t.after(() => client.close());
   const result = await client.callTool({ name: "notify", arguments: arguments_ });
-  assert.notEqual(result.isError, true);
+  assert.notEqual(result.isError, true, textResult(result));
   const uri = /granttap:\/\/mesh\/[A-Za-z0-9_-]{43}/.exec(textResult(result))?.[0];
   assert.ok(uri, "PreToolUse alone must bind a normally allowed MCP call to this chat");
   const resource = await client.readResource({ uri });

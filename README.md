@@ -810,11 +810,9 @@ running. Setup installs it after the QR has written the pairing, so it starts
 with a pairing to run. When it cannot be installed, setup reports
 `Background helper  Needs attention` and says why, and the connection card says
 it under the QR; a run from npm's temporary `npx` cache is the usual reason on
-Linux. Task
-Scheduler gives a task no environment of its own, so the Windows helper runs
-without the primary-monitor flag the LaunchAgent and the systemd unit set: it
-shares the chat-catalog lease with the chats' MCP servers instead of taking it
-from them.
+Linux. The dedicated Windows helper takes the catalog lease from MCP servers
+running inside individual chats. It publishes the computer's catalog and
+measures agent process load from Windows process records.
 
 Setup also prepares the separately distributed GrantTap Engine, which Graph,
 Health and Project Governance need. It installs the release pinned for this

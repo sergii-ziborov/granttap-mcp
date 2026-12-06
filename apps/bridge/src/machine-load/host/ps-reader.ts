@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ProcessRow } from "./process-sampler";
-import { sampleWindowsProcessRows } from "./windows-process-reader";
+import { sampleWindowsProcessRows } from "./windows-processes";
 
 const run = promisify(execFile);
 

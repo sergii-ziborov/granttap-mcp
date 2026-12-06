@@ -2,4 +2,4 @@ export * from "./shared";
 export * from "./scan";
 export { parseCodexFile } from "./parse";
 export * from "./activity";
-export { isBrowserCompletionNotice } from "./assistant-text";
+export { isBrowserCompletionNotice } from "./activity/assistant-text";

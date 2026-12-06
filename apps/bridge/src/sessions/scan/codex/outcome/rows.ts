@@ -11,7 +11,7 @@ import { basename } from "node:path";
 import type { ActivityEntry } from "../../../../../../../packages/protocol/schema";
 import { pushEntry, type PushEntryInput } from "../../../support/activity-helpers";
 import { providerSentence, stopReason, stoppedText } from "./index";
-import { visibleCodexAssistantText } from "../assistant-text";
+import { visibleCodexAssistantText } from "../activity/assistant-text";
 
 /** Per turn: items waiting for their older message, answers shown, and whether the turn's start was read. */
 type TurnMemo = { held: Map<string, PushEntryInput>; shown: Set<string>; started?: boolean };

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { win32 } from "node:path";
 import { promisify } from "node:util";
-import type { ProcessRow } from "./process-sampler";
+import type { ProcessRow } from "../process-sampler";
 
 const run = promisify(execFile);
 

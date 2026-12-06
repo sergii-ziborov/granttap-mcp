@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { attributeProcesses } from "../../apps/bridge/src/machine-load/host/process-sampler";
-import { createWindowsProcessSampler } from "../../apps/bridge/src/machine-load/host/windows-process-reader";
+import { createWindowsProcessSampler } from "../../apps/bridge/src/machine-load/host/windows-processes";
 
 test("Windows agents and their descendants contribute process counts and load", () => {
   const codex = String.raw`C:\Program Files\Codex\codex.exe`;

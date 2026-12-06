@@ -26,7 +26,7 @@ import { createCodexLineageCalls, promptLead, type LineageCalls, type LineageFac
 import { observeCodexOutcome, stoppedFields, stoppedText, withCurrentLimit, type CodexOutcome } from './outcome';
 import { pictureSavedText, savedPictures } from '../../../helper-runs/pictures/chats';
 import { addTokenHour, createTokenHours, tokenHourRows, type TokenHours } from '../../token-usage';
-import { visibleCodexAssistantText } from './assistant-text';
+import { visibleCodexAssistantText } from './activity/assistant-text';
 
 type CodexParseState = {
   sessionId: string;

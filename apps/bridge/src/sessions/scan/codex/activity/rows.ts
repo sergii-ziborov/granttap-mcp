@@ -10,7 +10,7 @@ import type { RecordedFileChange } from "../../../../transcript-history/changes"
 import type { ToolCallDetail } from "../../../../transcript-history/tool-details";
 import { codexQuestionText } from '../../../../codex-questions';
 import { appendCodexOutcomeRow, noteCodexMessage } from '../outcome/rows';
-import { isBrowserCompletionNotice } from '../assistant-text';
+import { isBrowserCompletionNotice } from './assistant-text';
 
 function codexToolInput(payload: any): unknown {
   const input = payload.arguments ?? payload.input ?? payload.action;
