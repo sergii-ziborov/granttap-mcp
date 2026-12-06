@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, stat, utimes, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { LEADERSHIP_TTL_MS, monitorLeadership } from "../../../apps/bridge/src/monitor/support/leadership";
+import { isPrimaryRuntimeMonitor, LEADERSHIP_TTL_MS, monitorLeadership } from "../../../apps/bridge/src/monitor/support/leadership";
 import { providerProcessEnvironment } from "../../../apps/bridge/src/reply/process";
 
 async function configured(t: { after: (fn: () => void) => void }): Promise<string> {
@@ -81,6 +81,18 @@ test("the persistent primary replaces a per-chat publisher without killing it", 
   assert.equal(peer.acquire(), false, "the previous owner becomes a follower on its next tick");
   assert.equal(primary.acquire(), true);
   primary.release();
+});
+
+test("the scheduled Windows monitor takes over after a per-chat publisher started first", async (t) => {
+  const root = await configured(t);
+  const perChat = monitorLeadership();
+  assert.equal(perChat.acquire(), true);
+  const windowsMonitor = monitorLeadership(Date.now, () => {}, () => true, isPrimaryRuntimeMonitor("win32"));
+  t.after(() => { windowsMonitor.release(); perChat.release(); });
+
+  assert.equal(windowsMonitor.acquire(), true);
+  assert.match(await readFile(join(root, "monitor.lock"), "utf8"), /:installed-.*:primary$/);
+  assert.equal(perChat.acquire(), false);
 });
 
 test("a departed primary does not silence the next one for a whole lease", async (t) => {

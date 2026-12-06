@@ -16,6 +16,7 @@ import { meshSnapshotsAsync } from "../../mesh/runtime";
 import { publishedCatalog } from "../../session-catalog";
 import { recoverLocalGraphBindings } from "../../mesh/runtime/graph/binding-sync";
 import { startSessionMonitor } from "../../monitor";
+import { isPrimaryRuntimeMonitor } from "../../monitor/support/leadership";
 import { controllerPeerGate, controllerRelayOptions } from "../../pairing/controllers";
 import { applyNetworkRoute } from "../../device-network/settings";
 import { startEndpointPublisher } from "../../device-network/directory";
@@ -68,7 +69,7 @@ try {
     replayPath: join(configDir(), `replay-${cfg.room}.json`),
     ...controllerRelayOptions(cfg),
   });
-  monitor = startSessionMonitor(client, { primary: process.env.GRANTTAP_MONITOR_PRIMARY === "1", config: cfg });
+  monitor = startSessionMonitor(client, { primary: isPrimaryRuntimeMonitor(), config: cfg });
   // Runs the previous monitor left running hold their chats before any queued message is started.
   registerLateResults(client);
   stopAdoption = adoptSurvivingRuns({ connected: () => client.isConnected,

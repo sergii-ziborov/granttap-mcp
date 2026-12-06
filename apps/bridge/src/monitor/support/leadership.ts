@@ -35,6 +35,11 @@ const INSTALLED = "installed-";
 
 export type MonitorLeadership = { acquire: () => boolean; release: () => void };
 
+/** The dedicated Windows scheduler runs the internal monitor without a service environment. */
+export function isPrimaryRuntimeMonitor(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "win32" || process.env.GRANTTAP_MONITOR_PRIMARY === "1";
+}
+
 function tryAcquireLock(input: {
   path: string;
   token: string;
