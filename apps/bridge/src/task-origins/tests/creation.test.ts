@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
+import { handleInboundUserMessage } from '../../monitor/message-delivery';
+import { beginDelivery } from '../../delivery';
 import { ATTACHMENT_MISSING_ERROR } from '../../../../../packages/protocol/schema';
 import { peekAttachment, storeAttachment } from '../../delivery/attachment-store';
 import { resolveTaskOriginJob, TaskOriginRegistry } from '../index';
@@ -97,7 +99,7 @@ test('an unclaimed creation releases its reservation, while a workspace failure 
     'the rejection receipt carries the same reason');
 });
 
-test('a new task keeps its uploaded file when the computer cannot record the first start attempt', async t => {
+test('a new task automatically retries a storage failure before launch with its original file', async t => {
   const f = fixture(t);
   const binary = join(f.root, 'codex.cjs'), launched = join(f.root, 'launches');
   const note = 'Original synthetic document';
@@ -122,10 +124,13 @@ for (const event of [{type:'thread.started',thread_id:'native-file-retry'}, {typ
   assert.ok(storeAttachment({ type: 'user.attachment', ...ref, data: Buffer.from(note).toString('base64'),
     createdAt: Date.now() }, f.client.room));
   const original = { ...f.message, attachmentRefs: [ref] };
-  await assert.rejects(handleUserMessage(f.client as never, original,
-    async () => { throw Object.assign(new Error('Temporary disk pressure'), { code: 'ENOSPC' }); }, 'controller'));
-  assert.equal(existsSync(launched), false);
-  assert.equal(await handleUserMessage(f.client as never, original, async () => {}, 'controller'), 'accepted');
+  let claims = 0;
+  const outcome = await handleUserMessage(f.client as never, original, async () => {
+    assert.equal(existsSync(launched), false, 'the provider only starts after a recorded claim');
+    if (++claims === 1) throw Object.assign(new Error('Temporary disk pressure'), { code: 'ENOSPC' });
+  }, 'controller');
+  assert.equal(outcome, 'accepted');
+  assert.equal(claims, 2, 'the original delivery retries even when the phone sends nothing else');
   assert.equal(f.registry.lookup(f.scope, 'codex').sessionId, 'native-file-retry');
   assert.equal(readFileSync(launched, 'utf8'), 'launch\n');
   assert.equal(peekAttachment(ref.attachmentId, f.client.room), undefined);
@@ -191,4 +196,12 @@ test('a new task refused before it starts tells the phone, fails its follow-ups,
   assert.equal(f.registry.lookup(f.scope, 'codex').state, 'failed', 'a second refusal changes nothing');
   assert.equal(f.registry.begin(f.scope, { ...f.message, attachments: [], retryId: 'retry-1' }).state, 'started',
     'a retry from the phone starts afresh, whatever it now carries');
+});
+
+
+test('an interrupted new task lease cannot acknowledge a redelivery before validation', async t => {
+  const f = fixture(t);
+  assert.equal(beginDelivery(f.message.messageId), 'started');
+  assert.equal(await handleInboundUserMessage(f.client as never, f.message, async () => {}, 'controller'), false);
+  assert.deepEqual(f.said, []);
 });

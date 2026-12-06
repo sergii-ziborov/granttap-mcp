@@ -9,7 +9,8 @@ const pending = new Map<string, Set<AbortController>>();
 export const STOPPED_ERROR = 'Stopped: the chat was paused from the phone.';
 
 /** Attempt may fail only before the provider was created. Never use this around a provider turn. */
-export async function retryPrelaunch<T>(attempt: () => T | Promise<T>, timeoutMs: number, key?: string): Promise<T> {
+export async function retryPrelaunch<T>(attempt: () => T | Promise<T>, timeoutMs: number,
+  key?: string, onWait?: (reason: string) => void): Promise<T> {
   const deadline = Date.now() + Math.min(timeoutMs, 30 * 60_000);
   const survivor = currentSurvivor();
   key = survivor?.key ?? key;
@@ -20,7 +21,8 @@ export async function retryPrelaunch<T>(attempt: () => T | Promise<T>, timeoutMs
     for (;;) {
       try { return await attempt(); }
       catch (error) {
-        const code = (error as NodeJS.ErrnoException | undefined)?.code;
+        const problem = error as (NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException }) | undefined;
+        const code = problem?.code ?? problem?.cause?.code;
         const reason = code && Object.hasOwn(resourceReasons, code) ? resourceReasons[code] : undefined;
         if (!reason) throw error;
         const exhausted = () => new Error(`The agent could not start because ${reason}.`, { cause: error });
@@ -30,7 +32,7 @@ export async function retryPrelaunch<T>(attempt: () => T | Promise<T>, timeoutMs
           waiting.add(controller);
           pending.set(key, waiting);
         }
-        if (waitMs === 5_000) survivor?.onResourceWait?.(reason);
+        if (waitMs === 5_000) (onWait ?? survivor?.onResourceWait)?.(reason);
         await waitForRetry(waitMs, controller.signal);
         if (controller.signal.aborted) throw new Error(STOPPED_ERROR);
         if (Date.now() >= deadline) throw exhausted();

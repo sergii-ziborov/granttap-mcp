@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import fs from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -48,4 +50,33 @@ test("delivery ledger makes phone retries idempotent and expires old ids", async
   acknowledgeProcessingDelivery("message-d", now + 3);
   assert.equal(processingDeliveryAcknowledged("message-d"), false);
   assert.equal(hasAcceptedDelivery("message-d", now + 3), true);
+});
+
+
+test("an interrupted ledger write preserves earlier receipts and leaves no partial file", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "granttap-delivery-atomic-"));
+  const previous = process.env.GRANTTAP_CONFIG_DIR;
+  process.env.GRANTTAP_CONFIG_DIR = directory;
+  t.after(async () => {
+    if (previous == null) delete process.env.GRANTTAP_CONFIG_DIR;
+    else process.env.GRANTTAP_CONFIG_DIR = previous;
+    await rm(directory, { recursive: true, force: true });
+  });
+  completeDelivery("earlier-delivery");
+  const write = fs.writeFileSync;
+  const failed = t.mock.method(fs, "writeFileSync", ((file, data, options) => {
+    write(file, typeof data === "string" ? data.slice(0, 8) : data, options);
+    throw Object.assign(new Error("Synthetic storage failure"), { code: "ENOSPC" });
+  }) as typeof write);
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => beginDelivery("interrupted-delivery"), { code: "ENOSPC" });
+    assert.equal(hasAcceptedDelivery("earlier-delivery"), true);
+    assert.deepEqual(await readdir(directory), ["delivery-ledger.json"]);
+  } finally {
+    failed.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(beginDelivery("interrupted-delivery"), "started");
+  assert.equal(beginDelivery("earlier-delivery"), "completed");
 });

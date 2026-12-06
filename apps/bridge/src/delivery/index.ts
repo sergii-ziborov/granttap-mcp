@@ -1,5 +1,6 @@
 /** Persistent idempotency ledger for phone messages and their delivery receipts. */
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configDir } from "../config";
 
@@ -58,8 +59,15 @@ function save(records: Record<string, DeliveryRecord>, now: number): void {
     .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
     .slice(0, LIMIT));
   mkdirSync(configDir(), { recursive: true });
-  writeFileSync(deliveryLedgerPath(), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(deliveryLedgerPath(), 0o600);
+  const path = deliveryLedgerPath();
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { flag: 'wx', mode: 0o600, flush: true });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { rmSync(temporary, { force: true }); } catch { /* Preserve the original write error. */ }
+    throw error;
+  }
 }
 
 /** Only validated provider work may emit a non-terminal processing receipt. */

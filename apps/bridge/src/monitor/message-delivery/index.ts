@@ -5,6 +5,9 @@ import { abandonDelivery, beginDelivery, completeDelivery,
   rejectCompletedDelivery } from "../../delivery";
 import { sendDeliveryReceipt } from "../handlers/receipts";
 import { handleUserMessage } from "../handlers/user-message";
+import { retryPrelaunch } from "../../reply/prelaunch";
+import { newTaskDeliveryKey } from "../../reply";
+import { PHONE_RUN_LIMIT_MS } from "./acceptance";
 import { queuedForMessage } from "../../task-dispatch/worker/queue-depth";
 
 /** Receipts acknowledge durable receipt, while the correlated response is terminal. */
@@ -16,15 +19,23 @@ export async function handleInboundUserMessage(
 ): Promise<boolean> {
   if (payload.requestId) return false;
   let deliveryStarted = false;
-  if (payload.messageId) {
-    const state = beginDelivery(payload.messageId, Date.now(), payload.sessionId && peerPublicKey
-      ? { room: client.room, sessionId: payload.sessionId, peerPublicKey } : undefined);
+  const messageId = payload.messageId;
+  if (messageId) {
+    const { sessionId } = payload;
+    const reserve = () => beginDelivery(messageId, Date.now(), sessionId && peerPublicKey
+      ? { room: client.room, sessionId, peerPublicKey } : undefined);
+    const state = sessionId ? reserve() : await retryPrelaunch(reserve, PHONE_RUN_LIMIT_MS,
+      newTaskDeliveryKey(payload.agent ?? 'codex', messageId));
     if (state !== "started") {
-      if (state === "completed" || processingDeliveryAcknowledged(payload.messageId)) {
-        const failure = completedDeliveryFailure(payload.messageId);
-        void sendDeliveryReceipt(client, payload.messageId, failure ? 'rejected' : 'accepted',
+      const acknowledged = processingDeliveryAcknowledged(messageId);
+      // A crash or disk error can leave an unvalidated new-task lease behind.
+      // Keep the relay copy available until validation really succeeds.
+      if (!sessionId && state === "processing" && !acknowledged) return false;
+      if (state === "completed" || acknowledged) {
+        const failure = completedDeliveryFailure(messageId);
+        void sendDeliveryReceipt(client, messageId, failure ? 'rejected' : 'accepted',
           failure, payload.sessionId, peerPublicKey, peerPublicKey && payload.sessionId
-            ? deliveryReceiptStatus(payload.messageId, { room: client.room, peerPublicKey,
+            ? deliveryReceiptStatus(messageId, { room: client.room, peerPublicKey,
               sessionId: payload.sessionId })?.agentActivityAt : undefined);
       }
       return true;

@@ -13,6 +13,7 @@ import {
   createCursorSession,
   createGrokSession,
   deliverToSession,
+  newTaskDeliveryKey,
   type ReplyResult,
 } from "../../reply";
 import { evaluateCreateTask } from "../../mesh/tasks/create-task";
@@ -26,6 +27,7 @@ import { refuseNewTask } from "../message-delivery/new-task-refusal";
 import { reportMessageAgentActivity } from '../message-delivery/activity';
 import { ACCEPTANCE_WINDOW_MS, acceptWhenStarted, PHONE_RUN_LIMIT_MS } from "../message-delivery/acceptance";
 import { chatReplyHandle, newTaskHandle, sentMessage, settleChatReply, settleNewTask } from "../message-delivery/late-results";
+import { retryPrelaunch } from "../../reply/prelaunch";
 import { withSurvivor } from "../../reply/survival";
 import { lineageAgent } from "../../started-by/headless";
 import { rememberStartedLinks } from "../../started-by/links";
@@ -40,6 +42,10 @@ function resourceWaitNotice(messageId: string | undefined, say: (text: string) =
   };
 }
 
+const providerNames = {
+  claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
+};
+
 async function startNewAgentTask(input: {
   client: RelayClient;
   message: UserMessage;
@@ -49,11 +55,9 @@ async function startNewAgentTask(input: {
   peerPublicKey?: string;
   queuedBehind?: () => number;
 }): Promise<"accepted" | "rejected"> {
-  const { client, message, say } = input;
+  const { client, message, say, origin } = input;
   const agent = message.agent ?? "codex";
-  const displayName = {
-    claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
-  }[agent];
+  const displayName = providerNames[agent];
   const refuse = (reason: string) => refuseNewTask({ client, message, displayName, reason, say,
     origin: input.origin, peerPublicKey: input.peerPublicKey });
   if (loadRuntimeConfig().providerSettings[agent] === false) return refuse(`${displayName} is disabled in GrantTap Settings.`);
@@ -74,7 +78,9 @@ async function startNewAgentTask(input: {
       return "rejected";
     }
   }
-  const resolved = prepareTaskAttachments(message, client.room);
+  const wait = resourceWaitNotice(message.messageId, text => say(text, undefined, true, "status"));
+  const retryKey = newTaskDeliveryKey(agent, message.messageId);
+  const resolved = await retryPrelaunch(() => prepareTaskAttachments(message, client.room), PHONE_RUN_LIMIT_MS, retryKey, wait);
   if (!resolved.ok) {
     if (!message.messageId) return refuse(ATTACHMENT_MISSING_ERROR);
     // The phone has the original bytes and can retry this transport attempt.
@@ -83,15 +89,15 @@ async function startNewAgentTask(input: {
       input.peerPublicKey);
     return 'rejected';
   }
-  const admission = input.origin?.registry.begin(input.origin.scope,
-    { ...message, attachments: resolved.attachments, attachmentRefs: undefined });
+  const admission = await retryPrelaunch(() => origin?.registry.begin(origin.scope,
+    { ...message, attachments: resolved.attachments, attachmentRefs: undefined }), PHONE_RUN_LIMIT_MS, retryKey, wait);
   if (admission && admission.state !== 'started') {
     await say(admission.state === 'ready' ? 'This task has already been created.'
       : 'The original task is being created or needs confirmation before it can be retried.',
       admission.sessionId, false, 'status');
     return ['ready', 'waiting'].includes(admission.state) ? 'accepted' : 'rejected';
   }
-  try { await input.onProcessing?.(); }
+  try { await retryPrelaunch(() => input.onProcessing?.(), PHONE_RUN_LIMIT_MS, retryKey, wait); }
   catch (error) {
     if (input.origin) input.origin.registry.abandonBeforeStart(input.origin.scope);
     throw error;
@@ -111,7 +117,7 @@ async function startNewAgentTask(input: {
     origin: input.origin?.scope };
   // The run can outlive this monitor; the handle says how its answer reaches the phone then.
   const handle = newTaskHandle(outcome);
-  handle.onResourceWait = resourceWaitNotice(message.messageId, text => say(text, undefined, true, "status"));
+  handle.onResourceWait = wait;
   let run: Promise<ReplyResult>;
   try {
     run = withSurvivor(handle, () => agent === 'codex'

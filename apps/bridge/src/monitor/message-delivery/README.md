@@ -4,6 +4,10 @@ Public entry: `index.ts`. The handler owns the durable delivery lease and receip
 sequence for non-correlated phone messages. Validation happens before the first
 processing receipt, and duplicate validated messages never start another run.
 Terminal responses remain correlated to the original message id.
+Before a new task starts, temporary resource errors in the delivery lease or
+launch reservation are retried with backoff for up to 30 minutes. A partial
+ledger write leaves previous receipts intact. While a launch is unvalidated,
+a duplicate cannot consume the relay's copy of the task.
 
 `acceptance.ts` decides when a phone message counts as delivered: when the agent
 has taken it, not when its whole turn ends. Tests live in `tests/acceptance.test.ts`.

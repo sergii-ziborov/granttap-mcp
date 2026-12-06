@@ -67,7 +67,9 @@ export function withStoreLock<T>(path: string, run: () => T, options: { waitMs?:
       break;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EEXIST") throw new StoreLockError(`the store lock could not be taken (${code ?? String(error)})`);
+      if (code !== "EEXIST") {
+        throw new StoreLockError(`the store lock could not be taken (${code ?? String(error)})`, { cause: error });
+      }
       const owner = lockOwner(lock);
       if (owner && !processAlive(owner.pid)) {
         takeOverStale(lock);
