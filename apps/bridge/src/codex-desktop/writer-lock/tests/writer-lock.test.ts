@@ -101,6 +101,17 @@ test("a Codex notice does not turn the turn's answer into a failure; a failed tu
   assert.equal(parseCodexJsonl(lines(notice)).ok, false, 'a notice and no completed turn is no answer');
 });
 
+test('browser completion metadata does not replace the answer sent after a Codex run', () => {
+  const answer = { type: 'item.completed', item: { type: 'agent_message', text: 'Site verified.' } };
+  const marker = { type: 'item.completed', item: { type: 'agent_message',
+    text: '::browser-complete{title="Проверил доступ к сайту"}' } };
+  const after = (...rows: object[]) => [{ type: 'thread.started', thread_id: CHAT }, ...rows]
+    .map(row => JSON.stringify(row)).join('\n');
+  const completed = { type: 'turn.completed' };
+  assert.deepEqual(parseCodexJsonl(after(answer, marker, completed)), { ok: true, text: 'Site verified.', sessionId: CHAT });
+  assert.deepEqual(parseCodexJsonl(after(marker, completed)), { ok: true, text: '', sessionId: CHAT });
+});
+
 test('a Codex chat resumes with its own model unless the phone chose one', async (t) => {
   const f = await fixture(t, undefined, { ownerFound: false });
   const args = join(f.root, 'args.json');

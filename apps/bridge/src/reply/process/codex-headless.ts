@@ -2,7 +2,7 @@ import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { loadRuntimeConfig } from "../../config";
 import { resolveCodexBinary } from "../../providers/codex-bin";
 import { codexApprovalArgs } from "../../providers/codex-approval";
-import { codexLogPathForSession } from "../../sessions/scan/codex";
+import { codexLogPathForSession, isBrowserCompletionNotice } from "../../sessions/scan/codex";
 import { runProcess, type ProviderAdmission } from ".";
 import { providerEffortArgs, resumedEffort } from "./provider-effort";
 import type { DeliveryOptions, ReplyResult } from "../payload/types";
@@ -20,6 +20,7 @@ export function parseCodexJsonl(stdout: string, fallbackSessionId?: string): Rep
   let failure = "";
   let turnFailure = "";
   let completed = false;
+  let browserCompleted = false;
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
     try {
@@ -35,7 +36,8 @@ export function parseCodexJsonl(stdout: string, fallbackSessionId?: string): Rep
         sessionId = event.thread_id ?? event.session_id ?? sessionId;
       }
       if (event.item?.type === "agent_message" && typeof event.item.text === "string") {
-        lastMessage = event.item.text;
+        if (isBrowserCompletionNotice(event.item.text)) browserCompleted = true;
+        else lastMessage = event.item.text;
       }
       if (event.type === "turn.completed") completed = true;
       if (event.type === "error" || event.type === "turn.failed" || event.item?.type === "error") {
@@ -50,6 +52,7 @@ export function parseCodexJsonl(stdout: string, fallbackSessionId?: string): Rep
   if (turnFailure) return { ok: false, error: turnFailure.slice(0, 500) };
   if (completed && lastMessage) return { ok: true, text: lastMessage.slice(0, 4000), sessionId };
   if (failure) return { ok: false, error: failure.slice(0, 500) };
+  if (completed && browserCompleted && sessionId) return { ok: true, text: "", sessionId };
   if (lastMessage) return { ok: true, text: lastMessage.slice(0, 4000), sessionId };
   if (structured) return { ok: false, error: "Codex returned no agent message." };
   const trimmed = stdout.trim();
