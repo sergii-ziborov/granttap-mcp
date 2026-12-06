@@ -11,6 +11,7 @@
 import { basename } from "node:path";
 import type { SessionInfo, SessionStopped } from "../../../../../../../packages/protocol/schema";
 import { ts } from "../../../support/common";
+import { visibleCodexAssistantText } from "../assistant-text";
 
 /** The same hour after which a limited chat is shown as simply idle (`claude/turn-state/waits.ts`). */
 export const LIMIT_STALE_MS = 3_600_000;
@@ -104,7 +105,7 @@ function endTurn(payload: any, at: number, outcome: CodexOutcome): string | unde
     outcome.resetsAt = outcome.stopped.reason === "usage_limit" ? codexRetryAt(error.message, at) : undefined;
     return stoppedText(outcome.stopped);
   }
-  const answer = typeof payload.last_agent_message === "string" ? payload.last_agent_message.trim() : "";
+  const answer = visibleCodexAssistantText(payload.last_agent_message)?.trim();
   if (!answer) return undefined;
   outcome.answer = answer;
   return answer;
@@ -120,7 +121,7 @@ export function observeCodexOutcome(row: any, outcome: CodexOutcome): string | u
   const at = ts(row?.timestamp);
   if (row?.type === "response_item" && payload.type === "message" && payload.role === "assistant"
     && (payload.phase === "final_answer" || payload.channel === "final")) {
-    outcome.answer = itemText(payload) ?? outcome.answer;
+    outcome.answer = visibleCodexAssistantText(itemText(payload)) ?? outcome.answer;
     return undefined;
   }
   if (row?.type !== "event_msg") return undefined;
@@ -138,7 +139,7 @@ export function observeCodexOutcome(row: any, outcome: CodexOutcome): string | u
     outcome.generated = basename(item.savedPath).slice(0, 256);
   }
   if (item.type !== "AgentMessage") return undefined;
-  const text = itemText(item);
+  const text = visibleCodexAssistantText(itemText(item));
   if (text && item.phase === "final_answer") outcome.answer = text;
   return text;
 }

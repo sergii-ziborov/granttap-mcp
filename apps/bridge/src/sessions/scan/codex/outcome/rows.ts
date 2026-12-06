@@ -11,6 +11,7 @@ import { basename } from "node:path";
 import type { ActivityEntry } from "../../../../../../../packages/protocol/schema";
 import { pushEntry, type PushEntryInput } from "../../../support/activity-helpers";
 import { providerSentence, stopReason, stoppedText } from "./index";
+import { visibleCodexAssistantText } from "../assistant-text";
 
 /** Per turn: items waiting for their older message, answers shown, and whether the turn's start was read. */
 type TurnMemo = { held: Map<string, PushEntryInput>; shown: Set<string>; started?: boolean };
@@ -63,10 +64,10 @@ function endTurn(input: OutcomeRowInput, memo: TurnMemo): void {
     const reason = stopReason(payload.error.codex_error_info);
     push(stoppedText({ reason, ...(message ? { message } : {}), at: createdAt || 1 }),
       { outcome: "error", errorClass: reason });
-  } else if (memo.started && typeof payload.last_agent_message === "string" && payload.last_agent_message.trim()
-    && !memo.shown.has(payload.last_agent_message.trim())) {
-    // Only when this read began with the turn: a page that starts mid-turn may have left its answer above.
-    push(payload.last_agent_message);
+  } else {
+    const answer = visibleCodexAssistantText(payload.last_agent_message)?.trim();
+    // A page starting mid-turn may have left its answer above.
+    if (memo.started && answer && !memo.shown.has(answer)) push(answer);
   }
   memo.shown.clear();
   memo.started = false;
@@ -84,9 +85,10 @@ export function appendCodexOutcomeRow(input: OutcomeRowInput): boolean {
   if (payload.type === "task_complete" || payload.type === "turn_complete") { endTurn(input, memo); return true; }
   if (payload.type !== "item_completed") return false;
   const item = payload.item ?? {};
-  if (item.type === "AgentMessage" && typeof item.id === "string" && itemText(item)) {
+  const answer = item.type === "AgentMessage" ? visibleCodexAssistantText(itemText(item)) : undefined;
+  if (answer && typeof item.id === "string") {
     memo.held.set(item.id, { out: input.out, seen: input.seen, sessionId: input.sessionId,
-      kind: item.phase === "final_answer" ? "final" : "message", text: itemText(item), createdAt, ordinal: 0,
+      kind: item.phase === "final_answer" ? "final" : "message", text: answer, createdAt, ordinal: 0,
       extras: input.extras, idOverride: input.entryId(createdAt, 0), fullText: input.fullText });
     return true;
   }

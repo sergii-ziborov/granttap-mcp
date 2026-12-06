@@ -26,6 +26,7 @@ import { createCodexLineageCalls, promptLead, type LineageCalls, type LineageFac
 import { observeCodexOutcome, stoppedFields, stoppedText, withCurrentLimit, type CodexOutcome } from './outcome';
 import { pictureSavedText, savedPictures } from '../../../helper-runs/pictures/chats';
 import { addTokenHour, createTokenHours, tokenHourRows, type TokenHours } from '../../token-usage';
+import { visibleCodexAssistantText } from './assistant-text';
 
 type CodexParseState = {
   sessionId: string;
@@ -153,23 +154,16 @@ function applyCodexLine(d: any, state: CodexParseState): void {
     if (visible && !state.title) adoptRequestTitle(state, visible);
   }
 
-  if (d.type === "event_msg" && d.payload?.type === "agent_message") {
-    const raw = d.payload.message ?? d.payload.text;
-    const visible = heartbeatDisplayText(raw, 'message') ?? raw;
+  const payload = d.payload;
+  const assistantText = d.type === "event_msg" && payload?.type === "agent_message"
+    ? [payload.message ?? payload.text]
+    : d.type === "response_item" && payload?.type === "message" && payload.role === "assistant" && Array.isArray(payload.content)
+      ? payload.content.filter((block: any) => ["output_text", "text"].includes(block?.type)).map((block: any) => block.text)
+      : [];
+  for (const text of assistantText) {
+    const shown = visibleCodexAssistantText(text);
+    const visible = heartbeatDisplayText(shown, 'message') ?? shown;
     if (visible) state.summary = plainPreview(visible);
-  }
-  if (
-    d.type === "response_item" &&
-    d.payload?.type === "message" &&
-    d.payload?.role === "assistant" &&
-    Array.isArray(d.payload.content)
-  ) {
-    for (const block of d.payload.content) {
-      if (["output_text", "text"].includes(block?.type) && typeof block.text === "string") {
-        const visible = heartbeatDisplayText(block.text, 'message') ?? block.text;
-        if (visible) state.summary = plainPreview(visible);
-      }
-    }
   }
 
   const compacted = codexCompactionOf(d, state.contextUsage?.usedTokens);

@@ -10,6 +10,7 @@ import type { RecordedFileChange } from "../../../../transcript-history/changes"
 import type { ToolCallDetail } from "../../../../transcript-history/tool-details";
 import { codexQuestionText } from '../../../../codex-questions';
 import { appendCodexOutcomeRow, noteCodexMessage } from '../outcome/rows';
+import { isBrowserCompletionNotice } from '../assistant-text';
 
 function codexToolInput(payload: any): unknown {
   const input = payload.arguments ?? payload.input ?? payload.action;
@@ -28,7 +29,10 @@ export function appendCodexActivity(input: {
   changes?: Map<string, RecordedFileChange[]>;
   details?: Map<string, ToolCallDetail>;
 }): void {
-  const pushEntry = (entry: PushEntryInput) => appendEntry({ ...entry, fullText: input.fullText });
+  const pushEntry = (entry: PushEntryInput) => {
+    if ((entry.kind === "message" || entry.kind === "final") && isBrowserCompletionNotice(entry.text)) return;
+    appendEntry({ ...entry, fullText: input.fullText });
+  };
   const { out, seen, session, lines, observations, child, changes, details } = input;
   const sourceThreadId = child?.threadId ?? session.sessionId;
   const childFields = child ? childEntryFields(child) : {};

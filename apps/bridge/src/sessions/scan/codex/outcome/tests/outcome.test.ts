@@ -168,6 +168,24 @@ test("an answer only items or the turn's end carry becomes the chat's answer", (
   assert.deepEqual(answers(codexActivity(endingSession)), [["final", "Done.", undefined]]);
 });
 
+test("a browser completion notice cannot become a reply or replace the last real answer", (t) => {
+  const { write } = sessionsRoot(t);
+  const marker = '::browser-complete{title="Проверил доступ к сайту"}';
+  const example = `Example: \`${marker}\``;
+  const path = write("browser-control-01", [event({ type: "task_started" }), ...request(marker),
+    assistant("example", example, "commentary"),
+    assistant("answer", "Site verified.", "final_answer"),
+    event({ type: "agent_message", message: marker, phase: "commentary" }),
+    assistant("browser", marker, "commentary"), agentItem("browser-two", marker, "final_answer"),
+    event({ type: "task_complete", last_agent_message: marker })]);
+  const session = parseCodexFile(path)!.session;
+  assert.equal(session.summary, "Site verified.");
+  for (const entries of [codexActivity(session), readTranscriptHistory(session)!.entries]) {
+    assert.deepEqual(answers(entries), [["message", example, undefined], ["final", "Site verified.", undefined]]);
+    assert.ok(entries.some(entry => entry.kind === "user" && entry.text === marker));
+  }
+});
+
 test("an older rollout's answer is not repeated by the end of its turn", (t) => {
   const { write } = sessionsRoot(t);
   write("legacy-answer1", [event({ type: "task_started" }), event({ type: "user_message", message: "Count the files." }),
