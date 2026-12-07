@@ -1,5 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { lstatSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { MAX_USER_ATTACHMENTS, type UserAttachment } from "../../../../../packages/protocol/schema";
 import type { ReplyResult } from "./types";
@@ -10,7 +12,8 @@ export type StagedAttachments = { directory: string; names: string[] };
 export type PreparedAttachments = { prompt: string; claudePrompt: string; images: string[]; staged?: StagedAttachments };
 
 function attachmentWorkspace(configRoot: string): string {
-  return resolve(configRoot, 'workspaces', 'message-attachments');
+  const owner = createHash('sha256').update(resolve(configRoot)).digest('hex').slice(0, 24);
+  return resolve(tmpdir(), `granttap-message-attachments-${owner}`);
 }
 
 export async function withAttachments(
@@ -46,7 +49,9 @@ export async function withAttachments(
 }
 
 async function stageAttachments(root: string, attachments: UserAttachment[]) {
-  await mkdir(root, { recursive: true, mode: 0o700 });
+  try { await mkdir(root, { mode: 0o700 }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+  if (!isPrivateDirectory(await lstat(root))) throw new Error('The temporary attachment folder is not private.');
   const directory = await mkdtemp(join(root, "granttap-attachments-"));
   try { return { directory, files: await writeAttachments(directory, attachments) }; }
   catch (error) {
@@ -58,8 +63,16 @@ async function stageAttachments(root: string, attachments: UserAttachment[]) {
 /** Native admission queues a turn before it reads local files. Retain images and documents for one day. */
 export function prunePreparedAttachments(now = Date.now()): number {
   const configRoot = configDir();
-  return pruneAttachmentDirectory(attachmentWorkspace(configRoot), now)
+  const root = attachmentWorkspace(configRoot);
+  const stat = lstatSync(root, { throwIfNoEntry: false });
+  return (stat && isPrivateDirectory(stat) ? pruneAttachmentDirectory(root, now) : 0)
+    + pruneAttachmentDirectory(join(configRoot, 'workspaces', 'message-attachments'), now)
     + pruneAttachmentDirectory(join(configRoot, 'message-attachments'), now);
+}
+
+function isPrivateDirectory(stat: { isDirectory(): boolean; uid: number; mode: number }): boolean {
+  const uid = process.getuid?.();
+  return stat.isDirectory() && (uid === undefined || (stat.uid === uid && (stat.mode & 0o077) === 0));
 }
 
 function pruneAttachmentDirectory(root: string, now: number): number {
@@ -70,7 +83,8 @@ function pruneAttachmentDirectory(root: string, now: number): number {
     try {
       const path = join(root, entry.name);
       const stat = lstatSync(path);
-      if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mtimeMs > now - 86_400_000) continue;
+      const uid = process.getuid?.();
+      if (!stat.isDirectory() || (uid !== undefined && stat.uid !== uid) || stat.mtimeMs > now - 86_400_000) continue;
       rmSync(path, { recursive: true, force: true });
       count++;
     } catch { /* A concurrent delivery may already have removed its own stage. */ }

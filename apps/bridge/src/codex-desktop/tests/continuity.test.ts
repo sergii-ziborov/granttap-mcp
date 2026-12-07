@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { dirname, join, sep } from 'node:path';
 import test from 'node:test';
 import { protectedGrantTapAccess } from '../../host/self-protection';
 import { controlTaskSession } from '../../task-control';
-import { deliverToSession } from '../../reply';
+import { deliverToSession, prunePreparedAttachments } from '../../reply';
 import { rememberPublishedCatalog } from '../../session-catalog';
 import { handleInboundUserMessage } from '../../monitor/message-delivery';
 import { fixture, refuse, respond } from './fixture';
@@ -19,6 +19,9 @@ test('native admission keeps document attachments available to the continuing tu
   assert.equal(first.ok, true);
   const text = f.requests.find(r => r.method === 'thread-follower-start-turn')?.params.turnStart.request.input[0].text;
   const path = text.split('\n').at(-1).split(': ').at(-1);
+  t.after(() => rm(dirname(path), { recursive: true, force: true }));
+  assert.equal(path.startsWith(join(f.root, 'config') + sep), false,
+    'the pathname shared with the running agent must be outside the private settings tree');
   assert.equal(protectedGrantTapAccess('exec_command', { cmd: `cat '${path}'` }), null,
     'the Codex hook must allow the attachment delivered to the turn');
   const trustState = join(f.root, 'config', 'machine.json');
@@ -28,6 +31,10 @@ test('native admission keeps document attachments available to the continuing tu
   const repeated = await deliverToSession(f.session, 'Synthetic document follow-up', 2_000, [document], options);
   assert.equal(repeated.ok, true);
   assert.equal(f.requests.filter(r => r.method === 'thread-follower-start-turn').length, 1);
+  const expired = new Date(Date.now() - 2 * 86_400_000);
+  await utimes(dirname(path), expired, expired);
+  assert.equal(prunePreparedAttachments(), 1);
+  assert.equal(existsSync(path), false);
 });
 
 test('native image admission keeps files readable by the continuing turn and deduplicates replay', async t => {

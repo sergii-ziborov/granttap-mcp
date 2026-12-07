@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -54,7 +54,7 @@ test("normal task routes open, persist, page and continue the exact Antigravity 
     rmSync(root, { recursive: true, force: true });
   });
   writeFileSync(exe, `#!/usr/bin/env node
-const { readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const args = process.argv.slice(2);
 const resumed = args.includes("--conversation");
@@ -74,6 +74,7 @@ process.stdin.on("end", () => {
   const attachmentDirectory = args[args.indexOf("--add-dir") + 1];
   const name = resumed ? "follow up.txt" : "Pasted text 1.md";
   const file = join(attachmentDirectory, "1-" + name);
+  appendFileSync(join(__dirname, "stages.txt"), attachmentDirectory + "\\n");
   if (typeof prompt.message.content !== "string" || !prompt.message.content.startsWith(expected + "\\n\\n")
     || !prompt.message.content.includes(file) || readFileSync(file, "utf8") !== "Attachment fixture"
     || args.filter(arg => arg === "--add-dir").length !== 1 || args.includes("--dangerously-skip-permissions")
@@ -111,7 +112,9 @@ process.stdin.on("end", () => {
     ["Synthetic new task", "Synthetic follow-up"]);
   assert.deepEqual(entries.filter(row => row.kind === "user").map(row => row.attachments),
     [["Pasted text 1.md"], ["follow up.txt"]]);
-  assert.deepEqual(readdirSync(join(root, "state", "workspaces", "message-attachments")), []);
+  const stages = readFileSync(join(root, "stages.txt"), "utf8").trim().split("\n");
+  assert.equal(new Set(stages).size, 2);
+  assert.ok(stages.every(stage => !existsSync(stage)));
   assert.equal(scanSessions().sessions.find(row => row.sessionId === id)?.tokensSession, 30);
 
   const denied = await deliverToSession(session, "Synthetic approval denial", 10_000, [], { permissionMode: "auto" });

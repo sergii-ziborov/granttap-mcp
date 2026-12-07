@@ -90,8 +90,9 @@ owner, without a competing `exec resume` writer. The `codex-desktop` feature own
 that versioned local connection and durable admission receipt. Headless resume is
 used only when no native owner exists. Native admission carries the controller's
 message ID and returns promptly; the provider transcript supplies the answer.
-The runtime stages phone attachments under the agent-readable `workspaces/`
-directory. Files remain available for one day after native admission so a
+The runtime stages phone attachments in a private temporary directory for the
+current account, outside its trust and settings directory. Files remain
+available for one day after native admission so a
 queued turn can read them when it starts. The attachment sweep removes expired
 stages from both current and legacy locations without following symlinks.
 
