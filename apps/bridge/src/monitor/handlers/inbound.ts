@@ -122,14 +122,7 @@ export async function handleMonitorMessage(
       void publish().catch(() => {});
       return true;
     } else if (payload.type === "session.control") {
-      const control = handleSessionControl(client, payload, () => { void publish().catch(() => {}); });
-      if (payload.action === "restart") {
-        void control.then(() => publish()).catch(() => {});
-        return true;
-      }
-      await control;
-      void publish().catch(() => {});
-      return true;
+      return handleInboundSessionControl(client, payload, publish);
     } else if (payload.type === "tool.update") {
       return handleInboundToolUpdate(client, payload, publish);
     } else if (payload.type === "project.policy.set" && loadRuntimeConfig().meshEnabled) {
@@ -157,6 +150,22 @@ export async function handleMonitorMessage(
       return handleMeshRepositoryRequest(client, payload, input.peerPublicKey, () => publish());
     }
     return false;
+}
+
+async function handleInboundSessionControl(
+  client: RelayClient,
+  payload: Extract<Payload, { type: "session.control" }>,
+  publish: (forceHistory?: boolean) => Promise<void>,
+): Promise<boolean> {
+  const refresh = () => { void publish().catch(() => {}); };
+  const control = handleSessionControl(client, payload, refresh);
+  if (payload.action === "restart") {
+    void control.then(refresh).catch(() => {});
+  } else {
+    await control;
+    refresh();
+  }
+  return true;
 }
 
 function handlePhoneUserMessage(client: RelayClient, payload: Extract<Payload, { type: 'user.message' }>,
