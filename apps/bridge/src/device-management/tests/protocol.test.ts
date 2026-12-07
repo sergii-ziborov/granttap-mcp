@@ -4,6 +4,12 @@ import { DeviceManagementRequest, Payload } from '../../../../../packages/protoc
 import { runProcess, providerProcessEnvironment } from '../../reply/process';
 import { providerSignInFailure } from '../../reply/process/auth-failure';
 
+test('a paired phone can ask the computer to check for an MCP update before status returns', () => {
+  const request = { type: 'device.manage', requestId: 'update-before-status',
+    action: 'runtime-update', createdAt: 1_000 };
+  assert.deepEqual(Payload.parse(request), request);
+});
+
 test('mutation requests require a concrete computer, provider and a scoped authorization code', () => {
   const base = { type: 'device.manage', requestId: 'qa', createdAt: 1_000 };
   assert.equal(Payload.safeParse({ ...base, action: 'status' }).success, true);

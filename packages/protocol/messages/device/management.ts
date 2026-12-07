@@ -40,7 +40,9 @@ export const DeviceManagementRequest = z.object({
   if ((value.action === 'phones-remove-stale') !== (value.notSeenForDays != null)) {
     ctx.addIssue({ code: 'custom', path: ['notSeenForDays'], message: 'phones-remove-stale names its days, and only it does' });
   }
-  if (value.action !== 'status' && !value.computerId) {
+  // A paired phone can recover the runtime before its first status response.
+  // The handler still authenticates the paired controller and checks any supplied identity.
+  if (value.action !== 'status' && value.action !== 'runtime-update' && !value.computerId) {
     ctx.addIssue({ code: 'custom', path: ['computerId'], message: 'A mutation requires the observed computer identity' });
   }
   if (value.action.startsWith('provider-') && !value.agent) {
