@@ -1,6 +1,6 @@
 import { projectGuidancePrompt } from "../../mesh/restrictions/guidance";
 import { withQueueNote } from "../../task-dispatch/queue-note";
-import type { UserMessage } from "../../../../../packages/protocol/schema";
+import type { UserAttachment, UserMessage } from "../../../../../packages/protocol/schema";
 import { ATTACHMENT_MISSING_ERROR } from "../../../../../packages/protocol/schema";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
 import { takeAttachment } from "../../delivery/attachment-store";
@@ -16,7 +16,7 @@ import {
   newTaskDeliveryKey,
   type ReplyResult,
 } from "../../reply";
-import { evaluateCreateTask } from "../../mesh/tasks/create-task";
+import { evaluateCreateTask, taskAdmissionRefusalCode, type TaskAdmissionRefusalCode } from "../../mesh/tasks/create-task";
 import { sendSessionPayload } from "../../host/session-keys";
 import { deliveryTarget } from "../../sessions";
 import { publishedSession } from "../../session-catalog";
@@ -46,6 +46,23 @@ const providerNames = {
   claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
 };
 
+/** One provider launch for a phone task, with the model, effort and mode New Task chose. */
+function launchProviderTask(prompt: string, cwd: string | undefined, attachments: UserAttachment[],
+  message: UserMessage, started: (sessionId: string) => void): Promise<ReplyResult> {
+  const agent = message.agent ?? "codex";
+  if (agent === "codex") {
+    return createCodexSession(prompt, cwd, PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId,
+      message.effort, started, message.permissionMode);
+  }
+  if (agent === "cursor") {
+    return createCursorSession(prompt, cwd, PHONE_RUN_LIMIT_MS, attachments, message.model,
+      message.messageId, message.effort, started);
+  }
+  // The mode New Task chose holds from the chat's first turn, not only from its second.
+  return { claude: createClaudeSession, grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, cwd,
+    PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId, message.effort, started, message.permissionMode);
+}
+
 async function startNewAgentTask(input: {
   client: RelayClient;
   message: UserMessage;
@@ -54,13 +71,19 @@ async function startNewAgentTask(input: {
   origin?: { registry: TaskOriginRegistry; scope: TaskOriginScope };
   peerPublicKey?: string;
   queuedBehind?: () => number;
+  onTaskAdmissionRefusal?: (code: TaskAdmissionRefusalCode) => void;
 }): Promise<"accepted" | "rejected"> {
   const { client, message, say, origin } = input;
   const agent = message.agent ?? "codex";
   const displayName = providerNames[agent];
-  const refuse = (reason: string) => refuseNewTask({ client, message, displayName, reason, say,
-    origin: input.origin, peerPublicKey: input.peerPublicKey });
-  if (loadRuntimeConfig().providerSettings[agent] === false) return refuse(`${displayName} is disabled in GrantTap Settings.`);
+  const refuse = (reason: string, code?: TaskAdmissionRefusalCode) => {
+    if (code) input.onTaskAdmissionRefusal?.(code);
+    return refuseNewTask({ client, message, displayName, reason, say,
+      origin: input.origin, peerPublicKey: input.peerPublicKey });
+  };
+  if (loadRuntimeConfig().providerSettings[agent] === false) {
+    return refuse(`${displayName} is disabled in GrantTap Settings.`, "provider_unavailable");
+  }
   const requestedCwd = message.cwd?.trim();
   let admittedProjectId: string | undefined;
   if (requestedCwd) {
@@ -69,7 +92,7 @@ async function startNewAgentTask(input: {
       projectId: message.projectId,
       hostOnline: client.isConnected,
     });
-    if (!admitted.ok) return refuse(admitted.detail);
+    if (!admitted.ok) return refuse(admitted.detail, taskAdmissionRefusalCode(admitted.reason));
     admittedProjectId = admitted.projectId;
     if ("queued" in admitted && admitted.queued) {
       // The phone's durable outbox retries after reconnect. This monitor has
@@ -120,15 +143,7 @@ async function startNewAgentTask(input: {
   handle.onResourceWait = wait;
   let run: Promise<ReplyResult>;
   try {
-    run = withSurvivor(handle, () => agent === 'codex'
-      ? createCodexSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model, message.messageId,
-        message.effort, started, message.permissionMode)
-      : agent === 'cursor'
-        ? createCursorSession(prompt, requestedCwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
-          message.messageId, message.effort, started)
-        // The mode New Task chose holds from the chat's first turn, not only from its second.
-        : { claude: createClaudeSession, grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, requestedCwd, PHONE_RUN_LIMIT_MS,
-          resolved.attachments, message.model, message.messageId, message.effort, started, message.permissionMode)).catch(() => {
+    run = withSurvivor(handle, () => launchProviderTask(prompt, requestedCwd, resolved.attachments, message, started)).catch(() => {
       input.origin?.registry.complete(input.origin.scope, { ok: true });
       return { ok: false, error: 'The provider task stopped unexpectedly.' } as ReplyResult;
     });
@@ -156,6 +171,7 @@ export async function handleUserMessage(
   onRefusal?: (error: string) => Promise<void>,
   /** Phone messages queued for the same chat behind this one; the prompt says how many. */
   queuedBehind?: () => number,
+  onTaskAdmissionRefusal?: (code: TaskAdmissionRefusalCode) => void,
 ): Promise<"accepted" | "rejected"> {
   const say = (text: string, sessionId?: string, wake = false, kind: "status" | "response" = "response") => {
     const payload = agentEventForUserMessage(message, text, sessionId, kind);
@@ -174,7 +190,7 @@ export async function handleUserMessage(
       registry: localTaskOrigins(),
       scope: { room: client.room, peerPublicKey, originMessageId: message.taskOriginId },
     } : undefined;
-    return startNewAgentTask({ client, message, say, onProcessing, origin, peerPublicKey, queuedBehind });
+    return startNewAgentTask({ client, message, say, onProcessing, origin, peerPublicKey, queuedBehind, onTaskAdmissionRefusal });
   }
   const resolved = resolveMessageAttachments(message, (attachmentId) => takeAttachment(attachmentId, client.room));
   if (!resolved.ok) {

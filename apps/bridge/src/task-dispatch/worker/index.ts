@@ -4,6 +4,7 @@ import { TaskDispatchInbox, type StoredTaskDispatch } from '../index';
 import { queuedBehind } from './queue-depth';
 import { CREATION_ORDER, type QueueOrderView, type TaskQueueOrder } from '../order/store';
 import { byPlace } from '../order/reorder';
+import type { TaskAdmissionRefusalCode } from '../../mesh/tasks/create-task';
 
 export interface TaskJobRemote {
   /** The relay state of a job; only its ID is read, so a job this computer never held can be asked about. */
@@ -31,7 +32,7 @@ export type WorkerOptions = {
    * when called, so the count is the one at the moment the prompt is written.
    */
   deliver: (job: TaskDispatch, beforeStart: () => Promise<void>, peer: string,
-    queued: () => number) => Promise<'accepted' | 'rejected'>;
+    queued: () => number) => Promise<'accepted' | 'rejected' | TaskAdmissionRefusalCode>;
   /** The places the person gave queued jobs from the phone (`../order`). Without it, creation order. */
   order?: TaskQueueOrder;
 };
@@ -134,9 +135,13 @@ export class TaskDispatchWorker {
         }
         started = true;
       }, record.peerPublicKey, () => queuedBehind(inbox.pendingRecords(), record, (next, peer) => this.key(next, peer)));
-      if (!started) { if (outcome === 'rejected') await this.reject(record, 'policy_denied'); return; }
-      inbox.transition(job.jobId, outcome === 'accepted' ? 'delivered' : 'failed',
-        outcome === 'rejected' ? { code: 'delivery_failed' } : {});
+      const code = outcome === 'rejected' ? 'delivery_failed' : outcome;
+      if (!started) {
+        if (code !== 'accepted') await this.reject(record, code);
+        return;
+      }
+      inbox.transition(job.jobId, code === 'accepted' ? 'delivered' : 'failed',
+        code === 'accepted' ? {} : { code });
     } catch (error) {
       if (error instanceof DeferredLaunch) return;
       if (!started) throw error;

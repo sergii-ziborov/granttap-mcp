@@ -105,6 +105,9 @@ test("a folder Mesh whose folder became a clone of a repository with its own Mes
   assert.equal(f.store.snapshot(twin)?.project.supersededBy, undefined, "a plain folder's Mesh is its own");
   cloned = true;
   mkdirSync(join(folder, ".git"));
+  assert.equal(link(f.chat("old-chat", folder))[0]?.taskId, old.taskId);
+  assert.equal(f.store.bindingForEndpoint(tellwick, "mac")?.projectId, projectIdentity(tellwick),
+    "the catalog offers the real checkout before anybody starts a second chat");
   const moved = link(f.chat("old-chat", folder), f.chat("new-chat", folder));
   assert.equal(moved[0]!.projectId, twin, "the old chat keeps its Mesh and its history");
   assert.equal(moved[1]!.projectId, projectIdentity(tellwick), "a new chat goes to the repository's Mesh");

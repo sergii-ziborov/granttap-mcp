@@ -5,6 +5,7 @@ import { configDir, isSessionPaused } from '../../config';
 import { isDeliveryInFlight, newTaskDeliveryKey } from '../../reply';
 import { publishedCatalog } from '../../session-catalog';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
+import type { TaskAdmissionRefusalCode } from '../../mesh/tasks/create-task';
 import { handleTaskCreate } from '../../monitor/handlers/task-create';
 import { sendDeliveryArrival, sendDeliveryReceipt } from '../../monitor/handlers/receipts';
 import { TaskDispatchInbox } from '../index';
@@ -101,11 +102,16 @@ function queuedDelivery(input: DispatchMonitorInput, resolve: ResolveJob,
     if (input.deliver) return input.deliver(original, beforeStart, peer, queued);
     const job = resolve(original, peer).job;
     if (!job || job.operation.type === 'user.message.continue') return 'rejected';
-    const outcome = job.operation.type === 'user.message'
-      ? await handleUserMessage(input.client, job.operation, beforeStart, peer, undefined, undefined, queued)
-      : (await handleTaskCreate(input.client, job.operation, beforeStart)).status;
+    if (job.operation.type === 'user.message') {
+      let code: TaskAdmissionRefusalCode | undefined;
+      const outcome = await handleUserMessage(input.client, job.operation, beforeStart, peer, undefined, undefined, queued,
+        refusal => { code = refusal; });
+      void input.publish().catch(() => {});
+      return code ?? outcome;
+    }
+    const outcome = await handleTaskCreate(input.client, job.operation, beforeStart);
     void input.publish().catch(() => {});
-    return outcome;
+    return outcome.status === 'rejected' ? outcome.code ?? outcome.status : outcome.status;
   });
 }
 

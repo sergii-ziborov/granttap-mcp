@@ -12,7 +12,7 @@ import {
   type ReplyResult,
 } from "../../reply";
 import { acceptInstanceEpoch } from "../../host/instance-epoch";
-import { evaluateCreateTask } from "../../mesh/tasks/create-task";
+import { evaluateCreateTask, taskAdmissionRefusalCode, type TaskAdmissionRefusalCode } from "../../mesh/tasks/create-task";
 import { recordDelegation } from "../../mesh/handoff/delegation-loop";
 import { enqueuePinnedTask } from "../../mesh/tasks/queue";
 import { sendSessionPayload } from "../../host/session-keys";
@@ -21,7 +21,7 @@ import { acceptWhenStarted, PHONE_RUN_LIMIT_MS } from "../message-delivery/accep
 
 export type TaskCreateAdmission =
   | { status: "accepted" }
-  | { status: "rejected"; error: string };
+  | { status: "rejected"; error: string; code?: TaskAdmissionRefusalCode };
 
 export async function handleTaskCreate(
   client: RelayClient,
@@ -61,7 +61,7 @@ export async function handleTaskCreate(
   if (loadRuntimeConfig().providerSettings[agent] === false) {
     const error = `${displayName} is disabled in GrantTap Settings.`;
     await say(error, undefined, true);
-    return { status: "rejected", error };
+    return { status: "rejected", error, code: "provider_unavailable" };
   }
   const resolved = prepareTaskAttachments(message, client.room);
   if (!resolved.ok) {
@@ -74,7 +74,7 @@ export async function handleTaskCreate(
   });
   if (!admitted.ok) {
     await say(admitted.detail, undefined, true);
-    return { status: "rejected", error: admitted.detail };
+    return { status: "rejected", error: admitted.detail, code: taskAdmissionRefusalCode(admitted.reason) };
   }
   if ("queued" in admitted && admitted.queued) {
     if (onProcessing) return { status: "rejected", error: "The pinned host is unavailable." };

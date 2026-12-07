@@ -1,4 +1,7 @@
-import { inspectRepository } from "../catalog";
+import { ensureObservedRepositoryHome, inspectRepository, type RepositoryFacts } from "../catalog";
+import { canonicalRepositoryIdentity } from "../identity";
+import { folderMeshHoldsRemote } from "../local-remote/folder-meshes";
+import type { MeshStore } from "../store";
 import { computerId } from "../identity/computer";
 import { admitNewTask, ExecutionPolicyStoreError, loadExecutionPolicy } from "../runtime/execution-policy";
 import { localMeshStore } from "../local-remote/local";
@@ -16,6 +19,17 @@ const DETAILS = {
   wrong_project: "That folder belongs to a different Project on this computer.",
   policy_unavailable: "This Project's execution policy cannot be read; task creation is paused until it is repaired.",
 } as const;
+
+export type TaskAdmissionRefusalCode = "workspace_unavailable" | "provider_unavailable" | "policy_denied";
+
+export function taskAdmissionRefusalCode(reason: keyof typeof DETAILS): TaskAdmissionRefusalCode {
+  switch (reason) {
+    case "unknown_workspace":
+    case "no_project_binding":
+    case "wrong_project": return "workspace_unavailable";
+    default: return "policy_denied";
+  }
+}
 
 export type CreateTaskEvaluation =
   | { ok: true; projectId?: string }
@@ -45,6 +59,24 @@ export function resolveCreateTaskProject(input: {
   return { ok: true, projectId: input.inferredProjectId };
 }
 
+/** A known folder alias may lead to its verified Git checkout on this endpoint. */
+function repairFolderBinding(store: MeshStore, repository: RepositoryFacts, endpoint: string, projectId: string) {
+  if (!repository.worktree || !repository.revision
+    || !folderMeshHoldsRemote(store.project(projectId), repository.canonicalRepositoryId)) return;
+  const folderId = canonicalRepositoryIdentity(undefined, repository.worktree);
+  const sameCheckout = (path: string | undefined) =>
+    path != null && canonicalRepositoryIdentity(undefined, path) === folderId;
+  const alias = store.bindingForEndpoint(folderId, endpoint);
+  if (alias?.projectId !== projectId || !alias.available || !sameCheckout(alias.localPathHint)) return;
+  const current = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
+  if (current && !sameCheckout(current.localPathHint)) return;
+  // A pinned Project must still be selected and admitted under its own host grant.
+  if (loadExecutionPolicy(projectId)?.mode === "pinned") return;
+  ensureObservedRepositoryHome(store, repository, endpoint, Date.now());
+  const binding = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
+  return binding?.available && sameCheckout(binding.localPathHint) ? binding : undefined;
+}
+
 export function evaluateCreateTask(input: {
   cwd: string;
   agent: string;
@@ -56,43 +88,46 @@ export function evaluateCreateTask(input: {
 }): CreateTaskEvaluation {
   const endpoint = input.localEndpointId ?? computerId();
   const store = localMeshStore();
-  const requestedProjectId = input.projectId?.trim();
   const repository = inspectRepository(input.cwd);
-  const binding = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
-  // The phone may remember a working directory inside the registered checkout.
-  // Its Git root must match the binding; a second checkout with the same remote does not qualify.
-  const boundCheckout = requestedProjectId && binding?.projectId === requestedProjectId && binding.available
-    && (binding.localPathHint === input.cwd
-      || (repository.worktree !== undefined && binding.localPathHint === repository.root));
-  const sessions = scanSessions().sessions;
-  const known = boundCheckout || [...sessions, ...scanSessionHistory()].some((session) =>
-    (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
-  if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
-  const resolved = resolveCreateTaskProject({
-    requestedProjectId: input.projectId,
-    endpointBinding: binding,
-    inferredProjectId: store.projectIdForRepository(repository.canonicalRepositoryId, endpoint),
-  });
-  if (!resolved.ok) return resolved;
-  const projectId = resolved.projectId;
-  let policy;
-  try { policy = projectId ? loadExecutionPolicy(projectId) : undefined; }
-  catch (error) {
+  try {
+    const requested = input.projectId?.trim();
+    const observedBinding = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
+    const repaired = requested && observedBinding?.projectId !== requested
+      ? repairFolderBinding(store, repository, endpoint, requested) : undefined;
+    const binding = repaired ?? observedBinding;
+    const requestedProjectId = repaired?.projectId ?? requested;
+    // A registered checkout can start a task even when this provider has no past chat there.
+    // A second checkout with the same remote does not qualify.
+    const boundCheckout = repaired || (requestedProjectId && binding?.projectId === requestedProjectId
+      && binding.available && (binding.localPathHint === input.cwd
+        || (repository.worktree !== undefined && binding.localPathHint === repository.root)));
+    const sessions = scanSessions().sessions;
+    const known = boundCheckout || [...sessions, ...scanSessionHistory()].some((session) =>
+      (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
+    if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
+    const resolved = resolveCreateTaskProject({
+      requestedProjectId, endpointBinding: binding,
+      inferredProjectId: store.projectIdForRepository(repository.canonicalRepositoryId, endpoint),
+    });
+    if (!resolved.ok) return resolved;
+    const projectId = resolved.projectId;
+    const policy = projectId ? loadExecutionPolicy(projectId) : undefined;
+    const catalog = input.agent === "antigravity" ? catalogFromEndpoint(endpoint, sessions) : catalogFromSessions(endpoint, sessions);
+    const admitted = admitNewTask({
+      policy,
+      localEndpointId: endpoint,
+      hostOnline: input.hostOnline ?? true,
+      model: input.model,
+      allowedModels: allowedModelIds(catalog, undefined, input.agent),
+      now: input.now,
+    });
+    if (!admitted.ok) return { ok: false, reason: admitted.reason, detail: DETAILS[admitted.reason] };
+    if ("queued" in admitted && admitted.queued) {
+      return { ok: true, queued: true, deadline: admitted.deadline, projectId: projectId ?? "" };
+    }
+    return { ok: true, projectId };
+  } catch (error) {
     if (!(error instanceof ExecutionPolicyStoreError)) throw error;
     return { ok: false, reason: "policy_unavailable", detail: DETAILS.policy_unavailable };
   }
-  const catalog = input.agent === "antigravity" ? catalogFromEndpoint(endpoint, sessions) : catalogFromSessions(endpoint, sessions);
-  const admitted = admitNewTask({
-    policy,
-    localEndpointId: endpoint,
-    hostOnline: input.hostOnline ?? true,
-    model: input.model,
-    allowedModels: allowedModelIds(catalog, undefined, input.agent),
-    now: input.now,
-  });
-  if (!admitted.ok) return { ok: false, reason: admitted.reason, detail: DETAILS[admitted.reason] };
-  if ("queued" in admitted && admitted.queued) {
-    return { ok: true, queued: true, deadline: admitted.deadline, projectId: projectId ?? "" };
-  }
-  return { ok: true, projectId };
 }

@@ -12,7 +12,7 @@ import {
 } from "../identity";
 import { formerComputerNames } from "../identity/computer";
 import type { MeshStore } from "../store";
-import { folderIdentity } from "../local-remote/folder-meshes";
+import { folderIdentity, folderMeshHoldsRemote } from "../local-remote/folder-meshes";
 import { phoneStartedMeshes } from "../../task-origins";
 import { isCursorTaskCloneId } from "../../sessions/cursor/catalog";
 import { localTaskTransfers } from '../../task-transfer';
@@ -24,6 +24,7 @@ import { hasUncommittedWork, inspectRepository, type RepositoryFacts } from "./r
 import { bindSessionRepository } from "./repository-discovery/bind-session-repository";
 import { checkoutObservation, ensureObservedRepositoryHome } from "./repository-discovery/checkout-observation";
 export { hasUncommittedWork, inspectRepository, workingTreeState, type RepositoryFacts } from "./repository-discovery/repository-facts";
+export { ensureObservedRepositoryHome } from "./repository-discovery/checkout-observation";
 export { bindSessionRepository } from "./repository-discovery/bind-session-repository";
 export { inspectRepositoryAsync, inspectWorkingTreeAsync, readRepositoryGit } from "./repository-inspection";
 export { prepareMonitorInspection, prepareMonitorSessionInspection } from "./monitor-inspection";
@@ -161,6 +162,10 @@ function linkSession(input: LinkInput): SessionInfo {
     const retained = inspect(previous.worktree);
     if (retained.worktree && retained.revision
       && retained.canonicalRepositoryId === previous.repositoryId) repository = retained;
+  }
+  if (repository.worktree && repository.revision && knownProjectId
+    && folderMeshHoldsRemote(store.project(knownProjectId), repository.canonicalRepositoryId)) {
+    ensureObservedRepositoryHome(store, repository, computerId, session.lastActivityAt);
   }
   // The Mesh the person chose for this chat wins over its folder's and its parent's; its folder binds nothing there.
   const natural = store.projectIdForRepository(repository.canonicalRepositoryId, computerId)
