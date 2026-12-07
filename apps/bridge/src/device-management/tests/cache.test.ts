@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, symlink, readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { computerCache, clearComputerCache } from '../cache';
+import { computerCache, clearComputerCache, createStatusCache } from '../cache';
 import { saveState } from '../../runtime-updates/selection.mjs';
 
 test('cleanup preserves active and rollback runtimes, credentials, chats, projects and external symlink targets', async () => {
@@ -42,4 +42,19 @@ test('cleanup does not race an installer or follow a symlinked graph root', asyn
   const cache = await computerCache('/current', directory, '');
   assert.equal(cache[0]!.bytes, 0);
   assert.equal(await readFile(join(target, 'keep.go'), 'utf8'), 'package main');
+});
+
+test('a slow cache walk does not hold status open and concurrent reads share its measurement', async () => {
+  const category = { id: 'graph', name: 'Project indexes', bytes: 10, reclaimableBytes: 10, paths: ['/private/cache'] };
+  let release!: (result: typeof category[]) => void;
+  const measurement = new Promise<typeof category[]>(resolve => { release = resolve; });
+  let walks = 0;
+  const statusCache = createStatusCache(async () => { walks++; return measurement; }, 1);
+  const replies = await Promise.all([statusCache('/current', '/isolated'), statusCache('/current', '/isolated')]);
+  assert.deepEqual(replies, [{ cache: [], cacheMeasured: false }, { cache: [], cacheMeasured: false }]);
+  assert.equal(walks, 1);
+  release([category]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const { paths: _paths, ...measured } = category;
+  assert.deepEqual(await statusCache('/current', '/isolated'), { cache: [measured], cacheMeasured: true });
 });

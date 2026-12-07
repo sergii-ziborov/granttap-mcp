@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { CodingAgent, DeviceManagementSnapshot } from '../../../../packages/protocol/schema';
+import { WorkstationSnapshot, type CodingAgent, type DeviceManagementSnapshot } from '../../../../packages/protocol/schema';
 import { configDir } from '../config/runtime/paths';
 import { observedComputerId } from '../mesh/identity/computer';
 import { automaticUpdatesAllowed } from '../runtime-updates/preferences/storage.mjs';
@@ -15,7 +15,7 @@ import { checkForRuntimeUpdate } from '../runtime-updates';
 import { holdSentence, readHoldState } from '../runtime-updates/drain/state';
 import { binaryVersion } from '../tools/version';
 import { providerCommand, providerAuthentication, installedProvider, providerEnvironment } from './provider-command';
-import { computerCache } from './cache';
+import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
 import { ownedProviderProcesses } from '../reply/process';
 import { prepareRuntimeRestart, stopOwnedChildren } from './runtime-restart';
@@ -61,32 +61,38 @@ async function availableRuntimeVersion(): Promise<string | undefined> {
 }
 
 /** `requester` is the phone asking; the phones it is shown mark it as "this phone". */
-export async function managementSnapshot(requester?: string): Promise<DeviceManagementSnapshot> {
+export async function managementSnapshot(requester?: string, options: { refreshCache?: boolean } = {}): Promise<DeviceManagementSnapshot> {
   const observedAt = Date.now();
   const directory = join(configDir(), 'runtime-updates');
   const selected = readState(directory);
-  const providers = await Promise.all(agents.map(async agent => {
+  const pendingProviders = Promise.all(agents.map(async agent => {
     const command = providerCommand(agent), installed = installedProvider(command);
     return { agent, installed, version: binaryVersion(command), authentication: await providerAuthentication(agent, command),
       loginSupported: installed && agent !== 'antigravity', restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       activeRequests: ownedProviderProcesses(command).length };
   }));
+  const [providers, available, cache, workstation] = await Promise.all([
+    pendingProviders, availableRuntimeVersion(), computerCacheStatus(runtimeRoot, configDir(), options.refreshCache), readWorkstation(),
+  ]);
   const hold = readHoldState(directory);
   return { computerId: observedComputerId(), computerName: hostname(), observedAt,
     runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
-    availableRuntimeVersion: await availableRuntimeVersion(),
+    availableRuntimeVersion: available,
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
     runtimeUpdateSupported: runtimeRoot.includes('/node_modules/'), runtimeRestartSupported: runtimeRestartSupported(),
-    cache: (await computerCache(runtimeRoot)).map(({ paths: _paths, ...category }) => category), providers,
+    ...cache, providers,
     ...(requester ? { phones: readPhones(requester) } : {}),
-    ...(await readWorkstation()) };
+    ...workstation };
 }
 
 /** Load and the last space summary; a failure leaves the rest of the status intact. */
 async function readWorkstation(): Promise<Pick<DeviceManagementSnapshot, 'workstation'>> {
-  try { return { workstation: await workstationSnapshot() }; } catch { return {}; }
+  try {
+    const parsed = WorkstationSnapshot.safeParse(await workstationSnapshot());
+    return parsed.success ? { workstation: parsed.data } : {};
+  } catch { return {}; }
 }
 
 function readPhones(requester: string): DeviceManagementSnapshot['phones'] {

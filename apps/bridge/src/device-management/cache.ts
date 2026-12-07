@@ -6,6 +6,7 @@ import { readState, stableVersion } from '../runtime-updates/selection.mjs';
 import { configDir } from '../config/runtime/paths';
 
 type Category = { id: string; name: string; bytes: number; reclaimableBytes: number; paths: string[] };
+type CacheStatus = { cache: Array<Omit<Category, 'paths'>>; cacheMeasured: boolean };
 const exec = promisify(execFile);
 
 async function bytes(path: string): Promise<number> {
@@ -45,6 +46,30 @@ export async function computerCache(root: string, directory = configDir(), proce
   categories.push(runtime);
   return categories;
 }
+
+/** A status request reads cached sizes or starts one shared measurement, with a short wait. */
+export function createStatusCache(read = computerCache, waitMs = 1_500) {
+  let current: { scope: string; measuredAt: number; value?: CacheStatus; pending?: Promise<void> } | undefined;
+  return async (root: string, directory = configDir(), refresh = false): Promise<CacheStatus> => {
+    const scope = JSON.stringify([root, directory]);
+    if (current?.scope !== scope || refresh) current = { scope, measuredAt: 0 };
+    const entry = current;
+    if (!entry.pending && (!entry.value || Date.now() - entry.measuredAt >= 60_000)) {
+      entry.pending = read(root, directory).then(categories => {
+        entry.value = { cache: categories.map(({ paths: _paths, ...category }) => category), cacheMeasured: true };
+        entry.measuredAt = Date.now();
+      }).catch(() => {}).finally(() => { entry.pending = undefined; });
+    }
+    if (entry.value) return entry.value;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([entry.pending, new Promise<void>(resolve => { timeout = setTimeout(resolve, waitMs); })]);
+      return entry.value ?? { cache: [], cacheMeasured: false };
+    } finally { clearTimeout(timeout); }
+  };
+}
+
+export const computerCacheStatus = createStatusCache();
 
 export async function clearComputerCache(root: string, directory = configDir()): Promise<number> {
   const lockPath = join(directory, 'runtime-updates', 'install.lock');

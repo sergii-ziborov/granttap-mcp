@@ -107,7 +107,8 @@ export const DeviceManagementSnapshot = z.object({
   /** Present while a newer runtime waits on this computer: what it waits for, since when, and the next attempt. */
   runtimeUpdateHold: RuntimeUpdateHold.optional(),
   automaticUpdatesEnabled: z.boolean(), runtimeUpdateSupported: z.boolean(), runtimeRestartSupported: z.boolean(),
-  cache: z.array(DeviceCacheCategory).max(12), providers: z.array(DeviceProviderState).max(CodingAgent.options.length),
+  cache: z.array(DeviceCacheCategory).max(12), cacheMeasured: z.boolean().optional(),
+  providers: z.array(DeviceProviderState).max(CodingAgent.options.length),
   /** Absent from a computer whose MCP predates phone management (0.8.187 and older). */
   phones: z.array(PairedPhoneEntry).max(32).optional(),
   /** Load, where the space went and when it is measured; absent before 0.8.209. */

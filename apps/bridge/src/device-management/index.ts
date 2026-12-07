@@ -115,7 +115,9 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
       await send(result('waiting', 'Restart requested. Waiting for MCP to reconnect…'));
       restartRuntime(); return;
     }
-    await send({ ...result('completed', message), snapshot: await managementSnapshot(origin.peer),
+    await send({ ...result('completed', message), snapshot: await managementSnapshot(origin.peer, {
+      refreshCache: request.action === 'clear-cache',
+    }),
       ...(removedPhoneIds ? { removedPhoneIds } : {}) });
   } catch (error) {
     await send(result('failed', error instanceof Error ? error.message.slice(0, 512) : 'This action failed on the computer.'));
