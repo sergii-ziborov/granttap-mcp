@@ -23,6 +23,23 @@ export type PeerPresence = {
   lastSeenAt: (peerPublicKey: string) => number | null;
 };
 
+/**
+ * The relay turns `wake` into an APNs alert, "An agent is waiting for an authenticated decision", that names no
+ * request, so tapping it for a status line, a delay notice or a Task result opened nothing. Only a decision the
+ * person must make now raises it: an approval, a question, a sign-in. The rest still reaches every phone ahead of
+ * catalogs and is read when GrantTap next opens.
+ */
+export function decisionWake(payload: Payload): boolean {
+  return payload.type === "approval.request" || payload.type === "signin.request"
+    || (payload.type === "agent.event" && payload.kind === "question");
+}
+
+/** `wake` kept for decisions only; a sealed session payload was already judged on its plaintext. */
+export function phoneWakeOptions(payload: Payload, options: SendOptions): SendOptions {
+  if (!options.wake || payload.type === "session.sealed" || decisionWake(payload)) return options;
+  return { ...options, wake: undefined, reach: options.reach ?? "reachable", urgent: true };
+}
+
 export function broadcastReach(payload: Payload, options: SendOptions): BroadcastReach {
   return options.reach ?? (options.wake === true || payload.type.startsWith("approval.") ? "reachable" : "listening");
 }

@@ -4,7 +4,8 @@ import { RetainedStateLedger } from "./retained-state/ledger";
 import WebSocket from "ws";
 import { ManagedRelayLease, RelaySocketHealth, RelayReconnectBackoff, RelayConnectionNotifications, relayUpgradeHeaders } from "./socket-lifecycle";
 import { RelayLinkWatch, type LinkStuckReport } from "./socket-lifecycle/link-watch";
-import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, PeerAudience }
+import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, PeerAudience,
+  phoneWakeOptions }
   from "./outbound-scheduler";
 import { openRelayMessage, parseRelayControl, waitForRelayPayload, type UnreadableFrame } from "./relay-inbound";
 import { consumeTaskJobOffer, type TaskDispatchListener } from "./task-dispatch";
@@ -224,7 +225,7 @@ export class RelayClient {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error("relay not connected");
     if (!this.frames) throw new Error("relay not connected");
-    options = { ...retainedPayloadOptions(payload), ...options, retainedState: this.retainedState };
+    options = phoneWakeOptions(payload, { ...retainedPayloadOptions(payload), ...options, retainedState: this.retainedState });
     if (options.peerPublicKey) {
       await this.sendToPeer(payload, options.peerPublicKey, options);
       return;
@@ -287,6 +288,7 @@ export class RelayClient {
     to: Role | "all" = this.otherRole(),
     options: SendOptions = {},
   ): Promise<void> {
+    options = phoneWakeOptions(payload, options);
     await this.send(sealSessionPayload(payload, sessionId, this.sessionKeys.get(sessionId)), to, { ...retainedPayloadOptions(payload), ...options,
       urgent: options.urgent === true || priorityControlPayload(payload.type), reach: broadcastReach(payload, options) });
     if (this.retainedState && !options.peerPublicKey) this.retainedSent.remember(payload, to);

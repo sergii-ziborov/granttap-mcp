@@ -4,7 +4,7 @@ import type { Payload, Role } from "../../protocol/schema";
 import { peerPublicKeys } from "../crypto";
 import { sealEnvelope } from "../relay-envelope";
 
-export { broadcastAudience, broadcastReach, PeerAudience, LISTENING_WINDOW_MS,
+export { broadcastAudience, broadcastReach, decisionWake, phoneWakeOptions, PeerAudience, LISTENING_WINDOW_MS,
   type BroadcastReach, type PeerPresence } from "./audience";
 
 type Job = { frame: string; bytes: number; resolve: () => void; reject: (error: Error) => void };

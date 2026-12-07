@@ -49,6 +49,10 @@ reports were dropped as "superseded by newer traffic". A machine-side `RelayClie
   and handoff results (`reachable`), still reach every phone the pairing accepts. They are rare and small.
   A question sealed for no phone that could answer it blocks an agent until it times out, and the phone in
   someone's hand may be one last seen weeks ago. A task key grant takes its payload's reach.
+- The relay's APNs wake (`wake` on the envelope) is kept only for an approval request, a question or a
+  sign-in ask (`phoneWakeOptions`). Its alert reads "An agent is waiting for an authenticated decision" and
+  names no request, so for a status line, a delay notice, a notification or a handoff result it opened
+  nothing. Those keep `reachable` and the answer lane, and the phone reads them when GrantTap next opens.
 - An answer to one phone (`peerPublicKey`) goes to that phone, however long it was away.
 - Without `peerPresence` (phone-side clients, tests), or when it cannot be read, every authorized phone.
   The same holds when none of the phones it names is authorized.
