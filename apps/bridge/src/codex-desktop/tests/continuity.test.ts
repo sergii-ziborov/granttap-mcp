@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { protectedGrantTapAccess } from '../../host/self-protection';
@@ -9,7 +9,7 @@ import { controlTaskSession } from '../../task-control';
 import { deliverToSession } from '../../reply';
 import { rememberPublishedCatalog } from '../../session-catalog';
 import { handleInboundUserMessage } from '../../monitor/message-delivery';
-import { fixture, respond } from './fixture';
+import { fixture, refuse, respond } from './fixture';
 
 test('native admission keeps document attachments available to the continuing turn and deduplicates restaging', async t => {
   const f = await fixture(t);
@@ -90,4 +90,43 @@ test('a headless writer conflict produces an actionable error instead of native 
   assert.equal(result.ok, false);
   assert.match(result.ok ? '' : result.error, /The Codex app on the computer has this chat open/);
   assert.doesNotMatch(JSON.stringify(result), /private\/native|thread-store conflict/);
+});
+
+test('restart reports the outcome of the replacement turn on the owning desktop', async t => {
+  let refused = true;
+  let stopAccepted = true;
+  const f = await fixture(t, (request, socket) => {
+    if (request.method === 'thread-follower-interrupt-turn') respond(socket, request, { ok: stopAccepted });
+    else if (refused) refuse(socket, request, 'synthetic turn refusal');
+    else respond(socket, request, { result: { turn: { id: 'replacement-turn', status: 'inProgress' } } });
+  });
+  const timestamp = new Date().toISOString();
+  const sessions = join(f.home, 'sessions');
+  const previousSessions = process.env.GRANTTAP_CODEX_SESSIONS_DIR;
+  process.env.GRANTTAP_CODEX_SESSIONS_DIR = sessions;
+  t.after(() => previousSessions === undefined ? delete process.env.GRANTTAP_CODEX_SESSIONS_DIR
+    : process.env.GRANTTAP_CODEX_SESSIONS_DIR = previousSessions);
+  const day = join(sessions, ...timestamp.slice(0, 10).split('-'));
+  await mkdir(day, { recursive: true });
+  await writeFile(join(day, `rollout-${timestamp.slice(0, 19)}-${f.session.sessionId}.jsonl`),
+    [{ timestamp, type: 'session_meta', payload: { id: f.session.sessionId, cwd: f.root, source: 'exec' } },
+      { timestamp, type: 'event_msg', payload: { type: 'user_message', message: 'Synthetic restart request' } }]
+      .map(row => JSON.stringify(row)).join('\n') + '\n');
+
+  const replies: Array<{ ok: boolean; message: string }> = [];
+  const restart = () => controlTaskSession({ type: 'session.control', sessionId: f.session.sessionId,
+    action: 'restart', continue: true, createdAt: Date.now() }, async (ok, message) => { replies.push({ ok, message }); });
+  await restart();
+  assert.equal(replies[0]?.ok, false);
+  assert.match(replies[0]?.message ?? '', /did not|could not|has not/i);
+  refused = false;
+  await restart();
+  assert.equal(replies[1]?.ok, true);
+  assert.match(replies[1]?.message ?? '', /accepted|started/i);
+  stopAccepted = false;
+  await restart();
+  assert.equal(replies[2]?.ok, false);
+  assert.match(replies[2]?.message ?? '', /did not confirm the stop/i);
+  assert.equal(f.requests.filter(request => request.method === 'thread-follower-start-turn').length, 2);
+  assert.equal(existsSync(f.marker), false);
 });

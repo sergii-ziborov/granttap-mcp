@@ -122,7 +122,12 @@ export async function handleMonitorMessage(
       void publish().catch(() => {});
       return true;
     } else if (payload.type === "session.control") {
-      await handleSessionControl(client, payload, () => { void publish().catch(() => {}); });
+      const control = handleSessionControl(client, payload, () => { void publish().catch(() => {}); });
+      if (payload.action === "restart") {
+        void control.then(() => publish()).catch(() => {});
+        return true;
+      }
+      await control;
       void publish().catch(() => {});
       return true;
     } else if (payload.type === "tool.update") {

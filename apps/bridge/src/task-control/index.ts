@@ -1,9 +1,10 @@
 import type { SessionControl, SessionInfo } from "../../../../packages/protocol/schema";
 import { setSessionPaused } from "../config";
 import { compactChat, compactedText } from "../context-compaction";
-import { deliverToSession, forceStopDeliveries, stopDeliveries } from "../reply";
+import { deliverToSession, forceStopDeliveries, stopDeliveries, type ReplyResult } from "../reply";
 import { scanSessionHistory, scanSessions } from "../sessions";
 import { forgetUnconfirmedCodexDeliveries, interruptCodexDesktop } from '../codex-desktop';
+import { codexChatHeldElsewhere } from '../codex-desktop/writer-lock';
 
 const DELIVERY_TIMEOUT_MS = 240_000;
 
@@ -13,6 +14,7 @@ const DELIVERY_TIMEOUT_MS = 240_000;
  * "continue" behind the first.
  */
 const continuing = new Set<string>();
+const restarting = new Set<string>();
 
 /** What the agent is told when the person lifts the hold and asks it to go on. */
 export const RESUME_PROMPT =
@@ -48,11 +50,12 @@ export async function controlTaskSession(
 ): Promise<void> {
   const sessionId = message.sessionId;
   if (message.action === "restart") {
-    if (codexSafetyStopped(sessionForControl(sessionId))) {
+    const session = sessionForControl(sessionId);
+    if (codexSafetyStopped(session)) {
       afterContinue();
       return reply(false, "OpenAI's safety check stopped the last request. There is no running turn to restart.");
     }
-    return restartTaskSession(message, reply, afterContinue);
+    return restartTaskSession(message, session, reply, afterContinue);
   }
   try {
     setSessionPaused(sessionId, message.action === "pause");
@@ -98,27 +101,46 @@ export async function controlTaskSession(
  * Codex desktop turn is asked to stop, and the hand-offs Codex never confirmed are forgotten, so waiting and resent
  * messages go again. A paused chat stays paused. With `continue`, the agent is asked to go on.
  */
-async function restartTaskSession(message: SessionControl, reply: (ok: boolean, text: string) => Promise<void>,
-  afterContinue: () => void): Promise<void> {
+async function restartTaskSession(message: SessionControl, session: SessionInfo | undefined,
+  reply: (ok: boolean, text: string) => Promise<void>, afterContinue: () => void): Promise<void> {
   const sessionId = message.sessionId;
-  const { stopped, killed } = await forceStopDeliveries(sessionId);
-  const desktop = await interruptCodexDesktop(sessionId).catch(() => undefined);
-  const forgotten = forgetUnconfirmedCodexDeliveries(sessionId);
-  process.stderr.write(`[monitor] restart of ${sessionId.slice(0, 8)} from the phone: ${stopped} run(s) stopped, ${killed} killed, `
-    + `${desktop?.ok ? "Codex turn stopped" : "no Codex turn"}, ${forgotten} unconfirmed hand-off(s) forgotten\n`);
-  const parts = [stopped ? `${stopped} run${stopped === 1 ? "" : "s"} stopped${killed ? `, ${killed} of them killed` : ""}` : "no run was going",
-    ...(desktop?.ok ? ["Codex stopped its turn"] : []),
-    ...(forgotten ? [`${forgotten} unconfirmed message${forgotten === 1 ? "" : "s"} can be sent again`] : [])];
-  if (!message.continue) { afterContinue(); return reply(true, `Restarted: ${parts.join("; ")}.`); }
-  const session = sessionForControl(sessionId);
-  if (!session) return reply(true, `Restarted: ${parts.join("; ")}. This chat is not on this computer any more.`);
-  await reply(true, `Restarted: ${parts.join("; ")}. Asked to continue.`);
-  void deliverToSession(session, RESTART_PROMPT, DELIVERY_TIMEOUT_MS, [])
-    .then((result) => {
-      if (!result.ok) process.stderr.write(`[monitor] restart of ${sessionId.slice(0, 8)} did not continue: ${result.error}\n`);
-    })
-    .catch(() => {})
-    .finally(afterContinue);
+  if (restarting.has(sessionId)) return reply(false, "A restart is already in progress for this chat.");
+  if (message.continue && !session) return reply(false, "This chat is no longer on this computer.");
+  restarting.add(sessionId);
+  let continuingOnProvider = false;
+  try {
+    const { stopped, killed } = await forceStopDeliveries(sessionId);
+    const desktop = session?.agent === "codex" ? await interruptCodexDesktop(sessionId) : undefined;
+    if (desktop?.ok === false || (!desktop && session?.agent === "codex" && codexChatHeldElsewhere(sessionId, { idle: true }))) {
+      return await reply(false, "The Codex app still owns this chat and did not confirm the stop. Stop the chat in Codex and try again.");
+    }
+    const forgotten = forgetUnconfirmedCodexDeliveries(sessionId);
+    const parts = [stopped ? `${stopped} run${stopped === 1 ? "" : "s"} stopped${killed ? `, ${killed} of them killed` : ""}` : "no run was going",
+      ...(desktop?.ok ? ["Codex stopped its turn"] : []),
+      ...(forgotten ? [`${forgotten} unconfirmed message${forgotten === 1 ? "" : "s"} can be sent again`] : [])];
+    if (!message.continue || !session) return await reply(true, `Restarted: ${parts.join("; ")}.`);
+    let confirmStart: (result: ReplyResult) => void = () => {};
+    const started = new Promise<ReplyResult>(resolve => { confirmStart = resolve; });
+    const outcome = deliverToSession(session, RESTART_PROMPT, DELIVERY_TIMEOUT_MS, [], {
+      onAgentActivity: () => confirmStart({ ok: true, text: "" }),
+    }).catch((): ReplyResult => ({ ok: false, error: "" })).finally(afterContinue);
+    continuingOnProvider = true;
+    const result = await Promise.race([started, outcome]);
+    await reply(result.ok, result.ok ? "The agent accepted a new turn in this chat." : restartFailure(result.error));
+  } finally {
+    restarting.delete(sessionId);
+    if (!continuingOnProvider) afterContinue();
+  }
+}
+
+function restartFailure(error: string): string {
+  if (/out of disk space/i.test(error)) return "The agent could not start because the computer is out of disk space.";
+  if (/already.*writer|has this chat open|desktop is not ready/i.test(error)) {
+    return "The Codex app could not accept a new turn. Check this chat in Codex and try again.";
+  }
+  if (/did not respond within|has not confirmed/i.test(error)) return "The agent did not confirm a new turn. Check the chat before retrying.";
+  if (/paused/i.test(error)) return "This chat is paused. Resume it to continue.";
+  return "The agent could not start a new turn. Check the chat on the computer and try again.";
 }
 
 /**
