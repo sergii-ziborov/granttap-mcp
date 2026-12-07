@@ -5,7 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { generateKeyPair, open, seal } from "../../../../../packages/core/crypto";
 import { createPairing, loadConfig, machineConfigPath, phonePairingPath, saveConfig } from "../../config";
-import { createRecoveryOffer } from "../offer";
+import { createRecoveryOffer, prepareRecoveryOffer } from "../offer";
+import { phoneRoster } from "../../paired-phones";
+import { confirmPendingController, rememberPendingController } from "../../pairing/controllers";
 
 test("passkey recovery seals a usable phone half and authorizes its key locally", async t => {
   const root = await mkdtemp(join(tmpdir(), "granttap-recovery-offer-"));
@@ -71,4 +73,34 @@ test("account recovery uses the current machine key when its parked QR half is s
   const message = seal({ type: "probe" }, durable.myPublicKey, payload.pairing.mySecretKey);
   assert.deepEqual(open(message.nonce, message.box, payload.pairing.myPublicKey, durable.mySecretKey),
     { type: "probe" });
+});
+
+test("recovering with a still authorized controller key refreshes its route without creating another phone", async t => {
+  const root = await mkdtemp(join(tmpdir(), "granttap-recovery-refresh-"));
+  process.env.GRANTTAP_CONFIG_DIR = root;
+  t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR;
+    await rm(root, { recursive: true, force: true }); });
+  const { machineCfg, phoneCfg } = createPairing("wss://relay.granttap.com");
+  const recipient = generateKeyPair();
+  machineCfg.extraPeerPublicKeys = [recipient.publicKey, ...Array.from({ length: 15 }, () => generateKeyPair().publicKey)];
+  saveConfig(machineConfigPath(), machineCfg);
+  saveConfig(phonePairingPath(), phoneCfg);
+  rememberPendingController(machineCfg.room, recipient.publicKey, Date.now() + 120_000);
+  confirmPendingController(machineCfg.room, recipient.publicKey);
+  assert.equal(phoneRoster(loadConfig(machineConfigPath())).length, 17);
+  const request = { id: "33333333-3333-4333-8333-333333333333",
+    phonePublicKey: Buffer.from(recipient.publicKey, "base64").toString("base64url"),
+    expiresAt: Date.now() + 120_000 };
+  const machineId = "22222222-2222-4222-8222-222222222222";
+  const prepared = prepareRecoveryOffer(request, machineId);
+  assert.equal(prepared.pairingChanged, false);
+  const offer = JSON.parse(prepared.sealed);
+  assert.equal(offer.senderPublicKey === machineCfg.myPublicKey, true);
+  const opened = open(offer.nonce, offer.box, offer.senderPublicKey, recipient.secretKey) as {
+    schema: string; refresh?: { room: string; peerPublicKey: string };
+  };
+  assert.equal(opened.schema, "granttap.account-refresh.v1");
+  assert.equal(opened.refresh?.room, machineCfg.room);
+  assert.equal(opened.refresh?.peerPublicKey === machineCfg.myPublicKey, true);
+  assert.equal(phoneRoster(loadConfig(machineConfigPath())).length, 17);
 });

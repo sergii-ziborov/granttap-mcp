@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { generateKeyPair, randomId, seal } from "../../../../packages/core/crypto";
+import { generateKeyPair, randomId, seal, type KeyPair } from "../../../../packages/core/crypto";
 import { createPairing, DEFAULT_RELAY_URL, machineConfigPath, phonePairingPath,
   saveConfig } from "../config";
 import { applyNetworkRoute } from "../device-network/settings";
 import { readNetworkSettings } from "../device-network/settings";
 import { parkedPairingHalves } from "../pairing";
-import { prunePendingControllers } from "../pairing/controllers";
+import { controllerPeerGate, prunePendingControllers } from "../pairing/controllers";
 import { recordControllerAdded } from "../pairing/presence";
 import { admitPhoneKey, evictionFor } from "../paired-phones";
 
@@ -28,18 +28,32 @@ export function answerableRequest(request: RecoveryRequest, machineId: string, n
 }
 
 /** The account server sees this envelope but has no key that can open it. */
-export function sealForPhone(payload: unknown, phonePublicKey: string): string {
-  const ephemeral = generateKeyPair();
+export function sealForPhone(payload: unknown, phonePublicKey: string, sender: KeyPair = generateKeyPair()): string {
   const recipient = Buffer.from(phonePublicKey, "base64url").toString("base64");
-  const box = seal(payload, recipient, ephemeral.secretKey);
-  return JSON.stringify({ senderPublicKey: ephemeral.publicKey, ...box });
+  const box = seal(payload, recipient, sender.secretKey);
+  return JSON.stringify({ senderPublicKey: sender.publicKey, ...box });
 }
 
 export function createRecoveryOffer(request: RecoveryRequest, machineId: string): string {
+  return prepareRecoveryOffer(request, machineId).sealed;
+}
+
+export function prepareRecoveryOffer(request: RecoveryRequest, machineId: string): { sealed: string; pairingChanged: boolean } {
   if (!answerableRequest(request, machineId)) throw new Error("Invalid or expired account recovery request.");
   const existing = parkedPairingHalves();
   if (!existing && (existsSync(machineConfigPath()) || existsSync(phonePairingPath()))) {
     throw new PairingIncomplete();
+  }
+  if (existing) {
+    const recipient = Buffer.from(request.phonePublicKey, "base64url").toString("base64");
+    const { machineCfg } = existing;
+    if (controllerPeerGate(machineCfg)(recipient)) {
+      const { relayUrl, room, myPublicKey: peerPublicKey, pushAuth, directoryUrl } = applyNetworkRoute(machineCfg);
+      const refresh = { relayUrl, room, peerPublicKey, pushAuth, directoryUrl };
+      const payload = { schema: "granttap.account-refresh.v1", requestId: request.id, machineId, refresh };
+      const sender = { publicKey: machineCfg.myPublicKey, secretKey: machineCfg.mySecretKey };
+      return { sealed: sealForPhone(payload, request.phonePublicKey, sender), pairingChanged: false };
+    }
   }
   const network = readNetworkSettings();
   const relayUrl = network.mode === "managed" ? DEFAULT_RELAY_URL : network.endpoint;
@@ -64,5 +78,5 @@ export function createRecoveryOffer(request: RecoveryRequest, machineId: string)
   } else {
     admitPhoneKey(machineCfg.room, phoneCfg.myPublicKey, request.expiresAt);
   }
-  return offer;
+  return { sealed: offer, pairingChanged: true };
 }

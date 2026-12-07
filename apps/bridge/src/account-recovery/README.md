@@ -29,10 +29,12 @@ while the poll ran is dropped. The answer also names the machine's account
 once. An account service whose answer names no account gets an identity check every sixth poll
 instead. The processes that relay to phones hear of a new phone
 key after its offer was posted: the monitor adds it to its running link, the MCP service and a chat's
-server restart the monitor and their own link. `offer.ts` creates a new phone
+server restart the monitor and their own link. For a new phone `offer.ts` makes a
 controller key in the current room and seals its pairing half to the phone's
-ephemeral public key. The website stores only the machine token hash and sealed
-offer; it never receives a pairing key in plaintext.
+ephemeral public key. A phone refreshing a saved pairing uses its authorized key
+for the request. The computer signs and encrypts the route with the existing
+machine key. That refresh consumes no additional phone slot and does not restart
+the monitor. The website receives public request keys and encrypted offers.
 
 When this computer cannot admit the phone, `refusal.ts` tells it why instead of
 leaving it to time out. In place of the offer the poller posts, once per request,

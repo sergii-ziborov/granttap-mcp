@@ -3,13 +3,13 @@ import {
 } from "../account-link-state";
 import { AccountPollLease, type PollerRole } from "./lease";
 import { loadAccountLink, type AccountLink } from "./link";
-import { createRecoveryOffer, type RecoveryRequest } from "./offer";
+import { prepareRecoveryOffer, type RecoveryRequest } from "./offer";
 import { refusalFor, sealRefusal, type RefusalReason } from "./refusal";
 
 type PendingResponse = { requests?: RecoveryRequest[]; accountId?: unknown; automatic?: unknown };
 /** With an account service whose requests answer names no account, every this many polls ask for the identity. */
 export const IDENTITY_EVERY = 6;
-type Answer = { sealed: string; refusal: boolean };
+type Answer = { sealed: string; refusal: boolean; pairingChanged: boolean };
 type Poll = { origin: string; request: typeof fetch; headers: Record<string, string>; machineId: string;
   pairingChanged: () => void };
 
@@ -31,12 +31,12 @@ function report(id: string, error: unknown, told?: RefusalReason): void {
 /** The phone's offer, or when this computer cannot admit it a sealed refusal saying why. */
 function answerFor(item: RecoveryRequest, poll: Poll): Answer {
   try {
-    return { sealed: createRecoveryOffer(item, poll.machineId), refusal: false };
+    return { ...prepareRecoveryOffer(item, poll.machineId), refusal: false };
   } catch (error) {
     const refusal = refusalFor(item, poll.machineId, error);
     report(item.id, error, refusal?.reason);
     if (!refusal) throw error;
-    return { sealed: sealRefusal(refusal, item.phonePublicKey), refusal: true };
+    return { sealed: sealRefusal(refusal, item.phonePublicKey), refusal: true, pairingChanged: false };
   }
 }
 
@@ -53,7 +53,7 @@ async function answer(item: RecoveryRequest, poll: Poll): Promise<void> {
   if (next.refusal) refused.add(item.id);
   // The new phone key is on disk already; the processes that relay to phones hear of it once it is posted,
   // so a monitor that restarts to read it never drops an offer it had not sent yet.
-  else poll.pairingChanged();
+  else if (next.pairingChanged) poll.pairingChanged();
 }
 
 /**
