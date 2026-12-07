@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.239:
+Available now, with GrantTap MCP 0.8.240:
 
 - **Computer status.** Linked computers report MCP status while cache size is
   measured in the background.
