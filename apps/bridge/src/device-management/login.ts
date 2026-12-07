@@ -30,7 +30,7 @@ export class ProviderLogins {
     if (existing) { existing.emit = emit; return existing.progress; }
     if (this.activeFor(agent)) throw Error('A sign-in for this provider is already open on another controller.');
     const command = this.command(agent);
-    if (!installedProvider(command)) throw Error('Install this provider on the computer before signing in.');
+    if (!command || !installedProvider(command)) throw Error('Install this provider on the computer before signing in.');
     this.prune();
     if (this.flows.size >= 8) throw Error('Too many sign-in requests. Wait for an existing sign-in to expire.');
     const progress: ProviderLoginProgress = { operationId: randomUUID(), agent, phase: 'starting',

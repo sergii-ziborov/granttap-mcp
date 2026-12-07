@@ -28,6 +28,8 @@ import { pictureSavedText, savedPictures } from '../../../helper-runs/pictures/c
 import { addTokenHour, createTokenHours, tokenHourRows, type TokenHours } from '../../token-usage';
 import { visibleCodexAssistantText } from './activity/assistant-text';
 import { isCodexGuardianRollout } from './rollout-identity';
+import { editedWorktrees } from "../../support/repository-checkout/edit-worktrees";
+import { scanCodexEditedWorktrees } from "./repository-observation/edited-worktrees";
 
 type CodexParseState = {
   sessionId: string;
@@ -273,6 +275,7 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
     ...(state.compactions ? { compaction: state.compactions } : {}),
     ...stoppedFields(state.outcome),
   };
+  if (state.cwd && !state.child) Object.assign(session, { [editedWorktrees]: scanCodexEditedWorktrees(file, fileStat, state.cwd) });
   const candidate = { file, session, observations: codexCapabilityUsage(session, lines),
     child: state.child, lineage: state.child ? undefined : codexLineage(state, session),
     pictures, requested, tokenHours: tokenHourRows(state.tokenHours) };

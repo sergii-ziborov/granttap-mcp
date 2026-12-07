@@ -6,6 +6,9 @@ It neither installs the CLI nor signs in. Prompts travel on stdin. Follow-ups
 pass only the original conversation ID. The private recorded conversation owns
 the visible history, live state, tool names and provider-reported token totals
 of turns created in GrantTap. It does not read the provider's desktop store.
+The Devices report uses the CLI's local version flag and time of the last
+successful recorded turn. It only reports sign-in required when the CLI refused
+a turn for authentication.
 
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by

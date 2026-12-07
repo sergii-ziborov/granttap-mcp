@@ -1,98 +1,34 @@
-import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import type {
   MeshProvider,
   MeshTask,
-  Project,
   SessionInfo,
   TaskState,
 } from "../../../../../packages/protocol/schema";
 import {
-  canonicalRepositoryIdentity,
-  projectBindingIdentity,
   projectIdentity,
   sanitizedRepositoryRemote,
   taskIdentity,
 } from "../identity";
 import { formerComputerNames } from "../identity/computer";
-import { readIntegrationMap } from "../observed/integration-map";
 import type { MeshStore } from "../store";
-import { folderIdentity, folderMeshHoldsRemote, otherRepositoryMesh } from "../local-remote/folder-meshes";
+import { folderIdentity } from "../local-remote/folder-meshes";
 import { phoneStartedMeshes } from "../../task-origins";
-import { queueProjectBindingSync } from "../../engine/runtime/engine-projects";
 import { isCursorTaskCloneId } from "../../sessions/cursor/catalog";
 import { localTaskTransfers } from '../../task-transfer';
 import { helperRunFolder } from '../../helper-runs';
 import { childrenLast, inheritsParentMesh, parentPlacement, type MeshPlacement } from '../../started-by/mesh';
 import { chatMeshPin } from '../chat-placement/pins';
 import { presentableTitle } from '../../sessions/support/activity-helpers';
+import { hasUncommittedWork, inspectRepository, type RepositoryFacts } from "./repository-facts";
+import { bindSessionRepository } from "./bind-session-repository";
+import { checkoutObservation, ensureObservedRepositoryHome } from "./checkout-observation";
+export { hasUncommittedWork, inspectRepository, workingTreeState, type RepositoryFacts } from "./repository-facts";
+export { bindSessionRepository } from "./bind-session-repository";
 export { inspectRepositoryAsync, inspectWorkingTreeAsync, readRepositoryGit } from "./repository-inspection";
-export { prepareMonitorInspection } from "./monitor-inspection";
+export { prepareMonitorInspection, prepareMonitorSessionInspection } from "./monitor-inspection";
 import type { CatalogInspection } from "./monitor-inspection";
 export type { CatalogInspection } from "./monitor-inspection";
-
-export type RepositoryFacts = {
-  root: string;
-  canonicalRepositoryId: string;
-  baseRemote?: string;
-  worktree?: string;
-  revision?: string;
-  branch?: string;
-};
-
-function git(cwd: string, args: string[]): string | undefined {
-  try {
-    return execFileSync("git", ["-C", cwd, ...args], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2_000,
-    }).trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Whether this checkout has anything a commit-based handoff would leave behind.
- *
- * `git status` rather than `git diff HEAD`, because an untracked file is work
- * the Task Capsule cannot carry just as surely as a modified tracked one.
- * `undefined` means the probe could not answer, which callers must not read as
- * "clean".
- */
-export function hasUncommittedWork(cwd: string): boolean | undefined {
-  try {
-    const status = execFileSync(
-      "git",
-      ["-C", cwd, "status", "--porcelain=v1", "--untracked-files=normal", "-z"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5_000,
-        maxBuffer: 4 * 1_024 * 1_024 },
-    );
-    return status.trim().length > 0;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The same reading in the explicit form a Task Capsule publishes. */
-export function workingTreeState(cwd: string): "clean" | "dirty" | "unknown" {
-  const uncommitted = hasUncommittedWork(cwd);
-  if (uncommitted === undefined) return "unknown";
-  return uncommitted ? "dirty" : "clean";
-}
-
-export function inspectRepository(cwd: string): RepositoryFacts {
-  const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
-  const rawRemote = git(root, ["remote", "get-url", "origin"]);
-  const baseRemote = rawRemote ? sanitizedRepositoryRemote(rawRemote) : undefined;
-  const facts = {
-    root,
-    baseRemote,
-    canonicalRepositoryId: canonicalRepositoryIdentity(rawRemote, root),
-    worktree: git(root, ["rev-parse", "--show-toplevel"]),
-    revision: git(root, ["rev-parse", "HEAD"]),
-    branch: git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
-  };
-  return facts;
-}
 
 function provider(value: string): MeshProvider | undefined {
   return ["claude", "codex", "cursor", "grok", "antigravity"].includes(value)
@@ -216,7 +152,11 @@ function linkSession(input: LinkInput): SessionInfo {
   const previous = knownProjectId ? store.snapshot(knownProjectId)?.executions.find(row =>
     row.taskId === knownTaskId && row.provider === agent && row.sessionId === session.sessionId
       && row.computerId === computerId && row.workspace === cwd) : undefined;
-  let repository = inspect(session.worktree ?? cwd);
+  const observation = checkoutObservation(session, inspect, previous?.observedRepositoryIds);
+  for (const checkout of observation.checkouts) {
+    ensureObservedRepositoryHome(store, checkout, computerId, session.lastActivityAt);
+  }
+  let repository = observation.current ?? inspect(session.worktree ?? cwd);
   if (!repository.worktree && previous?.worktree) {
     const retained = inspect(previous.worktree);
     if (retained.worktree && retained.revision
@@ -227,7 +167,7 @@ function linkSession(input: LinkInput): SessionInfo {
     ?? projectIdentity(repository.canonicalRepositoryId);
   const pin = chatMeshPin(session.agent, session.sessionId);
   const pinned = pin !== natural ? pinnedPlacement(store, pin, repository, computerId) : undefined;
-  if (pinned) return linkPlaced(input, agent, cwd, knownTaskId, pinned);
+  if (pinned) return linkPlaced(input, agent, cwd, knownTaskId, pinned, observation.ids);
   // A child in a folder that is no checkout of its own is its parent's work: no Mesh for its folder.
   if (inheritsParentMesh(session, repository)) return linkStartedChild(input, agent, cwd, knownTaskId);
   // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before, and a chat
@@ -270,6 +210,7 @@ function linkSession(input: LinkInput): SessionInfo {
     computerId,
     workspace: cwd,
     repositoryId,
+    observedRepositoryIds: observation.ids,
     activeAt: session.lastActivityAt,
     state: session.state, continuedAt: session.transfer?.continuedAt,
     branch: repository.branch ?? session.branch,
@@ -321,7 +262,7 @@ function pinnedPlacement(store: MeshStore, projectId: string | undefined, reposi
 
 /** A chat put in a Mesh other than its folder's: a Task there, and nothing bound for its folder. */
 function linkPlaced(input: LinkInput, agent: MeshProvider, cwd: string, knownTaskId: string | undefined,
-  parent: MeshPlacement): SessionInfo {
+  parent: MeshPlacement, observedRepositoryIds?: string[]): SessionInfo {
   const { store, session, computerId } = input;
   const known = knownTaskId ? store.task(knownTaskId) : undefined;
   // A Task an older runtime made in a Mesh of the child's own folder stays there; the chat moves on.
@@ -333,68 +274,10 @@ function linkPlaced(input: LinkInput, agent: MeshProvider, cwd: string, knownTas
   store.linkExecution({
     taskId, sessionId: session.sessionId, provider: agent, computerId, workspace: cwd,
     ...(parent.repositoryId ? { repositoryId: parent.repositoryId } : {}),
+    observedRepositoryIds,
     activeAt: session.lastActivityAt, state: session.state, continuedAt: session.transfer?.continuedAt,
     branch: session.branch, startedAt: session.startedAt,
   });
   input.placed.set(`${session.agent}\0${session.sessionId}`, parent);
   return { ...session, projectId: parent.projectId, taskId, computerId };
-}
-
-/**
- * Bind the chat's checkout to its Project on this computer. A repository the
- * person took out of that Project here stays out, however many chats run in it.
- *
- * A repository with its own remote is never bound to a Mesh made for a folder
- * without Git: a task begun in `~/dev` that works in `~/dev/app` stays in the
- * folder Mesh with its history, and `app` keeps its own Mesh. A binding such a
- * task made before this rule is taken out of the folder Mesh, so the
- * repository's new chats, which already route past it, can bind it to its own.
- *
- * Nor is a repository with its own remote bound to the Mesh of another such
- * repository because a chat kept there works in it: the chat's execution names
- * it, and it keeps its own Mesh. A chat begun for GrantTap that went on to work
- * in Pythilo bound Pythilo to GrantTap's Mesh, and every Pythilo chat followed.
- * Only the person puts it there; a binding they made is kept up to date.
- */
-export function bindSessionRepository(
-  store: MeshStore, project: Project, repository: RepositoryFacts, computerId: string, lastSeenAt: number,
-): void {
-  const { projectId } = project;
-  const repositoryId = repository.canonicalRepositoryId;
-  if (folderMeshHoldsRemote(project, repositoryId)) {
-    store.releaseFromFolderMesh(computerId, repositoryId);
-    return;
-  }
-  if (store.bindingRemoved(projectId, computerId, repositoryId)) return;
-  let knownBinding = store.bindingForEndpoint(repositoryId, computerId);
-  if (knownBinding && knownBinding.projectId !== projectId
-    && store.releaseFromFolderMesh(computerId, repositoryId)) knownBinding = undefined;
-  if (knownBinding?.projectId !== projectId && otherRepositoryMesh(project, repositoryId)) return;
-  const binding = {
-    bindingId: knownBinding?.bindingId
-      ?? projectBindingIdentity(projectId, computerId, repository.canonicalRepositoryId),
-    projectId,
-    endpointId: computerId,
-    repositoryId: repository.canonicalRepositoryId,
-    displayName: knownBinding?.displayName ?? (basename(repository.root) || "Repository"),
-    localPathHint: repository.root,
-    available: true,
-    revision: repository.revision,
-  };
-  try {
-    store.upsertBinding(binding);
-    store.recordIntegrationPeers(
-      projectId, repository.canonicalRepositoryId, readIntegrationMap(repository.root),
-    );
-    void queueProjectBindingSync(project, {
-      summary: binding,
-      localRoot: repository.root,
-      canonicalRemote: repository.baseRemote
-        ? sanitizedRepositoryRemote(repository.baseRemote)
-        : undefined,
-      lastSeenAt,
-    });
-  } catch {
-    // Reported as an absent binding rather than an absent Mesh.
-  }
 }

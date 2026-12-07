@@ -67,6 +67,7 @@ export const DeviceProviderState = z.object({
   loginSupported: z.boolean(), restartSupported: z.boolean(),
   updateSupported: z.boolean().optional(),
   activeRequests: z.number().int().nonnegative(),
+  lastSuccessfulTurnAt: z.number().int().positive().optional(),
 });
 /** Why a newer runtime waits on the computer, as its monitor tells it; see `runtime-updates/drain/state.ts`. */
 export const RuntimeUpdateHold = z.object({

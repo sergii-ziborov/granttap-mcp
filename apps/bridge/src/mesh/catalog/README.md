@@ -12,6 +12,13 @@ bound to the parent folder's Mesh as before; one with its own remote is not
 there is taken out with a removal record. Apple clients partition workspace Tasks
 using those observations without moving them between access scopes.
 
+For Codex chats opened outside a Git checkout, the catalog also records the
+repositories verified from completed edits. These stay attached to the execution
+even when newer turns change repositories. One discovered checkout can surface
+under its own Mesh while routing and history stay with the original Task.
+Every edited checkout can start new Tasks from its existing Mesh or a newly
+registered Mesh with an endpoint binding for its Git root.
+
 A chat another chat started (`startedBy`) whose folder is no checkout of its
 own is placed in its parent's Mesh and binds nothing for its folder; parents are
 linked first within a batch

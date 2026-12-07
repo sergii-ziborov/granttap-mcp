@@ -48,7 +48,8 @@ export function providerProcessEnvironment(cwd?: string): NodeJS.ProcessEnv {
 const running = new Map<string, Set<ChildProcess>>();
 
 /** Only children actually launched by this GrantTap process, never other desktop tasks. */
-export function ownedProviderProcesses(command: string): ChildProcess[] {
+export function ownedProviderProcesses(command: string | undefined): ChildProcess[] {
+  if (!command) return [];
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
   const expected = real(command);
   return [...new Set([...running.values()].flatMap(set => [...set]))]

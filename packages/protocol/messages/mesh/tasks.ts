@@ -88,6 +88,7 @@ export const ExecutionSessionLink = z.object({
   // The repository the workspace belongs to, by canonical id, so a Task can be
   // placed on the integration map without anyone re-reading its git remote.
   repositoryId: z.string().trim().min(1).max(512).optional(),
+  observedRepositoryIds: z.array(z.string().trim().min(1).max(512)).max(12).optional(),
   branch: z.string().trim().min(1).max(512).optional(),
   worktree: Path.optional(),
   // Uncommitted work cannot travel inside a Task Capsule, so the owning

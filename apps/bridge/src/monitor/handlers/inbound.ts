@@ -44,7 +44,7 @@ import { requestProjectGraphRefresh } from "../graph-refresh";
 import { handleControllerPairRequest, handleInboundKnowledgeWrite } from "../controller-knowledge";
 import { acceptPhoneAccountLink } from "../../account-recovery/phone-link";
 import { accountServiceOrigin } from "../../account-link-state/origin";
-import { approvalsStatus } from '../../approvals/state';
+import { approvalForNotification, approvalsStatus } from '../../approvals/state';
 import { handleDeliveryReceiptQuery } from '../message-delivery/status-query';
 import { handleCodexQuestionReply, publishCodexQuestions, replayCodexQuestion } from '../../codex-questions';
 import { handleClaudeOpenQuestionReply, publishClaudeOpenQuestions, replayClaudeOpenQuestion }
@@ -227,6 +227,14 @@ async function handleInboundRefresh(
   peerPublicKey?: string,
 ): Promise<boolean> {
   // Notification actions must not wait behind provider scans or graph analysis.
+  if (payload.notificationRequestId && peerPublicKey) {
+    const approval = approvalForNotification(payload.notificationRequestId);
+    if (approval) {
+      await client.send(approval, 'phone', { peerPublicKey, reliable: false, wake: false, ttlMs: 90_000 })
+        .catch(() => {});
+      return true;
+    }
+  }
   await client.send(approvalsStatus(), 'phone', { peerPublicKey, reliable: false, ttlMs: 90_000 })
     .catch(() => {});
   if (payload.notificationRequestId) {

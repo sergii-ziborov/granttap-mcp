@@ -14,6 +14,7 @@ import { latestRelease, trustedRelease } from '../runtime-updates/registry';
 import { checkForRuntimeUpdate } from '../runtime-updates';
 import { holdSentence, readHoldState } from '../runtime-updates/drain/state';
 import { binaryVersion } from '../tools/version';
+import { antigravityStatus } from '../providers/antigravity/status';
 import { providerCommand, providerAuthentication, installedProvider, providerEnvironment } from './provider-command';
 import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
@@ -67,7 +68,10 @@ export async function managementSnapshot(requester?: string, options: { refreshC
   const selected = readState(directory);
   const pendingProviders = Promise.all(agents.map(async agent => {
     const command = providerCommand(agent), installed = installedProvider(command);
-    return { agent, installed, version: binaryVersion(command), authentication: await providerAuthentication(agent, command),
+    const status = agent === 'antigravity' && command && installed
+      ? await antigravityStatus(command, providerEnvironment())
+      : { version: command ? binaryVersion(command) : undefined };
+    return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
       loginSupported: installed && agent !== 'antigravity', restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       activeRequests: ownedProviderProcesses(command).length };
@@ -128,7 +132,7 @@ export function restartRuntime(): void {
 
 export async function restartProvider(agent: CodingAgent, interrupt = false): Promise<string> {
   const command = providerCommand(agent);
-  if (!installedProvider(command)) throw Error('This provider is not installed on the computer.');
+  if (!command || !installedProvider(command)) throw Error('This provider is not installed on the computer.');
   if (providerLogins.active()) throw Error('Finish sign-in before restarting a provider.');
   const children = ownedProviderProcesses(command);
   if (children.length && !interrupt) throw Error('This provider has active GrantTap requests. Confirm interruption before restarting.');

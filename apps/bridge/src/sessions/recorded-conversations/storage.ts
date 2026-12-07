@@ -7,7 +7,7 @@ import { configDir, writePrivateFile } from "../../config";
 
 const recordSchema = z.object({ version: z.literal(1), session: SessionInfo,
   turn: z.string().min(1).max(128), owner: z.number().int().positive(),
-  live: ActivityEntry.optional() });
+  live: ActivityEntry.optional(), lastSuccessfulTurnAt: z.number().int().positive().optional() });
 export type ConversationRecord = z.infer<typeof recordSchema>;
 export type RecordedProvider = "cursor" | "antigravity";
 const directory = (provider: RecordedProvider) => join(configDir(), `${provider}-conversations`);
@@ -48,6 +48,10 @@ export function appendConversationEntry(sessionId: string, entry: z.infer<typeof
 }
 
 export function conversationSessions(provider: RecordedProvider = "cursor"): z.infer<typeof SessionInfo>[] {
+  return conversationRecords(provider).map(record => record.session);
+}
+
+export function conversationRecords(provider: RecordedProvider): ConversationRecord[] {
   if (!existsSync(directory(provider))) return [];
   const paths = readdirSync(directory(provider)).filter(name => /^[a-f0-9]{64}\.json$/.test(name))
     .map(name => ({ path: join(directory(provider), name), stat: lstatSync(join(directory(provider), name)) }))
@@ -59,7 +63,7 @@ export function conversationSessions(provider: RecordedProvider = "cursor"): z.i
       const metadata = cache.get(path)?.stamp === stamp ? cache.get(path)!.record
         : recordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
       if (recordPath(metadata.session.sessionId, provider) !== path || metadata.session.agent !== provider) return [];
-      return [readConversation(metadata.session.sessionId, provider)!.session];
+      return [readConversation(metadata.session.sessionId, provider)!];
     } catch { return []; }
   });
 }

@@ -1,3 +1,5 @@
+import type { SessionInfo } from "../../../../../../packages/protocol/schema";
+import { sessionEditedWorktrees } from "../../../sessions/support/repository-checkout/edit-worktrees";
 import { inspectRepositoryAsync, inspectWorkingTreeAsync } from '../repository-inspection';
 import { inspectRepository, hasUncommittedWork, type RepositoryFacts } from '..';
 
@@ -46,3 +48,10 @@ export function createMonitorInspection(readers: Readers = {
 }
 
 export const prepareMonitorInspection = createMonitorInspection();
+
+export function prepareMonitorSessionInspection(sessions: SessionInfo[], force = false): Promise<CatalogInspection> {
+  const paths = sessions.flatMap(session => [
+    session.worktree, session.cwd, ...sessionEditedWorktrees(session),
+  ].filter((path): path is string => !!path));
+  return prepareMonitorInspection(paths, force);
+}

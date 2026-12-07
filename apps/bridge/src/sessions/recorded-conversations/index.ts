@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ActivityEntry, SessionInfo } from "../../../../../packages/protocol/schema";
 import { childTitle } from "../support/child-threads";
-import { appendConversationEntry, readConversation, sameConversationWorkspace, writeConversation,
+import { recordedConversationHistory } from "./history";
+import { appendConversationEntry, conversationRecords, readConversation, sameConversationWorkspace, writeConversation,
   type ConversationRecord, type RecordedProvider } from "./storage";
 export { recordedConversationHistory } from "./history";
 export { conversationSessions } from "./storage";
@@ -14,7 +15,9 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
   const previous = readConversation(input.sessionId, provider);
   if (previous && !sameConversationWorkspace(previous, input.cwd)) throw new Error("Conversation history belongs to another workspace");
   const now = Date.now(), turn = randomUUID(), base = input.session ?? previous?.session;
-  const record: ConversationRecord = { version: 1, turn, owner: process.pid, session: {
+  const lastSuccessfulTurnAt = previous?.lastSuccessfulTurnAt ?? (previous && provider === "antigravity"
+    ? lastArchivedFinal(provider, previous.session) : undefined);
+  const record: ConversationRecord = { version: 1, turn, owner: process.pid, lastSuccessfulTurnAt, session: {
     sessionId: input.sessionId, agent: provider, cwd: input.cwd,
     title: base?.title ?? childTitle(input.text)?.slice(0, 120), model: input.model ?? base?.model,
     state: "working", startedAt: base?.startedAt ?? now, lastActivityAt: now, lastMessageAt: now,
@@ -70,6 +73,7 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
         if (current.live) appendConversationEntry(input.sessionId, { ...current.live, kind: error ? 'message' : 'final' }, provider);
         if (error) appendConversationEntry(input.sessionId, { id: `${provider}-turn:${turn}:status`, kind: "status",
           text: error.slice(0, 4_000), createdAt: Date.now() }, provider);
+        if (!error && provider === "antigravity") current.lastSuccessfulTurnAt = Date.now();
         delete current.live; current.session.state = "idle";
         if (tokens != null) {
           current.session.tokensLastTurn = tokens;
@@ -78,6 +82,21 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
       });
     },
   };
+}
+
+function lastArchivedFinal(provider: RecordedProvider, session: SessionInfo): number | undefined {
+  return recordedConversationHistory(provider, session)?.entries.slice().reverse().find(entry => entry.kind === "final")?.createdAt;
+}
+
+/** Report observed successes, including the recent visible archive of older runtimes. */
+export function lastSuccessfulRecordedTurn(provider: RecordedProvider): number | undefined {
+  try {
+    const records = conversationRecords(provider);
+    const stored = records.reduce((latest, record) => Math.max(latest, record.lastSuccessfulTurnAt ?? 0), 0);
+    const legacy = records.filter(record => !record.lastSuccessfulTurnAt && record.session.lastActivityAt > stored).slice(0, 8);
+    const latest = legacy.reduce((at, record) => Math.max(at, lastArchivedFinal(provider, record.session) ?? 0), stored);
+    return latest || undefined;
+  } catch { return undefined; }
 }
 
 export function recordedConversationSession(provider: RecordedProvider, sessionId: string): SessionInfo | undefined {

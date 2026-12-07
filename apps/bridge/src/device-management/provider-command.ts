@@ -10,13 +10,13 @@ import { resolveGrokBinary } from '../providers/grok-bin';
 import { resolveCursorAgentBin } from '../reply/process/cursor-agent-bin';
 import { providerSignIns } from '../reply/process/auth-failure';
 
-export function providerCommand(agent: CodingAgent): string {
+export function providerCommand(agent: CodingAgent): string | undefined {
   switch (agent) {
     case 'claude': return resolveClaudeBinary().path;
     case 'codex': return resolveCodexBinary();
     case 'grok': return resolveGrokBinary();
     case 'cursor': return resolveCursorAgentBin();
-    case 'antigravity': return antigravityBinary() ?? 'agy';
+    case 'antigravity': return antigravityBinary();
   }
 }
 
@@ -47,7 +47,8 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
   } catch { /* malformed or non-provider output */ }
 }
 
-export function installedProvider(command: string): boolean {
+export function installedProvider(command: string | undefined): boolean {
+  if (!command) return false;
   try { accessSync(command.includes('/') ? command : executableOnPath(command, process.env) ?? command, constants.X_OK); return true; } catch { return false; }
 }
 
@@ -59,8 +60,8 @@ export async function providerAuthentication(agent: CodingAgent, command = provi
   return reported === 'signed-in' && providerSignIns.wasRefused(agent) ? 'signed-out' : reported;
 }
 
-async function reportedAuthentication(agent: CodingAgent, command: string): Promise<Authentication> {
-  if (!installedProvider(command)) return 'not-installed';
+async function reportedAuthentication(agent: CodingAgent, command: string | undefined): Promise<Authentication> {
+  if (!command || !installedProvider(command)) return 'not-installed';
   if (agent === 'antigravity') return providerSignIns.wasRefused(agent) ? 'signed-out' : 'unknown';
   if (agent === 'grok') {
     try {

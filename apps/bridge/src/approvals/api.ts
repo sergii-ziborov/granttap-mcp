@@ -275,6 +275,20 @@ export function approvalsStatus(now = Date.now()): ApprovalsStatus {
   };
 }
 
+/** Read the exact approval on notification open, including its durable winner. */
+export function approvalForNotification(requestId: string, now = Date.now()): ApprovalRequest | ApprovalResolved | undefined {
+  const record = readRawRecord(requestId);
+  if (!record) return;
+  const winner = recordWinner(record);
+  if (now - (winner?.acceptedAt ?? record.updatedAt) > TERMINAL_RETENTION_MS) return;
+  if (winner) return resolvedFromOutcome(winner.outcome, record.request);
+  if (record.state !== "pending") return;
+  if (now - record.updatedAt <= MAX_PENDING_AGE_MS) return record.request;
+  return terminalApproval(requestId, "expired", {
+    sessionId: record.request.sessionId, resolvedAt: record.updatedAt + MAX_PENDING_AGE_MS,
+  });
+}
+
 export function resolvedFromDecision(
   decision: ApprovalDecision,
   request?: ApprovalRequest,

@@ -9,7 +9,7 @@ import type { Payload, SessionInfo, SessionsStatus } from "../../../../../packag
 import { approvalCatalogStatus, loadRuntimeConfig } from "../../config";
 import { monitorLeadership } from "./leadership";
 import { mcpServersForSession, workspaceSkills, refreshCodexMcpDescriptors } from "../../capabilities";
-import { prepareMonitorInspection, type CatalogInspection } from "../../mesh/catalog";
+import { prepareMonitorSessionInspection, type CatalogInspection } from "../../mesh/catalog";
 import { inspectAgentIntegrations } from "../../install";
 import { withCloudRunners } from "../../cloud-runners";
 import { localMeshStore } from "../../mesh/local-remote/local";
@@ -116,8 +116,7 @@ async function monitorSnapshot(input: {
   const all = [...sessions, ...(historical ?? [])].filter(session =>
     runtime.providerSettings[session.agent as keyof typeof runtime.providerSettings] !== false);
   if (all.some(session => session.agent === 'codex')) await refreshCodexMcpDescriptors();
-  const directories = all.flatMap(session => [session.worktree, session.cwd].filter((path): path is string => !!path));
-  const inspection = runtime.meshEnabled ? await prepareMonitorInspection(directories, forceHistory) : undefined;
+  const inspection = runtime.meshEnabled ? await prepareMonitorSessionInspection(all, forceHistory) : undefined;
   return {
     type: "sessions.status",
     machine: computerDisplayName(),
