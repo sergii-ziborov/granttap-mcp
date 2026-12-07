@@ -1,6 +1,7 @@
 import type { ConfigSet } from "../../../../packages/protocol/schema";
-import { readRawRecord, MAX_PENDING_AGE_MS } from "../approvals/state";
-import { projectIdForSession } from "../config/runtime";
+import { acceptApprovalDecision, readRawRecord, MAX_PENDING_AGE_MS, type ApprovalAcceptance } from "../approvals/state";
+import { autoAcceptLevelFor, projectIdForSession } from "../config/runtime";
+import { classifyAction, shouldAutoAllow } from "../policy";
 import { governedRevision } from "../policy/governed-projects";
 import { grantTaskAutomation } from ".";
 
@@ -43,4 +44,24 @@ export function applyControllerGrant(session: NonNullable<ConfigSet["autoAcceptS
     grantTaskAutomation(session.sessionId, projectId, revision, session.level);
   }
   return undefined;
+}
+
+/**
+ * The request a person chose the rule from is answered by that rule. Until
+ * now only later calls were: the open request kept waiting on the phone
+ * with Auto allow on beside it, read as "it is on and still asks".
+ */
+export function releaseGrantedApproval(session: ConfigSet["autoAcceptSession"],
+  now: number): ApprovalAcceptance | undefined {
+  if (!session?.authorizeProjectAsk || !session.approvalRequestId || !session.level) return undefined;
+  const record = readRawRecord(session.approvalRequestId);
+  if (!record || record.state !== "pending" || record.request.sessionId !== session.sessionId) return undefined;
+  const request = record.request;
+  if (request.kind !== "permission") return undefined;
+  const level = autoAcceptLevelFor(session.sessionId, request.projectId);
+  if (!shouldAutoAllow(level, classifyAction(request.tool, request.command ?? undefined))) return undefined;
+  const accepted = acceptApprovalDecision({ type: "approval.decision", requestId: request.requestId,
+    decision: "allow", sessionId: request.sessionId, decidedBy: "auto",
+    note: `GrantTap auto-accept (${level}) chosen from this request`, decidedAt: now }, now);
+  return accepted.matched && accepted.outcome ? accepted : undefined;
 }

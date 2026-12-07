@@ -5,6 +5,7 @@ import { AgentAccess, AutoAcceptLevel, CapabilityName } from "../../../../../pac
 import { autoAcceptLevelFor, configDir, loadRuntimeConfig, saveRuntimeConfig,
   setSessionMcpAllowed, setSessionSkillAllowed, setSessionShellAllowed } from "../../../../bridge/src/config";
 import { applyConfigSet, currentConfigRevision } from "../../../../bridge/src/config/commands";
+import { releaseGrantedApproval } from "../../../../bridge/src/task-automation/controller-grant";
 import { currentInstanceEpoch } from "../../../../bridge/src/host/instance-epoch";
 import { observedComputerId } from "../../../../bridge/src/mesh/identity/computer";
 import { localTaskSession } from "../delivery/task-scope";
@@ -39,6 +40,10 @@ export function desktopTaskPreferences(input: unknown, options: { storePath?: st
     });
     if (result.kind === "rejected") return { operation: "desktop.task_preferences", accepted: false,
       error: "The computer did not apply this rule. Refresh the connection and try again." };
+    if (q.auto_accept_level !== undefined) {
+      releaseGrantedApproval({ sessionId: session.sessionId, level: q.auto_accept_level,
+        authorizeProjectAsk: q.authorize_project_ask, approvalRequestId: q.approval_request_id }, Date.now());
+    }
   }
   if (q.access_level) {
     const runtime = loadRuntimeConfig();
