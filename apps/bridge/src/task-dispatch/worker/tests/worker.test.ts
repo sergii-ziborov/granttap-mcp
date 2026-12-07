@@ -40,6 +40,37 @@ test('relay queue waits while busy and starts once after readiness, without any 
   assert.equal(f.inbox.status(f.job.jobId)?.phase, 'completed');
 });
 
+test('an offline phone leaves three follow-ups to run in order as the chat becomes idle', async t => {
+  const f = fixture(t);
+  const peer = generateKeyPair().publicKey;
+  const followUps = [2, 3].map(index => ({
+    ...f.job, jobId: `worker-job-0${index}`, createdAt: f.job.createdAt + index,
+    operation: { ...f.job.operation, messageId: `message-0${index}` },
+  }));
+  for (const job of [...followUps].reverse()) f.inbox.stage(job, peer);
+  f.options.remote.get = async () => 'queued';
+  const started: string[] = [];
+  f.options.deliver = async (job, beforeStart) => {
+    await beforeStart();
+    started.push(job.jobId);
+    f.busy(true);
+    return 'accepted';
+  };
+  const worker = new TaskDispatchWorker(f.options);
+  f.busy(true);
+  await worker.tick();
+  assert.deepEqual(started, []);
+
+  const jobs = [f.job, ...followUps];
+  for (const [index, job] of jobs.entries()) {
+    f.busy(false);
+    await worker.tick();
+    await worker.tick();
+    assert.deepEqual(started, jobs.slice(0, index + 1).map(item => item.jobId));
+    assert.equal(f.inbox.status(job.jobId)?.phase, 'completed');
+  }
+});
+
 test('explicit Send now releases the selected job ahead of older waiting follow-ups', async t => {
   const f = fixture(t), immediate = { ...f.job, jobId: 'worker-send-now', createdAt: f.job.createdAt + 1,
     deliveryMode: 'immediate' as const };
