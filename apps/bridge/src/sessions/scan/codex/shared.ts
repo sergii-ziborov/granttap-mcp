@@ -110,7 +110,9 @@ export function codexLogPathForSession(sessionId: string, startedAt: number,
                                        root = codexSessionsRoot()): string | undefined {
   const indexed = codexLogPathBySession.get(sessionId);
   if (indexed) {
-    try { if (lstatSync(indexed).isFile()) return indexed; } catch { /* Find its new path. */ }
+    try {
+      if (lstatSync(indexed).isFile() && !isCodexGuardianRollout(readCodexLogWindow(indexed))) return indexed;
+    } catch { /* Find its new path. */ }
     codexLogPathBySession.delete(sessionId);
   }
   if (!/^[a-zA-Z0-9-]{1,128}$/.test(sessionId) || !Number.isFinite(startedAt)
@@ -128,7 +130,7 @@ export function codexLogPathForSession(sessionId: string, startedAt: number,
       const path = join(directory, name);
       try {
         if (!lstatSync(path).isFile()) continue;
-        if (isCodexGuardianRollout(readCodexLogWindow(path, CODEX_SUMMARY_HEAD_BYTES, 0))) continue;
+        if (isCodexGuardianRollout(readCodexLogWindow(path))) continue;
         codexLogPathBySession.set(sessionId, path);
         return path;
       } catch { /* A file may disappear during a catalog refresh. */ }
@@ -201,19 +203,22 @@ export function codexLogLines(sessionId: string): string[] | undefined {
   const indexed = codexLogPathBySession.get(sessionId);
   if (indexed) {
     try {
-      return readCodexLogWindow(
+      const lines = readCodexLogWindow(
         indexed,
         CODEX_ACTIVITY_HEAD_BYTES,
         CODEX_ACTIVITY_TAIL_BYTES,
       );
+      if (!isCodexGuardianRollout(lines)) return lines;
     } catch {
-      codexLogPathBySession.delete(sessionId);
+      // Find its new path.
     }
+    codexLogPathBySession.delete(sessionId);
   }
   const file = findCodexRolloutIdentity(sessionId, recentLogs(codexSessionsRoot(), 5));
   if (file) {
     try {
       const lines = readCodexLogWindow(file, CODEX_ACTIVITY_HEAD_BYTES, CODEX_ACTIVITY_TAIL_BYTES);
+      if (isCodexGuardianRollout(lines)) return undefined;
       codexLogPathBySession.set(sessionId, file);
       return lines;
     } catch { /* The matching rollout may have disappeared. */ }

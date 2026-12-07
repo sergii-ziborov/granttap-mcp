@@ -5,7 +5,6 @@ import { recordedToolDetails } from "../../../transcript-history/tool-details";
 import { statSync } from "node:fs";
 import type { ActivityEntry, SessionInfo } from "../../../../../../packages/protocol/schema";
 import { estimateTokens, pushEntry } from "../../support/activity-helpers";
-import { childEntryFields } from "../../support/child-threads";
 
 
 import { recordObservedWrite, writtenPaths } from "../../../mesh/observed/writes";
@@ -21,6 +20,7 @@ import {
 import { safeParse, ts } from "../../support/common";
 import { codexHeadRequest } from "../../support/codex-head";
 import { completedCodexMcp, recordedCodexToolName } from '../../native-capability-history';
+import { isCodexGuardianRollout } from './rollout-identity';
 import {
   CODEX_ACTIVITY_HEAD_BYTES,
   CODEX_ACTIVITY_TAIL_BYTES,
@@ -244,12 +244,6 @@ export function codexActivity(session: SessionInfo): ActivityEntry[] {
   const out: ActivityEntry[] = [];
   const seen = new Set<string>();
   for (const source of sources) {
-    const head = source.child ? undefined : codexHeadRequest(source.path);
-    if (head) {
-      const createdAt = head.createdAt || session.startedAt;
-      const childFields = source.child ? childEntryFields(source.child) : {};
-      pushEntry({ out: out, seen: seen, sessionId: session.sessionId, kind: "user", text: head.text, createdAt: createdAt, ordinal: -1, extras: childFields, idOverride: source.child ? `${source.child.threadId}:${createdAt}:-1` : undefined });
-    }
     let lines: string[];
     try {
       lines = readCodexLogWindow(
@@ -259,6 +253,12 @@ export function codexActivity(session: SessionInfo): ActivityEntry[] {
       );
     } catch {
       continue;
+    }
+    if (isCodexGuardianRollout(lines)) continue;
+    const head = source.child ? undefined : codexHeadRequest(source.path);
+    if (head) {
+      const createdAt = head.createdAt || session.startedAt;
+      pushEntry({ out, seen, sessionId: session.sessionId, kind: "user", text: head.text, createdAt, ordinal: -1 });
     }
     appendCodexActivity({ out, seen, session, lines, observations, child: source.child,
       changes: recordedFileChanges(lines), details: recordedToolDetails(lines) });
