@@ -7,6 +7,15 @@ import { createCodexRolloutIdentityLookup } from '..';
 
 const meta = (id: string) => JSON.stringify({ type: 'session_meta', payload: { id } });
 
+test('an older rollout can carry its session id outside the metadata payload', t => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-rollout-legacy-id-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, 'rollout.jsonl');
+  writeFileSync(file, JSON.stringify({ type: 'session_meta', id: 'legacy-session', payload: { cwd: root } }));
+  const find = createCodexRolloutIdentityLookup(path => readFileSync(path, 'utf8').split('\n'));
+  assert.equal(find('legacy-session', [file]), file);
+});
+
 test('unchanged identities are reused, but same-size replacement with a preserved timestamp is reread', t => {
   const root = mkdtempSync(join(tmpdir(), 'granttap-rollout-identities-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

@@ -27,6 +27,7 @@ import { observeCodexOutcome, stoppedFields, stoppedText, withCurrentLimit, type
 import { pictureSavedText, savedPictures } from '../../../helper-runs/pictures/chats';
 import { addTokenHour, createTokenHours, tokenHourRows, type TokenHours } from '../../token-usage';
 import { visibleCodexAssistantText } from './activity/assistant-text';
+import { isCodexGuardianRollout } from './rollout-identity';
 
 type CodexParseState = {
   sessionId: string;
@@ -218,6 +219,7 @@ export function parseCodexFile(file: string): CodexCandidate | undefined {
   } catch {
     return undefined;
   }
+  if (isCodexGuardianRollout(lines)) return undefined;
   const state: CodexParseState = {
     sessionId: "", startedAt: 0, lastActivityAt: 0, lastMessageAt: 0,
     tokensSession: 0, tokensLastTurn: 0, tokenHours: createTokenHours(), workdirs: [], turn: {},

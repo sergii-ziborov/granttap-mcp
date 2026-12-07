@@ -9,6 +9,24 @@ function signature(file: string): string {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
 }
 
+function firstMetadata(lines: string[]) {
+  for (const line of lines) {
+    const row = safeParse(line);
+    if (row?.type === 'session_meta') return row;
+  }
+  return undefined;
+}
+
+function isGuardianReview(meta: any): boolean {
+  return meta?.thread_source === 'guardian_review' || meta?.source?.subagent?.other === 'guardian';
+}
+
+/** Codex's automatic approval reviewer owns a private rollout, not a Task. */
+export function isCodexGuardianRollout(lines: string[]): boolean {
+  const row = firstMetadata(lines);
+  return isGuardianReview(row?.payload ?? row);
+}
+
 /** Index bounded metadata, never another conversation's large activity window. */
 export function createCodexRolloutIdentityLookup(readMetadata: (file: string) => string[]) {
   const cache = new Map<string, Identity>();
@@ -18,10 +36,10 @@ export function createCodexRolloutIdentityLookup(readMetadata: (file: string) =>
         const before = signature(file);
         let identity = cache.get(file);
         if (!identity || identity.signature !== before) {
-          const line = readMetadata(file).find(row => safeParse(row)?.type === 'session_meta');
-          const meta = line ? safeParse(line) : undefined;
+          const row = firstMetadata(readMetadata(file));
           if (signature(file) !== before) { cache.delete(file); continue; }
-          identity = { signature: before, sessionId: String(meta?.payload?.id ?? meta?.id ?? '') };
+          const sessionId = isGuardianReview(row?.payload ?? row) ? '' : String(row?.payload?.id ?? row?.id ?? '');
+          identity = { signature: before, sessionId };
           cache.delete(file);
           if (cache.size >= 256) cache.delete(cache.keys().next().value!);
           cache.set(file, identity);

@@ -3,7 +3,7 @@ import { diffPreviewFromInput, sensitivePath, statsFromInput } from "../../suppo
 import { redactSecrets } from "../../telemetry/command-preview";
 import { recordObservedWrite, writtenPaths } from "../../../mesh/observed/writes";
 import { ownCodexLines } from './lineage';
-import { createCodexRolloutIdentityLookup } from './rollout-identity';
+import { createCodexRolloutIdentityLookup, isCodexGuardianRollout } from './rollout-identity';
 /**
  * Codex session logs:
  *   ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
@@ -128,6 +128,7 @@ export function codexLogPathForSession(sessionId: string, startedAt: number,
       const path = join(directory, name);
       try {
         if (!lstatSync(path).isFile()) continue;
+        if (isCodexGuardianRollout(readCodexLogWindow(path, CODEX_SUMMARY_HEAD_BYTES, 0))) continue;
         codexLogPathBySession.set(sessionId, path);
         return path;
       } catch { /* A file may disappear during a catalog refresh. */ }
