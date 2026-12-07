@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../identity";
+import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../../identity";
 
 export type RepositoryFacts = {
   root: string;

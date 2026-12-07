@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DeviceManagementSnapshot } from '../../../../../packages/protocol/schema';
-import { beginRecordedTurn } from '../../sessions/recorded-conversations';
-import { providerSignIns } from '../../reply/process/auth-failure';
-import { managementSnapshot } from '../maintenance';
+import { DeviceManagementSnapshot } from '../../../../../../packages/protocol/schema';
+import { beginRecordedTurn } from '../../../sessions/recorded-conversations';
+import { providerSignIns } from '../../../reply/process/auth-failure';
+import { managementSnapshot } from '../../../device-management/maintenance';
 
 test('device status distinguishes an installed Antigravity CLI, successful turns, and authentication refusal', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'granttap-antigravity-status-'));

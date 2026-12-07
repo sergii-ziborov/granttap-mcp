@@ -1,9 +1,9 @@
 import { basename } from "node:path";
-import type { SessionInfo } from "../../../../../packages/protocol/schema";
-import { sessionEditedWorktrees } from "../../sessions/support/repository-checkout/edit-worktrees";
-import { helperRunFolder } from "../../helper-runs";
-import { projectIdentity } from "../identity";
-import type { MeshStore } from "../store";
+import type { SessionInfo } from "../../../../../../packages/protocol/schema";
+import { sessionEditedWorktrees } from "../../../sessions/support/repository-checkout/edit-worktrees";
+import { helperRunFolder } from "../../../helper-runs";
+import { projectIdentity } from "../../identity";
+import type { MeshStore } from "../../store";
 import { bindSessionRepository } from "./bind-session-repository";
 import type { RepositoryFacts } from "./repository-facts";
 

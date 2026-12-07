@@ -1,10 +1,10 @@
 import { basename } from "node:path";
-import type { Project } from "../../../../../packages/protocol/schema";
-import { projectBindingIdentity, sanitizedRepositoryRemote } from "../identity";
-import { readIntegrationMap } from "../observed/integration-map";
-import type { MeshStore } from "../store";
-import { folderMeshHoldsRemote, otherRepositoryMesh } from "../local-remote/folder-meshes";
-import { queueProjectBindingSync } from "../../engine/runtime/engine-projects";
+import type { Project } from "../../../../../../packages/protocol/schema";
+import { projectBindingIdentity, sanitizedRepositoryRemote } from "../../identity";
+import { readIntegrationMap } from "../../observed/integration-map";
+import type { MeshStore } from "../../store";
+import { folderMeshHoldsRemote, otherRepositoryMesh } from "../../local-remote/folder-meshes";
+import { queueProjectBindingSync } from "../../../engine/runtime/engine-projects";
 import type { RepositoryFacts } from "./repository-facts";
 
 /**
