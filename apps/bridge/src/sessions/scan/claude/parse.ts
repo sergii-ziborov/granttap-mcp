@@ -46,6 +46,8 @@ type ClaudeParseState = ClaudeTurnClock & {
   aiTitle?: string;
   /** The reasoning effort of the chat's latest request. */
   effort?: SessionInfo["effort"];
+  /** The permission mode of the latest request the person sent on the computer, not through `claude -p`. */
+  computerPermissionMode?: SessionInfo["computerPermissionMode"];
   summary?: string;
   startedAt: number;
   lastActivityAt: number;
@@ -71,6 +73,17 @@ const CLAUDE_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 function claudeEffort(value: unknown): SessionInfo["effort"] | undefined {
   return typeof value === "string" && CLAUDE_EFFORTS.has(value) ? value as SessionInfo["effort"] : undefined;
+}
+
+const CLAUDE_PERMISSION_MODES = new Set(["default", "acceptEdits", "auto", "bypassPermissions", "dontAsk", "plan"]);
+
+/**
+ * The mode a person chose in the Claude app or terminal. GrantTap's own runs (`sdk-cli`) do not count: a phone
+ * turn without a flag used to record `default` and so turned a bypass chat into one that asks.
+ */
+function computerPermissionMode(d: any): SessionInfo["computerPermissionMode"] | undefined {
+  if (d.type !== "user" || d.entrypoint === "sdk-cli" || typeof d.permissionMode !== "string") return undefined;
+  return CLAUDE_PERMISSION_MODES.has(d.permissionMode) ? d.permissionMode as SessionInfo["computerPermissionMode"] : undefined;
 }
 
 function claudeName(value: unknown): string | undefined {
@@ -101,6 +114,7 @@ function applyClaudeLine(d: any, state: ClaudeParseState): void {
   // Claude records each request it sends with its settings; the latest one says what the chat runs with,
   // whether it was started on the phone or on the computer.
   if (d.type === "api-request" && d.isSidechain !== true) state.effort = claudeEffort(d.params?.output_config?.effort) ?? state.effort;
+  if (d.isSidechain !== true) state.computerPermissionMode = computerPermissionMode(d) ?? state.computerPermissionMode;
   if (d.type === "ai-title") state.aiTitle = claudeName(d.aiTitle ?? d.content) ?? state.aiTitle;
   if (!state.title && (d.type === "user" || d.message?.role === "user")) {
     const raw =
@@ -311,6 +325,7 @@ export function* parseClaudeFileSteps(file: string): Generator<void, ClaudeParse
     branch: state.branch,
     model: state.model,
     ...(state.effort ? { effort: state.effort } : {}),
+    ...(state.computerPermissionMode ? { computerPermissionMode: state.computerPermissionMode } : {}),
     summary: state.summary,
     state: state.turnEnded ? "idle" : stateFor(state.lastActivityAt),
     startedAt: state.startedAt || state.lastActivityAt,

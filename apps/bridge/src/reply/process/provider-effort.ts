@@ -25,3 +25,17 @@ export function resumedEffort(provider: string, session: Pick<SessionInfo, "mode
   if (provider === "codex" && turn.model && turn.model !== session.model) return undefined;
   return providerEffortArgs(provider, session.effort).length ? session.effort : undefined;
 }
+
+/**
+ * The permission mode of a Claude turn GrantTap runs: the phone's choice for the chat, else the one the person
+ * last chose for the chat in the Claude app or terminal (`computerPermissionMode`), else Claude Code's own
+ * default. Without the second, a bypass chat continued from the phone ran in `default` and asked for every
+ * tool (2026-12-08). The phone's explicit "Ask each time" (`manual`) is passed as `default`, which every
+ * Claude Code release accepts.
+ */
+export function claudeTurnPermissionMode(chosen: string | undefined,
+  session?: Pick<SessionInfo, "computerPermissionMode">): string | undefined {
+  if (chosen) return chosen === "manual" ? "default" : chosen;
+  const kept = session?.computerPermissionMode;
+  return kept && kept !== "default" ? kept : undefined;
+}

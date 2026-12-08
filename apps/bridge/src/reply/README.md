@@ -106,3 +106,13 @@ New and resumed headless Codex tasks both accept workspaces outside Git. The
 repository presence check is skipped consistently; configured sandbox, approval,
 and hook trust settings still apply. This also lets a task started in the general
 workspace receive subsequent phone messages without changing global trust.
+
+A Claude turn runs in the permission mode the phone chose for the chat. Without
+one, a resumed chat keeps the mode the person last chose for it in the Claude
+app or terminal (`computerPermissionMode`, read from the transcript; records of
+GrantTap's own `claude -p` runs do not count), so a Bypass permissions chat
+continued from the phone stays in bypass instead of asking for every tool. The
+phone's explicit "Ask each time" (`manual`) is passed as `default`, which every
+Claude Code release accepts. `claudeTurnPermissionMode` in
+`process/provider-effort.ts`; tests in
+`tests/sessions/claude-permission-mode.test.ts` at the repository root.

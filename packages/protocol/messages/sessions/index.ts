@@ -6,6 +6,7 @@ import { ActivityEntry, McpServerInfo, SkillInfo } from "../capabilities";
 import { SessionContextUsage } from "./context";
 import { SessionCompaction } from "./compaction";
 import { SessionWorkingTree } from "./working-tree";
+import { ClaudePermissionMode } from "./configuration";
 import { AgentAccountId, AgentAccountSummary, MAX_AGENT_ACCOUNTS } from "../device/agent-accounts";
 export { SessionContextUsage } from "./context";
 export * from "./compaction";
@@ -148,6 +149,8 @@ export const SessionInfo = z.object({
   model: z.string().optional(),
   /** Explicit native turn setting, absent when the provider has not reported it. */
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional(),
+  /** Claude: the mode last chosen for this chat on the computer; GrantTap's turns keep it (`./configuration`). */
+  computerPermissionMode: ClaudePermissionMode.optional(),
   summary: z.string().optional(),
   accessLevel: AgentAccess.optional(),
   state: SessionState,
@@ -157,10 +160,7 @@ export const SessionInfo = z.object({
   lastMessageAt: z.number().optional(),
   /** An explicit provider turn start that has not been followed by a turn end. */
   activeTurnStartedAt: z.number().finite().positive().optional(),
-  responseDelay: z.object({
-    since: z.number().finite().positive(),
-    restartSuggested: z.boolean(),
-  }).strict().optional(),
+  responseDelay: z.object({ since: z.number().finite().positive(), restartSuggested: z.boolean() }).strict().optional(),
   tokensSession: z.number(),
   tokensLastTurn: z.number(),
   contextTokensUsed: z.number().optional(),

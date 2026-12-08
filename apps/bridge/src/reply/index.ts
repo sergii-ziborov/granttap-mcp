@@ -22,6 +22,7 @@ import { chatRunsUnder, phoneMessagesWaiting, queued } from "./in-flight";
 import { withoutSurvivor } from "./survival";
 import { withQueueNote } from "../task-dispatch/queue-note";
 import { claudeAccountOfSession, rememberChatAccount, type AgentAccount } from "../agent-accounts";
+import { claudeTurnPermissionMode } from "./process/provider-effort";
 import {
   runCursorNew,
   runCursorResume,
@@ -249,9 +250,8 @@ function runClaude(
     ? []
     : ["--disallowedTools", disabled.map((name) => `mcp__${name}`).join(",")];
   const modelArgs = options.model ? ["--model", options.model] : [];
-  const modeArgs = options.permissionMode
-    ? ["--permission-mode", options.permissionMode]
-    : [];
+  const mode = claudeTurnPermissionMode(options.permissionMode, session);
+  const modeArgs = mode ? ["--permission-mode", mode] : [];
   const effortArgs = providerEffortArgs("claude", resumedEffort("claude", session, options));
   const args = [
     "-p", "--resume", session.sessionId, ...mcpArgs, ...modelArgs,
@@ -271,8 +271,9 @@ function runClaudeNew(
   // The chat is given its id before it starts, so the phone can show the one chat it asked for
   // while the first answer is still being written, instead of a placeholder beside it.
   const sessionId = randomUUID();
+  const mode = claudeTurnPermissionMode(permissionMode);
   const args = ["-p", "--session-id", sessionId, ...(model ? ["--model", model] : []),
-    ...(permissionMode ? ["--permission-mode", permissionMode] : []), ...providerEffortArgs("claude", effort),
+    ...(mode ? ["--permission-mode", mode] : []), ...providerEffortArgs("claude", effort),
     "--output-format", "json", text];
   const claude = resolveClaudeBinary();
   // Known before the transcript exists, so the chat's next run, or its compaction, finds its account.

@@ -59,3 +59,11 @@ export const ConfigCommandResult = z.object({
   createdAt: z.number(),
 }).strict();
 export type ConfigCommandResult = z.infer<typeof ConfigCommandResult>;
+
+/**
+ * The permission modes Claude Code records on a chat's requests (`permissionMode` on each user record),
+ * `default` included. `SessionInfo.computerPermissionMode` carries the one the person last chose for the chat
+ * in the Claude app or terminal; GrantTap's own `claude -p` runs do not count.
+ */
+export const ClaudePermissionMode = z.enum(["default", "acceptEdits", "auto", "bypassPermissions", "dontAsk", "plan"]);
+export type ClaudePermissionMode = z.infer<typeof ClaudePermissionMode>;
