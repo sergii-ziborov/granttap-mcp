@@ -119,7 +119,7 @@ test("monitor compaction, delivery dedupe, failures, and leadership remain bound
     }
     return "";
   };
-  assert.match(await compacted("claude-idle"), /Claude Code compacted the context: 500k → 20k tokens/);
+  assert.match(await compacted("claude-idle"), /Claude Code compacted the context after the turn ended: 500k → 20k tokens/);
   assert.match(await compacted("codex-working"), /active Codex turn/);
   assert.match(await compacted("codex-fail"), /compact denied/);
   assert.match(await compacted("codex-ok"), /completed/);
