@@ -70,3 +70,17 @@ original app binary remains unchanged.
 MCP 0.8.113 reads installed Grok download versions and the bundled Codex CLI’s
 own package manifest without launching either provider. Codex prerelease suffixes
 are retained; missing or unsupported manifests remain unknown.
+
+## A second Claude Code account
+
+A computer can keep up to 8 extra Claude Code sign-ins beside its own, chosen from the phone, for example
+"Work" and "Home". Each lives in its own Claude Code config folder, `~/.claude-<id>` (on Windows
+`%USERPROFILE%\.claude-<id>`), and Claude Code runs there with `CLAUDE_CONFIG_DIR`. The computer's default
+Claude Code config is not one of them and keeps working as before. `account-add` (with `accountLabel`) makes
+the folder and installs GrantTap's Claude Code hooks and MCP server into it; it does not sign in.
+`provider-login` with `account` runs Claude Code's own sign-in for that folder, beside any sign-in for the
+default account. `account-remove` (with `account`) is refused while GrantTap runs a chat of that account or
+signs it in; otherwise GrantTap stops using the account and the folder, with its chats and sign-in, stays on
+the computer. The status snapshot's `accounts` lists each account with its sign-in state and active runs.
+Chats whose transcripts live in an account's folder are tagged with it in the catalog, and every run GrantTap
+starts for them uses that folder. See [agent accounts](../apps/bridge/src/agent-accounts/README.md).

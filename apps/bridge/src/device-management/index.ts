@@ -5,9 +5,12 @@ import { loadConfig, machineConfigPath } from '../config';
 import { observedComputerId } from '../mesh/identity/computer';
 import { clearComputerCache } from './cache';
 import { providerLogins } from './login';
+export { providerLogins } from './login';
 import { managementSnapshot, maintenanceIdle, prepareRestart, restartProvider, restartRuntime, runtimeRoot, updateRuntime, updateProvider } from './maintenance';
 import { isPhoneAction, planPhoneChange } from '../paired-phones';
 import { scanWorkstation, setWorkstationSettings } from '../workstation';
+import { agentAccount, changeAgentAccount, isAccountAction } from '../agent-accounts';
+import { ownedAccountProcesses } from '../reply/process';
 
 type Send = (result: DeviceManagementResult) => Promise<void>;
 type Entry = { fingerprint: string; result?: DeviceManagementResult; pending?: Promise<void>; at: number; ttl: number };
@@ -64,21 +67,7 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
   if (exclusive && mutating) { await send(result('failed', 'Another computer maintenance action is in progress.')); return; }
   if (exclusive) mutating = true;
   try {
-    if (request.action.startsWith('provider-login')) {
-      if (request.agent === 'antigravity') {
-        await send(result('failed', 'Sign in to Google Antigravity through agy on this computer.'));
-        return;
-      }
-      const emit = (login: NonNullable<DeviceManagementResult['login']>) => {
-        const phase = login.phase === 'signed-in' || login.phase === 'cancelled' ? 'completed'
-          : login.phase === 'failed' || login.phase === 'expired' ? 'failed' : 'waiting';
-        void send({ ...result(phase, login.message), login }).catch(() => {});
-      };
-      const login = request.action === 'provider-login' ? providerLogins.start(scope, request.agent!, emit)
-        : request.action === 'provider-login-code' ? providerLogins.code(scope, request.agent!, request.operationId!, request.code!)
-        : providerLogins.cancel(scope, request.agent!, request.operationId ?? '');
-      await send({ ...result('waiting', login.message), login }); return;
-    }
+    if (request.action.startsWith('provider-login')) { await signIn(request, scope, send, result); return; }
     await send(result('running', request.action === 'status' ? 'Reading this computer…' : 'Working on this computer…'));
     if (request.action === 'status') providerLogins.replay(scope);
     let message = 'Computer status refreshed.';
@@ -105,6 +94,9 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
       message = `Cleared ${(bytes / 1024 / 1024).toFixed(1)} MB of disposable cache.`;
     } else if (request.action === 'runtime-update' || request.action === 'runtime-install') {
       message = await updateRuntime();
+    } else if (isAccountAction(request.action)) {
+      message = changeAgentAccount(request, { activeRuns: ownedAccountProcesses,
+        signingIn: id => providerLogins.activeForAccount(id) });
     } else if (request.action === 'provider-restart') {
       message = await restartProvider(request.agent!, request.interruptActiveTasks);
     } else if (request.action === 'provider-update') {
@@ -122,4 +114,28 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
   } catch (error) {
     await send(result('failed', error instanceof Error ? error.message.slice(0, 512) : 'This action failed on the computer.'));
   } finally { if (exclusive) mutating = false; }
+}
+
+/** A provider's own sign-in, code or cancel; with `account`, for that extra Claude Code account. */
+async function signIn(request: DeviceManagementRequest, scope: string, send: Send,
+  result: (phase: DeviceManagementResult['phase'], message: string) => DeviceManagementResult): Promise<void> {
+  if (request.agent === 'antigravity') {
+    await send(result('failed', 'Sign in to Google Antigravity through agy on this computer.'));
+    return;
+  }
+  const account = agentAccount(request.account);
+  if (request.account && !account && request.action === 'provider-login') {
+    await send(result('failed', 'This Claude Code account is no longer on this computer.'));
+    return;
+  }
+  const emit = (login: NonNullable<DeviceManagementResult['login']>) => {
+    const phase = login.phase === 'signed-in' || login.phase === 'cancelled' ? 'completed'
+      : login.phase === 'failed' || login.phase === 'expired' ? 'failed' : 'waiting';
+    void send({ ...result(phase, login.message), login }).catch(() => {});
+  };
+  const login = request.action === 'provider-login' ? providerLogins.start(scope, request.agent!, emit, account)
+    : request.action === 'provider-login-code'
+      ? providerLogins.code(scope, request.agent!, request.operationId!, request.code!, request.account)
+      : providerLogins.cancel(scope, request.agent!, request.operationId ?? '', request.account);
+  await send({ ...result('waiting', login.message), login });
 }

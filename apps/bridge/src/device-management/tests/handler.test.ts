@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, writeFileSync, readFileSync, chmodSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, chmodSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DeviceManagementRequest } from '../../../../../packages/protocol/schema';
@@ -89,6 +89,46 @@ test('a disconnected phone recovers the original provider update result privatel
     sent.length = 0;
     await handleDeviceManagement(client, { ...status, requestId: 'other-status' }, 'other-controller'); await wait('other-status');
     assert(!sent.some(x => x.value.requestId === request.requestId), 'another paired controller cannot read the private result');
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
+    Object.assign(process.env, before); rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('account-add answers with a snapshot listing the account signed out, and account-remove keeps its folder', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'granttap-account-actions-'));
+  const before = { ...process.env };
+  const claude = join(directory, 'claude');
+  writeFileSync(claude, `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ loggedIn: false, authMethod: 'none' }));\n`);
+  chmodSync(claude, 0o755);
+  Object.assign(process.env, { GRANTTAP_CONFIG_DIR: directory, HOME: join(directory, 'home'), GRANTTAP_COMPUTER_ID: 'account-mac',
+    GRANTTAP_CLAUDE_BIN: claude, GRANTTAP_CODEX_BIN: process.execPath, GRANTTAP_GROK_BIN: process.execPath,
+    GRANTTAP_CURSOR_AGENT_BIN: process.execPath, GRANTTAP_GROK_DIR: directory });
+  writeFileSync(join(directory, 'machine.json'), JSON.stringify({ room: 'account-room', role: 'machine', peerPublicKey: 'owner' }));
+  const sent: any[] = [];
+  const client = { room: 'account-room', sendToPeer: async (value: any) => { sent.push(value); } } as any;
+  const run = async (fields: Partial<DeviceManagementRequest>) => {
+    const request = { type: 'device.manage', requestId: `r-${sent.length}`, computerId: 'account-mac', agent: 'claude',
+      createdAt: Date.now(), ...fields } as DeviceManagementRequest;
+    await handleDeviceManagement(client, request, 'owner');
+    const until = Date.now() + 15_000;
+    while (!sent.some(x => x.requestId === request.requestId && ['completed', 'failed'].includes(x.phase))) {
+      assert(Date.now() < until, 'operation must finish'); await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return [...sent].reverse().find(x => x.requestId === request.requestId);
+  };
+  try {
+    const added = await run({ action: 'account-add', accountLabel: 'Work' });
+    assert.equal(added.message, 'Added Claude Code · Work. Sign in to use it.');
+    assert.deepEqual(added.snapshot.accounts.map(({ createdAt: _at, ...account }: any) => account),
+      [{ id: 'work', agent: 'claude', label: 'Work', authentication: 'signed-out', activeRequests: 0 }]);
+    const ghost = await run({ action: 'provider-login', account: 'ghost' });
+    assert.deepEqual([ghost.phase, ghost.message], ['failed', 'This Claude Code account is no longer on this computer.']);
+    const removed = await run({ action: 'account-remove', account: 'work' });
+    assert.equal(removed.phase, 'completed');
+    assert.deepEqual(removed.snapshot.accounts, []);
+    assert.match(removed.message, /stays on this computer/);
+    assert.equal(statSync(join(directory, 'home', '.claude-work')).isDirectory(), true);
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
     Object.assign(process.env, before); rmSync(directory, { recursive: true, force: true });

@@ -5,9 +5,12 @@ import { signalOwnedProcess } from '../reply/process';
 import { stripAnsi } from '../tools/version';
 import { allowedLoginURL, installedProvider, loginArguments, providerCommand, providerEnvironment } from './provider-command';
 import { providerSignIns } from '../reply/process/auth-failure';
+import { claudeAccountEnvironment, forgetAccountAuthentication, type AgentAccount } from '../agent-accounts';
 
 type Flow = { scope: string; child: ChildProcess; progress: ProviderLoginProgress; output: string;
   timer: NodeJS.Timeout; emit: (value: ProviderLoginProgress) => void };
+/** One sign-in per provider and Claude Code account: the default one and each extra account sign in apart. */
+const flowKey = (agent: CodingAgent, account?: string) => account ? `${agent}:${account}` : agent;
 const terminal = new Set(['signed-in', 'failed', 'cancelled', 'expired']);
 
 /** Authentication stays in the provider CLI. Only its temporary browser challenge crosses E2EE. */
@@ -19,23 +22,29 @@ export class ProviderLogins {
 
   /** A phone can leave for Safari while its final event is dropped. Status refresh replays only its latest flows. */
   replay(scope: string): void {
-    const latest = new Map<CodingAgent, Flow>();
-    for (const flow of this.flows.values()) if (flow.scope === scope) latest.set(flow.progress.agent, flow);
+    const latest = new Map<string, Flow>();
+    for (const flow of this.flows.values()) {
+      if (flow.scope === scope) latest.set(flowKey(flow.progress.agent, flow.progress.account), flow);
+    }
     for (const flow of latest.values()) flow.emit(flow.progress);
   }
 
-  start(scope: string, agent: CodingAgent, emit: Flow['emit']): ProviderLoginProgress {
-    const existing = [...this.flows.values()].find(f => f.scope === scope && f.progress.agent === agent
+  /** `account`: an extra Claude Code account signs in in its own folder (`CLAUDE_CONFIG_DIR`). */
+  start(scope: string, agent: CodingAgent, emit: Flow['emit'], account?: AgentAccount): ProviderLoginProgress {
+    const key = flowKey(agent, account?.id);
+    const existing = [...this.flows.values()].find(f => f.scope === scope && this.keyOf(f) === key
       && !terminal.has(f.progress.phase));
     if (existing) { existing.emit = emit; return existing.progress; }
-    if (this.activeFor(agent)) throw Error('A sign-in for this provider is already open on another controller.');
+    if (this.activeFor(agent, account?.id)) throw Error('A sign-in for this provider is already open on another controller.');
     const command = this.command(agent);
     if (!command || !installedProvider(command)) throw Error('Install this provider on the computer before signing in.');
     this.prune();
     if (this.flows.size >= 8) throw Error('Too many sign-in requests. Wait for an existing sign-in to expire.');
     const progress: ProviderLoginProgress = { operationId: randomUUID(), agent, phase: 'starting',
-      expiresAt: this.now() + 10 * 60_000, message: 'Starting provider sign-in on this computer…' };
-    const child = this.launch(command, loginArguments(agent), { env: { ...providerEnvironment(), BROWSER: '/usr/bin/false' },
+      expiresAt: this.now() + 10 * 60_000, message: 'Starting provider sign-in on this computer…',
+      ...(account ? { account: account.id } : {}) };
+    const env = claudeAccountEnvironment({ ...providerEnvironment(), BROWSER: '/usr/bin/false' }, account);
+    const child = this.launch(command, loginArguments(agent), { env,
       stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     const timer = setTimeout(() => this.finish(progress.operationId, 'expired', 'Sign-in expired. Start again.'), 10 * 60_000);
     timer.unref();
@@ -51,9 +60,15 @@ export class ProviderLogins {
     return progress;
   }
 
-  private activeFor(agent: CodingAgent): boolean {
-    return [...this.flows.values()].some(f => f.progress.agent === agent && !terminal.has(f.progress.phase));
+  private keyOf(flow: Flow): string { return flowKey(flow.progress.agent, flow.progress.account); }
+
+  private activeFor(agent: CodingAgent, account?: string): boolean {
+    const key = flowKey(agent, account);
+    return [...this.flows.values()].some(f => this.keyOf(f) === key && !terminal.has(f.progress.phase));
   }
+
+  /** A sign-in to this extra Claude Code account is open. */
+  activeForAccount(account: string): boolean { return this.activeFor('claude', account); }
 
   private output(flow: Flow, value: string): void {
     if (terminal.has(flow.progress.phase)) return;
@@ -73,23 +88,25 @@ export class ProviderLogins {
     flow.emit(flow.progress);
   }
 
-  code(scope: string, agent: CodingAgent, operationId: string, code: string): ProviderLoginProgress {
-    const flow = this.owned(scope, agent, operationId);
+  code(scope: string, agent: CodingAgent, operationId: string, code: string, account?: string): ProviderLoginProgress {
+    const flow = this.owned(scope, agent, operationId, account);
     if (flow.progress.phase !== 'awaiting-code') throw Error('This sign-in is not waiting for an authorization code.');
     if (/[\r\n\u0000]/.test(code) || !code.trim() || code.length > 4_096) throw Error('Paste a single authorization code.');
     flow.child.stdin?.write(code.trim() + '\n');
     return flow.progress;
   }
 
-  cancel(scope: string, agent: CodingAgent, operationId: string): ProviderLoginProgress {
-    const flow = this.owned(scope, agent, operationId);
+  cancel(scope: string, agent: CodingAgent, operationId: string, account?: string): ProviderLoginProgress {
+    const flow = this.owned(scope, agent, operationId, account);
     this.finish(operationId, 'cancelled', 'Sign-in cancelled. Existing credentials were not removed.');
     return flow.progress;
   }
 
-  private owned(scope: string, agent: CodingAgent, operationId: string): Flow {
+  private owned(scope: string, agent: CodingAgent, operationId: string, account?: string): Flow {
     const flow = this.flows.get(operationId);
-    if (!flow || flow.scope !== scope || flow.progress.agent !== agent) throw Error('This sign-in belongs to another controller or has expired.');
+    if (!flow || flow.scope !== scope || flow.progress.agent !== agent || flow.progress.account !== account) {
+      throw Error('This sign-in belongs to another controller or has expired.');
+    }
     if (this.now() >= flow.progress.expiresAt) this.finish(operationId, 'expired', 'Sign-in expired. Start again.');
     if (terminal.has(flow.progress.phase)) throw Error('This sign-in has ended.');
     return flow;
@@ -99,7 +116,11 @@ export class ProviderLogins {
     const flow = this.flows.get(id);
     if (!flow || terminal.has(flow.progress.phase)) return;
     clearTimeout(flow.timer);
-    if (phase === 'signed-in') providerSignIns.accepted(flow.progress.agent);
+    const account = flow.progress.account;
+    // An extra account's sign-in says nothing about the default one; its own state is read again instead.
+    if (phase === 'signed-in') {
+      if (account) forgetAccountAuthentication(account); else providerSignIns.accepted(flow.progress.agent);
+    }
     if (phase !== 'signed-in') {
       signalOwnedProcess(flow.child, 'SIGTERM');
       const kill = setTimeout(() => {
@@ -108,7 +129,8 @@ export class ProviderLogins {
       kill.unref();
     }
     flow.output = '';
-    flow.progress = { operationId: id, agent: flow.progress.agent, phase, message, expiresAt: flow.progress.expiresAt };
+    flow.progress = { operationId: id, agent: flow.progress.agent, phase, message, expiresAt: flow.progress.expiresAt,
+      ...(account ? { account } : {}) };
     flow.emit(flow.progress);
   }
 

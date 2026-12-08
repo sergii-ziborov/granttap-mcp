@@ -14,6 +14,7 @@ import { launchProvider } from "../prelaunch/provider";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
+import { claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
   if (!cwd) return {};
   try {
@@ -32,9 +33,11 @@ function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
  * keeps the run alive for the background agents its turn leaves for two hours, not ten minutes
  * (`../background-wait`); other providers ignore that setting.
  */
-export function providerProcessEnvironment(cwd?: string): NodeJS.ProcessEnv {
+export function providerProcessEnvironment(cwd?: string, account?: AgentAccount): NodeJS.ProcessEnv {
   const { GRANTTAP_MONITOR_PRIMARY: _monitorOnly, ...inherited } = process.env;
-  const env = withBackgroundCeiling({ ...inherited, GRANTTAP_DELIVERY: "1", ...projectEnvForCwd(cwd) });
+  // A chat of an extra Claude Code account runs in that account's folder.
+  const env = claudeAccountEnvironment(withBackgroundCeiling({ ...inherited, GRANTTAP_DELIVERY: "1", ...projectEnvForCwd(cwd) }),
+    account);
   const nodeDirectory = dirname(process.execPath);
   env.PATH = [nodeDirectory, ...(env.PATH ?? '').split(delimiter)
     .filter(part => part && part !== nodeDirectory)].join(delimiter);
@@ -54,6 +57,12 @@ export function ownedProviderProcesses(command: string | undefined): ChildProces
   const expected = real(command);
   return [...new Set([...running.values()].flatMap(set => [...set]))]
     .filter(child => child.exitCode == null && real(child.spawnfile) === expected);
+}
+
+/** GrantTap's own runs in an extra Claude Code account, still going. */
+export function ownedAccountProcesses(accountId: string): number {
+  return [...new Set([...running.values()].flatMap(set => [...set]))]
+    .filter(child => child.exitCode == null && (child as Owned).granttapAccount === accountId).length;
 }
 
 export { STOPPED_ERROR };
@@ -110,7 +119,7 @@ export async function forceStopProcesses(key: string, graceMs = 5_000): Promise<
   return { stopped, killed };
 }
 
-type Owned = ChildProcess & { granttapStopped?: boolean; granttapYielded?: string };
+type Owned = ChildProcess & { granttapStopped?: boolean; granttapYielded?: string; granttapAccount?: string };
 
 /**
  * Stops the runs under `keys` so a waiting message can have chat `sessionId`: the turn has ended and only
@@ -147,8 +156,17 @@ const OUTPUT_POLL_MS = 100;
 
 type Watched = {
   command: string; child: ChildProcess; run?: SurvivableRun; timeoutMs: number; parse: (stdout: string) => ReplyResult;
-  stdin?: string; key?: string; admission?: ProviderAdmission;
+  stdin?: string; key?: string; admission?: ProviderAdmission; account?: AgentAccount;
 };
+
+/**
+ * Where a run's sign-in outcome is noted: the provider's default sign-in. A run in an extra Claude Code account
+ * says nothing about it; that account's own status is read from Claude Code.
+ */
+const signInsOf = (watched: Watched) => watched.account ? { refused() {}, accepted() {} } : providerSignIns;
+/** A sign-in refusal of an extra account's run names that account, so the person signs in the right one. */
+const signInWords = (error: string, { account }: Watched) => account && isSignInFailure(error)
+  ? error.replaceAll('Claude Code', `Claude Code · ${account.label}`) : error;
 
 export async function runProcess(
   command: string,
@@ -161,6 +179,8 @@ export async function runProcess(
   admission?: ProviderAdmission,
   /** A chat's run, written to files in its own folder so a newer monitor can take it over (`../survival`). */
   survive?: { parser: RunParser },
+  /** The extra Claude Code account the chat belongs to (`../../agent-accounts`); none for the default one. */
+  account?: AgentAccount,
 ): Promise<ReplyResult> {
   try {
     const { result } = await launchProvider<ReplyResult>({ command, args, key, stdin, timeoutMs,
@@ -168,10 +188,10 @@ export async function runProcess(
         cwd,
         // A delivery is itself a prompt submission; the prompt hook must not
         // hand a background run the journal kept for the live session.
-        env: providerProcessEnvironment(cwd),
+        env: providerProcessEnvironment(cwd, account),
         detached: process.platform !== "win32",
       } }, (child, run) => new Promise(resolve => watchProvider(
-        { command, child, run, timeoutMs, parse, stdin, key, admission }, resolve)));
+        { command, child, run, timeoutMs, parse, stdin, key, admission, account }, resolve)));
     return result;
   } catch (error) {
     const reason = (error as Error).message;
@@ -181,6 +201,7 @@ export async function runProcess(
 
 function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void): void {
   const { command, child, run, timeoutMs, admission } = watched;
+  if (watched.account) (child as Owned).granttapAccount = watched.account.id;
   const untrack = watched.key ? trackProviderProcess(watched.key, child) : () => {};
   // Lets a runtime update stop waiting for this run if its process goes without its end being seen here.
   const watch = watchRunProcess(child.pid);
@@ -262,7 +283,10 @@ function providerOutput(watched: Watched, state: { stdout: string; stderr: strin
     watch.output();
     if (state.done || (admission && admission.confirmed(state.stdout))) return;
     const error = providerSignInFailure(command, state.stderr);
-    if (error) { providerSignIns.refused(providerAgent(command)); signalOwnedProcess(child, 'SIGKILL'); finish({ ok: false, error }); }
+    if (!error) return;
+    signInsOf(watched).refused(providerAgent(command));
+    signalOwnedProcess(child, 'SIGKILL');
+    finish({ ok: false, error: signInWords(error, watched) });
   };
   const readFiles = () => {
     if (!run || state.done) return;
@@ -281,10 +305,10 @@ function closedResult(watched: Watched, state: { stdout: string; stderr: string 
   if (yielded) return yielded;
   if (code !== 0) {
     const error = providerExitFailure(command, state.stderr, state.stdout, code);
-    if (isSignInFailure(error)) providerSignIns.refused(providerAgent(command));
-    return { ok: false, error };
+    if (isSignInFailure(error)) signInsOf(watched).refused(providerAgent(command));
+    return { ok: false, error: signInWords(error, watched) };
   }
-  providerSignIns.accepted(providerAgent(command));
+  signInsOf(watched).accepted(providerAgent(command));
   try {
     return watched.parse(state.stdout);
   } catch (error) {

@@ -1,0 +1,108 @@
+import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { AgentAccountId, AgentAccountLabel, MAX_AGENT_ACCOUNTS } from "../../../../packages/protocol/schema";
+import { configDir } from "../config/runtime/paths";
+import { writePrivateFile } from "../config/access/write-private";
+
+/** An extra Claude Code sign-in, kept in its own config folder (`accountFolder`). */
+export type AgentAccount = { id: string; agent: "claude"; label: string; createdAt: number };
+
+export class AgentAccountRefused extends Error {}
+
+export const registryPath = (): string => join(configDir(), "agent-accounts.json");
+
+/** `~/.claude-<id>` (on Windows `%USERPROFILE%\.claude-<id>`): Claude Code runs there with `CLAUDE_CONFIG_DIR`. */
+export function accountFolder(id: string): string {
+  return join(homedir(), `.claude-${id}`);
+}
+
+/** The folder as the person would type it, for messages. */
+export function displayFolder(id: string): string {
+  return process.platform === "win32" ? `%USERPROFILE%\\.claude-${id}` : `~/.claude-${id}`;
+}
+
+let cached: { path: string; stamp: string; accounts: AgentAccount[] } | undefined;
+
+function readable(value: unknown): AgentAccount | undefined {
+  const row = value as Partial<AgentAccount> | null;
+  if (!row || typeof row !== "object" || row.agent !== "claude") return undefined;
+  const id = AgentAccountId.safeParse(row.id), label = AgentAccountLabel.safeParse(row.label);
+  if (!id.success || !label.success || typeof row.createdAt !== "number" || !Number.isFinite(row.createdAt)) return undefined;
+  return { id: id.data, agent: "claude", label: label.data, createdAt: row.createdAt };
+}
+
+/** The accounts on this computer, oldest first. A missing or unreadable registry has none. */
+export function listAgentAccounts(): AgentAccount[] {
+  const path = registryPath();
+  let stamp: string;
+  try {
+    const stat = statSync(path);
+    stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+  } catch { return []; }
+  if (cached?.path === path && cached.stamp === stamp) return cached.accounts;
+  let accounts: AgentAccount[] = [];
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as { version?: unknown; accounts?: unknown };
+    const seen = new Set<string>();
+    if (parsed?.version === 1 && Array.isArray(parsed.accounts)) {
+      for (const row of parsed.accounts) {
+        const account = readable(row);
+        if (!account || seen.has(account.id) || accounts.length >= MAX_AGENT_ACCOUNTS) continue;
+        seen.add(account.id);
+        accounts.push(account);
+      }
+    }
+  } catch { accounts = []; }
+  cached = { path, stamp, accounts };
+  return accounts;
+}
+
+export function agentAccount(id: string | undefined): AgentAccount | undefined {
+  return id ? listAgentAccounts().find((account) => account.id === id) : undefined;
+}
+
+function save(accounts: AgentAccount[]): void {
+  writePrivateFile(registryPath(), JSON.stringify({ version: 1, accounts }, null, 2) + "\n");
+  cached = undefined;
+}
+
+/**
+ * The id a new account takes: its label as a lowercase ASCII slug (`Work` → `work`, `Café` → `cafe`), or
+ * `account` for a label with no Latin letters or digits ("Работа"), made unique with `-2`, `-3`…
+ */
+export function accountSlug(label: string, taken: ReadonlySet<string>): string {
+  const base = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 26).replace(/-+$/, "") || "account";
+  if (!taken.has(base)) return base;
+  for (let index = 2; ; index += 1) {
+    const candidate = `${base}-${index}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/** Records a new account and makes its folder; a folder kept from an earlier account of that id is used again. */
+export function addAgentAccount(label: string, now = Date.now()): { account: AgentAccount; folderExisted: boolean } {
+  const parsed = AgentAccountLabel.safeParse(label);
+  if (!parsed.success) throw new AgentAccountRefused("Name the account with 1 to 40 characters.");
+  const accounts = listAgentAccounts();
+  if (accounts.length >= MAX_AGENT_ACCOUNTS) {
+    throw new AgentAccountRefused(`This computer already has ${MAX_AGENT_ACCOUNTS} Claude Code accounts. Remove one first.`);
+  }
+  const account: AgentAccount = { id: accountSlug(parsed.data, new Set(accounts.map((item) => item.id))),
+    agent: "claude", label: parsed.data, createdAt: now };
+  const folder = accountFolder(account.id);
+  let folderExisted = true;
+  try { statSync(folder); } catch { folderExisted = false; }
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  save([...accounts, account]);
+  return { account, folderExisted };
+}
+
+/** Drops the account from the registry. Its folder, with the person's chats and sign-in, is never deleted. */
+export function removeAgentAccount(id: string): AgentAccount | undefined {
+  const accounts = listAgentAccounts();
+  const removed = accounts.find((account) => account.id === id);
+  if (removed) save(accounts.filter((account) => account !== removed));
+  return removed;
+}

@@ -43,8 +43,12 @@ function repairClaudeMatcher(entry: { matcher?: unknown }): boolean {
   return changed;
 }
 
-export function installClaudeHook(): InstallResult {
-  const dir =
+/**
+ * `dir` is the Claude Code config folder, the default one unless given: an extra account's folder takes the
+ * same hooks. `statusLine: false` leaves its status line alone; the usage it reports is the default account's.
+ */
+export function installClaudeHook(options: { dir?: string; statusLine?: boolean } = {}): InstallResult {
+  const dir = options.dir ??
     process.env.GRANTTAP_CLAUDE_DIR ??
     process.env.NODVOX_CLAUDE_DIR ??
     join(homedir(), ".claude");
@@ -65,7 +69,8 @@ export function installClaudeHook(): InstallResult {
   // to each prompt. It never blocks; anything wrong, and it adds nothing.
   const statusLine = hookCommandIsCurrent(settings.statusLine?.command, "claude-statusline")
     ? settings.statusLine.command : hookCommand("claude-statusline");
-  const promptHookChanged = [ensureClaudePromptHook(settings), ensureClaudeUsageStatusLine(settings, statusLine)].some(Boolean);
+  const promptHookChanged = [ensureClaudePromptHook(settings),
+    options.statusLine !== false && ensureClaudeUsageStatusLine(settings, statusLine)].some(Boolean);
   const entries: any[] = (((settings.hooks ??= {}).PreToolUse ??= []) as any[]);
   const currentCommand = hookCommand("claude");
   const presentEntry = entries.find((entry) =>

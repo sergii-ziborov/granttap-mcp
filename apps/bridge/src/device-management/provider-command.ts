@@ -60,7 +60,9 @@ export async function providerAuthentication(agent: CodingAgent, command = provi
   return reported === 'signed-in' && providerSignIns.wasRefused(agent) ? 'signed-out' : reported;
 }
 
-async function reportedAuthentication(agent: CodingAgent, command: string | undefined): Promise<Authentication> {
+/** What the provider's own status command reports, run with `env` (an extra Claude Code account's folder, say). */
+export async function reportedAuthentication(agent: CodingAgent, command: string | undefined,
+  env: NodeJS.ProcessEnv = providerEnvironment()): Promise<Authentication> {
   if (!command || !installedProvider(command)) return 'not-installed';
   if (agent === 'antigravity') return providerSignIns.wasRefused(agent) ? 'signed-out' : 'unknown';
   if (agent === 'grok') {
@@ -75,7 +77,7 @@ async function reportedAuthentication(agent: CodingAgent, command: string | unde
     : agent === 'codex' ? ['login', 'status'] : ['status'];
   return new Promise(resolve => {
     let done = false, output = '';
-    const child = spawn(command, args, { env: providerEnvironment(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const finish = (value: Authentication) => {
       if (done) return; done = true; clearTimeout(timer); resolve(value);
     };

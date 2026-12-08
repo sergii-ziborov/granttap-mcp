@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { ProviderLogins } from '../login';
 import { allowedLoginURL, loginArguments, providerEnvironment } from '../provider-command';
+import { accountFolder } from '../../agent-accounts';
 
 function fixture() {
   const children: any[] = [], events: any[] = [], calls: any[] = [];
@@ -116,4 +117,28 @@ test('reconnect replays only the latest flow for each provider and retains other
   assert.equal(f.events[0].phase, 'signed-in');
   assert.equal(f.events[1].phase, 'starting');
   f.logins.cancel('room:phone', 'grok', next.operationId);
+});
+
+test('an extra Claude Code account signs in in its own folder, beside the default sign-in', () => {
+  const f = fixture(), work = { id: 'work', agent: 'claude' as const, label: 'Work', createdAt: 1 };
+  const own = f.logins.start('a:phone', 'claude', f.emit);
+  const flow = f.logins.start('a:phone', 'claude', f.emit, work);
+  assert.notEqual(flow.operationId, own.operationId, 'the default account and the extra one sign in side by side');
+  assert.equal(f.calls[0][2].env.CLAUDE_CONFIG_DIR, process.env.CLAUDE_CONFIG_DIR, 'the default sign-in is unchanged');
+  assert.equal(f.calls[1][2].env.CLAUDE_CONFIG_DIR, accountFolder('work'));
+  assert.deepEqual(f.calls[1][1], ['auth', 'login']);
+  assert.equal(flow.account, 'work'); assert.equal(own.account, undefined);
+  assert.equal(f.logins.start('a:phone', 'claude', f.emit, work).operationId, flow.operationId, 'a repeated tap reuses it');
+  assert.throws(() => f.logins.start('b:phone', 'claude', f.emit, work), /another controller/);
+  assert.equal(f.logins.activeForAccount('work'), true); assert.equal(f.logins.activeForAccount('home'), false);
+  f.children[1].stderr.write('https://claude.ai/oauth/authorize?state=temporary\n');
+  assert.equal(f.events.at(-1).account, 'work'); assert.equal(f.events.at(-1).phase, 'awaiting-code');
+  assert.throws(() => f.logins.code('a:phone', 'claude', flow.operationId, 'code'), /another controller/,
+    'a code names the account it signs in');
+  f.logins.code('a:phone', 'claude', flow.operationId, 'code', 'work');
+  f.children[1].emit('close', 0);
+  assert.deepEqual([f.events.at(-1).phase, f.events.at(-1).account], ['signed-in', 'work']);
+  f.events.length = 0; f.logins.replay('a:phone');
+  assert.deepEqual(f.events.map(e => [e.operationId, e.account]), [[own.operationId, undefined], [flow.operationId, 'work']]);
+  f.logins.cancel('a:phone', 'claude', own.operationId);
 });

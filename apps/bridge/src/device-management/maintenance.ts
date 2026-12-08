@@ -18,7 +18,8 @@ import { antigravityStatus } from '../providers/antigravity/status';
 import { providerCommand, providerAuthentication, installedProvider, providerEnvironment } from './provider-command';
 import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
-import { ownedProviderProcesses } from '../reply/process';
+import { ownedAccountProcesses, ownedProviderProcesses } from '../reply/process';
+import { agentAccountStates } from '../agent-accounts';
 import { prepareRuntimeRestart, stopOwnedChildren } from './runtime-restart';
 import { approvalsStatus } from '../approvals/state';
 import { inspectTool, updateTool } from '../tools/updater';
@@ -76,8 +77,9 @@ export async function managementSnapshot(requester?: string, options: { refreshC
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       activeRequests: ownedProviderProcesses(command).length };
   }));
-  const [providers, available, cache, workstation] = await Promise.all([
+  const [providers, available, cache, workstation, accounts] = await Promise.all([
     pendingProviders, availableRuntimeVersion(), computerCacheStatus(runtimeRoot, configDir(), options.refreshCache), readWorkstation(),
+    agentAccountStates({ activeRuns: ownedAccountProcesses }),
   ]);
   const hold = readHoldState(directory);
   return { computerId: observedComputerId(), computerName: hostname(), observedAt,
@@ -86,7 +88,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
     runtimeUpdateSupported: runtimeRoot.includes('/node_modules/'), runtimeRestartSupported: runtimeRestartSupported(),
-    ...cache, providers,
+    ...cache, providers, accounts,
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
 }
