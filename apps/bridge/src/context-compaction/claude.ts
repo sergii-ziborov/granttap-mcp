@@ -1,6 +1,7 @@
 import type { SessionInfo } from '../../../../packages/protocol/schema';
 import { explainClaudeFailure, resolveClaudeBinary } from '../providers/claude-bin';
 import { runProcess } from '../reply/process';
+import { claudeAccountOfSession } from '../agent-accounts';
 
 /** `refused`: it did not run, because the chat was not between turns; the words say why. */
 export type CompactOutcome = { ok: true; preTokens?: number; postTokens?: number } | { ok: false; error: string; refused?: boolean };
@@ -61,7 +62,7 @@ export function compactClaudeSession(session: SessionInfo, timeoutMs = CLAUDE_CO
   return runProcess(claude.path, args, session.cwd, timeoutMs, (stdout) => {
     outcome = readClaudeCompaction(stdout);
     return outcome.ok ? { ok: true, text: '' } : { ok: false, error: outcome.error };
-  }, undefined, session.sessionId).then((result) => {
+  }, undefined, session.sessionId, undefined, undefined, claudeAccountOfSession(session.sessionId)).then((result) => {
     if (outcome) return outcome.ok ? outcome : { ok: false, error: explainClaudeFailure(outcome.error, claude) };
     return result.ok ? { ok: false, error: 'Claude Code finished without compacting the conversation.' }
       : { ok: false, error: explainClaudeFailure(result.error, claude) };

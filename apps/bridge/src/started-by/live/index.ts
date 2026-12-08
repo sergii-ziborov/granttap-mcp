@@ -13,7 +13,8 @@
  */
 import { existsSync, statSync, watch as watchTree } from "node:fs";
 import { join } from "node:path";
-import { claudeProjectsRoot, codexSessionsRoot, grokSessionsRoot } from "../../sessions/support/common";
+import { codexSessionsRoot, grokSessionsRoot } from "../../sessions/support/common";
+import { claudeTranscriptRoots } from "../../agent-accounts";
 
 export type TreeWatcher = { close(): void };
 /** Watch a folder tree; `failed` is called once when the watch stops by itself. */
@@ -25,8 +26,9 @@ export type TranscriptRoot = { root: string; transcript: (name: string) => boole
 export function providerTranscriptRoots(): TranscriptRoot[] {
   return [
     { root: codexSessionsRoot(), transcript: (name) => /(?:^|\/)rollout-[^/]+\.jsonl$/.test(name) },
-    // A chat's transcript lies directly in its project folder; a subagent's lies deeper.
-    { root: claudeProjectsRoot(), transcript: (name) => /^[^/]+\/[^/]+\.jsonl$/.test(name) },
+    // A chat's transcript lies directly in its project folder; a subagent's lies deeper. Each extra Claude
+    // Code account keeps its own projects folder.
+    ...claudeTranscriptRoots().map(({ root }) => ({ root, transcript: (name: string) => /^[^/]+\/[^/]+\.jsonl$/.test(name) })),
     { root: grokSessionsRoot(), transcript: (name) => /(?:^|\/)chat_history\.jsonl$/.test(name) },
   ];
 }

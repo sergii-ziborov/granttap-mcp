@@ -15,9 +15,10 @@ import type {
   ChildThreadInfo,
   SessionInfo,
 } from "../../../../../../packages/protocol/schema";
+import { claudeTranscriptRoots } from "../../../agent-accounts";
 import {
-  claudeProjectsRoot,
   recentLogs,
+  recentLogsAcross,
   safeParse,
   stateFor,
   TOKEN_WINDOW_MS,
@@ -175,7 +176,8 @@ export function claudeContextUsage(usage: unknown): number | undefined {
 export function claudeLogPath(sessionId: string): string | undefined {
   const indexed = claudeLogPathBySession.get(sessionId);
   if (indexed) return indexed;
-  return recentLogs(claudeProjectsRoot(), 2).find((path) =>
+  // Any Claude Code folder: the default one and every extra account's.
+  return recentLogsAcross(claudeTranscriptRoots().map(({ root }) => root), 2).find((path) =>
     path.endsWith(`/${sessionId}.jsonl`),
   );
 }

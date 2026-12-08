@@ -21,6 +21,7 @@ import { deliveryIntent } from './payload/identity';
 import { chatRunsUnder, phoneMessagesWaiting, queued } from "./in-flight";
 import { withoutSurvivor } from "./survival";
 import { withQueueNote } from "../task-dispatch/queue-note";
+import { claudeAccountOfSession, rememberChatAccount, type AgentAccount } from "../agent-accounts";
 import {
   runCursorNew,
   runCursorResume,
@@ -158,12 +159,14 @@ export function createClaudeSession(
   onNativeSession?: (sessionId: string) => void,
   /** The mode the phone chose for this chat; its first turn runs in it, like every later one. */
   permissionMode?: string,
+  /** The extra Claude Code account the chat starts in; the computer's default account when absent. */
+  account?: AgentAccount,
 ): Promise<ReplyResult> {
   const workspace = resolveAgentWorkspace(cwd, "claude");
   const key = newTaskDeliveryKey("claude", operationKey);
   return queued(key, () => withAttachments(attachments, text, (prepared) =>
     runClaudeNew(prepared.claudePrompt, workspace, timeoutMs, model, operationKey, effort,
-      firstRunOfChat(key, onNativeSession), permissionMode),
+      firstRunOfChat(key, onNativeSession), permissionMode, account),
   ));
 }
 
@@ -258,12 +261,12 @@ function runClaude(
   // Chosen per delivery: the app may have installed a newer Claude Code since.
   const claude = resolveClaudeBinary();
   return runProcess(claude.path, args, session.cwd, timeoutMs, (stdout) => parseClaudeResult(stdout, claude),
-    undefined, session.sessionId, undefined, { parser: { kind: "claude" } });
+    undefined, session.sessionId, undefined, { parser: { kind: "claude" } }, claudeAccountOfSession(session.sessionId));
 }
 
 function runClaudeNew(
   text: string, cwd: string, timeoutMs: number, model?: string, operationKey?: string, effort?: string,
-  onNativeSession?: (sessionId: string) => void, permissionMode?: string,
+  onNativeSession?: (sessionId: string) => void, permissionMode?: string, account?: AgentAccount,
 ): Promise<ReplyResult> {
   // The chat is given its id before it starts, so the phone can show the one chat it asked for
   // while the first answer is still being written, instead of a placeholder beside it.
@@ -272,7 +275,9 @@ function runClaudeNew(
     ...(permissionMode ? ["--permission-mode", permissionMode] : []), ...providerEffortArgs("claude", effort),
     "--output-format", "json", text];
   const claude = resolveClaudeBinary();
+  // Known before the transcript exists, so the chat's next run, or its compaction, finds its account.
+  rememberChatAccount(sessionId, account);
   onNativeSession?.(sessionId);
   return runProcess(claude.path, args, cwd, timeoutMs, (stdout) => parseClaudeResult(stdout, claude, sessionId),
-    undefined, operationKey, undefined, { parser: { kind: "claude-new", sessionId } });
+    undefined, operationKey, undefined, { parser: { kind: "claude-new", sessionId } }, account);
 }

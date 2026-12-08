@@ -31,6 +31,7 @@ import { retryPrelaunch } from "../../reply/prelaunch";
 import { withSurvivor } from "../../reply/survival";
 import { lineageAgent } from "../../started-by/headless";
 import { rememberStartedLinks } from "../../started-by/links";
+import { agentAccount } from "../../agent-accounts";
 
 function resourceWaitNotice(messageId: string | undefined, say: (text: string) => Promise<unknown>) {
   let told = false;
@@ -46,10 +47,26 @@ const providerNames = {
   claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
 };
 
-/** One provider launch for a phone task, with the model, effort and mode New Task chose. */
+const ACCOUNT_GONE = "This Claude Code account is no longer on this computer. Choose another one in New Task.";
+
+/** Why New Task's provider, or the Claude Code account it chose, cannot start a task here; nothing when it can. */
+function unavailableReason(agent: keyof typeof providerNames, message: UserMessage): string | undefined {
+  if (loadRuntimeConfig().providerSettings[agent] === false) return `${providerNames[agent]} is disabled in GrantTap Settings.`;
+  // The account matters only for a new Claude Code chat.
+  if (agent === "claude" && message.account && !agentAccount(message.account)) return ACCOUNT_GONE;
+  return undefined;
+}
+
+/** One provider launch for a phone task, with the model, effort, mode and Claude Code account New Task chose. */
 function launchProviderTask(prompt: string, cwd: string | undefined, attachments: UserAttachment[],
   message: UserMessage, started: (sessionId: string) => void): Promise<ReplyResult> {
   const agent = message.agent ?? "codex";
+  if (agent === "claude") {
+    const account = agentAccount(message.account);
+    if (message.account && !account) return Promise.resolve({ ok: false, error: ACCOUNT_GONE });
+    return createClaudeSession(prompt, cwd, PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId,
+      message.effort, started, message.permissionMode, account);
+  }
   if (agent === "codex") {
     return createCodexSession(prompt, cwd, PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId,
       message.effort, started, message.permissionMode);
@@ -59,7 +76,7 @@ function launchProviderTask(prompt: string, cwd: string | undefined, attachments
       message.messageId, message.effort, started);
   }
   // The mode New Task chose holds from the chat's first turn, not only from its second.
-  return { claude: createClaudeSession, grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, cwd,
+  return { grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, cwd,
     PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId, message.effort, started, message.permissionMode);
 }
 
@@ -81,9 +98,8 @@ async function startNewAgentTask(input: {
     return refuseNewTask({ client, message, displayName, reason, say,
       origin: input.origin, peerPublicKey: input.peerPublicKey });
   };
-  if (loadRuntimeConfig().providerSettings[agent] === false) {
-    return refuse(`${displayName} is disabled in GrantTap Settings.`, "provider_unavailable");
-  }
+  const unavailable = unavailableReason(agent, message);
+  if (unavailable) return refuse(unavailable, "provider_unavailable");
   const requestedCwd = message.cwd?.trim();
   let admittedProjectId: string | undefined;
   if (requestedCwd) {

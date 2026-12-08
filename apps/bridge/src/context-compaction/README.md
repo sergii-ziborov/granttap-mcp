@@ -11,6 +11,8 @@ Claude Code compacts a resumed chat headless: `claude -p --resume <chat> --outpu
 summary and `/compact`'s own lines, and the chat goes on from the summary under the same id. A refusal
 (a failed compaction status, the command's own output, an error result) comes back in Claude's words.
 Checked against Claude Code 2.1.330 on a throwaway chat; `tests/fake-claude.ts` replays those rows.
+A chat of an extra Claude Code account is compacted in that account's folder (`CLAUDE_CONFIG_DIR`, see
+[agent accounts](../agent-accounts/README.md)).
 
 Codex keeps its app-server compaction (`../providers/codex-control.ts`).
 
@@ -18,8 +20,9 @@ Codex keeps its app-server compaction (`../providers/codex-control.ts`).
 
 Only between turns (`compactChat`). A chat is refused while its turn runs, while a GrantTap run or a
 queued phone message waits for it, while it is already being compacted, and for Claude while a running
-Claude Code lists the chat in `~/.claude/sessions/<pid>.json` (the same process, by its start time): a
-chat open there keeps its conversation in memory, and a compaction written beside it would not reach it.
+Claude Code lists the chat in `~/.claude/sessions/<pid>.json` (the same process, by its start time; for a
+chat of an extra account, in that account's `sessions` folder): a chat open there keeps its conversation in
+memory, and a compaction written beside it would not reach it.
 
 The phone's Compact now (`session.compact`) is taken at once and answered with `session.compact.result`
 when the compaction ends, which for a context near a million tokens takes minutes.

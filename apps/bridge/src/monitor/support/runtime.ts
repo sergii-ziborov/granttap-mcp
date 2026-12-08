@@ -1,7 +1,7 @@
 import { antigravityCatalogStatus } from "../../providers/antigravity";
 import { runtimeWorkTracker } from "../../runtime-updates/readiness";
-import { providerLogins } from '../../device-management/login';
-import { deviceManagementWorkActive } from '../../device-management';
+import { deviceManagementWorkActive, providerLogins } from '../../device-management';
+import { agentAccountsCatalogStatus } from '../../agent-accounts';
 import { refreshCodexHooks } from "../../codex-hook-trust";
 import { computerDisplayName } from "../../../../../packages/core/computer-name";
 import { RelayClient } from "../../../../../packages/core/relay-client";
@@ -132,6 +132,7 @@ async function monitorSnapshot(input: {
     meshEnabled: runtime.meshEnabled,
     contextCompilerEnabled: runtime.contextCompilerEnabled,
     agents: withCloudRunners(inspectAgentIntegrations()),
+    ...agentAccountsCatalogStatus(),
     generatedAt: Date.now(),
   };
 }

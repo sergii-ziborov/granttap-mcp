@@ -6,6 +6,8 @@ import { tokenScale } from '../sessions/context-usage/compactions';
 import { compactClaudeSession, type CompactOutcome } from './claude';
 import { savedCompactionState, updateCompactionState, type CompactionRun, type CompactionState } from './store';
 import { autoCompactDue, claudeSessionHeld, DEFAULT_AUTO_COMPACT_TOKENS } from './trigger';
+import { accountFolder, claudeAccountOfSession } from '../agent-accounts';
+import { join } from 'node:path';
 
 export { readClaudeCompaction, type CompactOutcome } from './claude';
 export { AUTO_COMPACT_QUIET_MS, AUTO_COMPACT_RECENT_MS, autoCompactDue, DEFAULT_AUTO_COMPACT_TOKENS } from './trigger';
@@ -47,10 +49,16 @@ function busyReason(session: SessionInfo): string | undefined {
     || phoneMessagesWaiting(session.sessionId) > 0) {
     return `A turn GrantTap started in this chat is still running; compact it after the turn ends.`;
   }
-  if (session.agent === 'claude' && claudeSessionHeld(session.sessionId)) {
+  if (session.agent === 'claude' && claudeSessionHeld(session.sessionId, claudeSessionsOf(session.sessionId))) {
     return 'This chat is open in Claude Code on the computer. Type /compact there, or close it there and compact it from here.';
   }
   return undefined;
+}
+
+/** Where Claude Code lists the chats it holds open: an extra account's own folder, or the default one. */
+function claudeSessionsOf(sessionId: string): string | undefined {
+  const account = claudeAccountOfSession(sessionId);
+  return account ? join(accountFolder(account.id), 'sessions') : undefined;
 }
 
 function record(sessionId: string, run: CompactionRun): void {

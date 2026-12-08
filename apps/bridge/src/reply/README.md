@@ -11,6 +11,12 @@ This module prepares phone attachments, routes selected MCP/skill intent, and ru
 handoff resumes the same Task on another agent or computer. Providers without an
 implemented remote-start path fail closed instead of reporting parity.
 
+A Claude Code run for a chat of an extra account (a resume, a new chat New Task started in that account, a
+compaction) runs with `CLAUDE_CONFIG_DIR` set to the account's folder: `runProcess` takes the account the
+chat belongs to, and `providerProcessEnvironment` adds it. A run of the default account starts with the
+environment it always had, and only its sign-in outcome marks Claude Code signed in or out
+([agent accounts](../agent-accounts/README.md)).
+
 A phone delivery's Claude, Codex or Grok run writes to files in a folder of its own and
 survives a monitor restart; the next monitor takes it over and sends its answer
 ([`survival/`](survival/README.md)).

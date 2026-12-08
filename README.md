@@ -390,6 +390,20 @@ A removal answers `device.manage.result` with `phase: "completed"`, `removedPhon
 `message`. An agent uses `remove_phones` instead, confirmed by the person on a phone. See
 [paired phones](apps/bridge/src/paired-phones/README.md).
 
+## A second Claude Code account on one computer
+
+A computer can sign in to Claude Code more than once, for example with a work and a personal subscription,
+without containers. In the app, under a computer's coding agents, **Add account** names one (Work, Home, or a
+name of your own); the computer keeps it in its own Claude Code config folder, `~/.claude-<id>`, installs
+GrantTap's hooks and MCP server there, and **Sign in** runs Claude Code's own sign-in for it from the phone.
+New Task then offers each signed-in account after Claude Code ("Claude Code · Work"), and the chat runs in
+that account from its first turn to its last: every message, resume, compaction and continuation. Chats
+started in that folder on the computer itself (`CLAUDE_CONFIG_DIR=~/.claude-work claude`) show up too,
+labelled with the account. The computer's own Claude Code sign-in is unchanged. Removing an account keeps its
+folder, with its chats and sign-in, on the computer. Up to 8 accounts per computer; see
+[agent accounts](apps/bridge/src/agent-accounts/README.md) and the
+[`device.manage` contract](docs/device-management.md).
+
 ## Mac, iPhone, iPad, and Apple Watch
 
 <p align="center">

@@ -6,9 +6,10 @@ import {
   claudeSummaryCache,
 } from "./shared";
 import { parseClaudeFileSteps } from "./parse";
-import { recentLogs, claudeProjectsRoot, MAX_FILES, TOKEN_WINDOW_MS, type Scan } from "../../support/common";
+import { recentLogsAcross, MAX_FILES, TOKEN_WINDOW_MS, type Scan } from "../../support/common";
 import type { SessionInfo } from "../../../../../../packages/protocol/schema";
 import type { LineageFact } from "../../../started-by";
+import { accountOfTranscript, claudeTranscriptRoots, type AgentAccount } from "../../../agent-accounts";
 
 export function scanClaude(maxFiles = MAX_FILES): Scan {
   return withCheckoutObservationCache(() => finishScan(scanClaudeCatalog(maxFiles)));
@@ -19,10 +20,11 @@ export function scanClaudeCooperatively(maxFiles = MAX_FILES): Promise<Scan> {
 }
 
 function* scanClaudeCatalog(maxFiles: number): Generator<void, Scan> {
-  const root = claudeProjectsRoot();
+  // The default folder, then each extra account's: the newest transcripts of them all.
+  const roots = claudeTranscriptRoots();
   const sessions: SessionInfo[] = [];
   let tokensRecent = 0;
-  const listed = recentLogs(root, 2, maxFiles + 1);
+  const listed = recentLogsAcross(roots.map(({ root }) => root), 2, maxFiles + 1);
   const files = listed.slice(0, maxFiles);
   const activeFiles = new Set(files);
   const seenSessionIds = new Set<string>();
@@ -38,7 +40,7 @@ function* scanClaudeCatalog(maxFiles: number): Generator<void, Scan> {
     if (Date.now() - parsed.session.lastActivityAt <= TOKEN_WINDOW_MS) {
       tokensRecent += parsed.tokensSession;
     }
-    sessions.push(parsed.session);
+    sessions.push(inAccount(parsed.session, roots.length > 1 ? accountOfTranscript(file, roots) : undefined));
     if (parsed.lineage) lineage.push(parsed.lineage);
   }
   for (const file of claudeSummaryCache.keys()) {
@@ -51,4 +53,9 @@ function* scanClaudeCatalog(maxFiles: number): Generator<void, Scan> {
     claudeChildLogPathsBySession.set(source.sessionId, source.childPaths);
   }
   return { sessions, tokensRecent, sourceLimited: listed.length > maxFiles, lineage };
+}
+
+/** A chat whose transcript lies in an extra account's folder says which account it is. */
+function inAccount(session: SessionInfo, account: AgentAccount | undefined): SessionInfo {
+  return account ? { ...session, account: account.id, accountLabel: account.label } : session;
 }

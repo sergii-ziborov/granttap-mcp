@@ -73,6 +73,11 @@ export function ts(value: unknown): number {
 
 /** Every recent *.jsonl under a root, newest first. */
 export function recentLogs(root: string, depth = 4, limit = MAX_FILES): string[] {
+  return recentLogsAcross([root], depth, limit);
+}
+
+/** Every recent *.jsonl under any of these roots, newest first: Claude Code's default folder and its accounts'. */
+export function recentLogsAcross(roots: readonly string[], depth = 4, limit = MAX_FILES): string[] {
   const out: { path: string; mtime: number }[] = [];
   const walk = (dir: string, level: number): void => {
     if (level > depth) return;
@@ -96,7 +101,7 @@ export function recentLogs(root: string, depth = 4, limit = MAX_FILES): string[]
       }
     }
   };
-  walk(root, 0);
+  for (const root of roots) walk(root, 0);
   return out.sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((f) => f.path);
 }
 

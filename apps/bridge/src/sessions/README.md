@@ -9,6 +9,11 @@ so discovery cannot monopolize relay callbacks. Synchronous CLI readers use the
 same parsers. Published native bindings stay readable until a complete scan
 replaces them; checkout verification caches belong to one scan across its yields.
 
+The Claude reader reads the default projects folder and each extra Claude Code account's
+`<folder>/projects` together, newest transcripts first, and tags a chat found in an account's folder with
+`account` and `accountLabel`; a lookup of a Claude transcript by chat id searches all of them
+([agent accounts](../agent-accounts/README.md)).
+
 Claude root records update the current working folder and branch as the native
 conversation moves. Its launch directory is not a permanent repository binding.
 Sidechain folders cannot replace the root conversation's checkout. When the
