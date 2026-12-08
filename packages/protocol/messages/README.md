@@ -90,6 +90,21 @@ volume, the heaviest apps), the last space summary with each entry marked `regen
 `protected`, `context`, `user-data` or `inspect`, whether one is running, and the settings that
 `workstation-settings` changes (`automaticScan: smart | off`, `lowSpaceAlert`); `workstation-scan`
 measures now. Nothing in it deletes; see `apps/bridge/src/workstation/README.md`.
+
+`device/agent-accounts.ts` defines extra Claude Code accounts on one computer, each in its own config
+folder: `AgentAccountId` (`^[a-z0-9][a-z0-9-]{0,31}$`), `AgentAccountLabel` (trimmed, 1–40 characters, no
+control characters) and at most 8 per computer. `device.manage` gains `account-add` (with `accountLabel`,
+which no other action takes) and `account-remove` (with `account`), both for `agent: "claude"` with
+`computerId`. `account` is accepted only there and on `provider-login`, `provider-login-code` and
+`provider-login-cancel`, which then sign that account in; any other action naming one is refused. The
+snapshot's `accounts` (`{ id, agent, label, authentication, activeRequests, createdAt }`, `authentication`
+`signed-in`, `signed-out` or `unknown`) and the catalog's `agentAccounts` (`{ id, agent, label,
+authentication }`) are always sent, possibly empty, by a computer that supports accounts; the phone reads
+their presence as the capability. `ProviderLoginProgress.account` names the account a sign-in is for. A
+`SessionInfo` whose transcript lies in an account's folder carries `account` and `accountLabel` (≤ 40); a
+default-account chat carries neither. `user.message.account` starts a new Claude Code chat in that account
+and is ignored on a follow-up. Every field is optional, so older peers keep working. See
+`apps/bridge/src/agent-accounts/README.md`.
 `mesh/knowledge/write.ts` carries a Task-bound human decision or correction and a
 separate Engine-confirmed result.
 `mesh/repositories/index.ts` carries `mesh.repository.query` and its

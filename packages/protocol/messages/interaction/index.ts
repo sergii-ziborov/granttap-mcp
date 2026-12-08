@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CodingAgent, QuestionDecline } from "../primitives";
+import { AgentAccountId } from "../device/agent-accounts";
 
 export const UserAttachment = z.object({
   name: z.string().min(1).max(180),
@@ -61,6 +62,11 @@ export const UserMessage = z.object({
   skill: z.string().min(1).max(180).optional(),
   /** Project this new chat belongs to. Omitted on home compose and follow-ups. */
   projectId: z.string().trim().min(1).max(180).optional(),
+  /**
+   * A new Claude Code chat starts in this extra account (one `sessions.status` listed in `agentAccounts`).
+   * Ignored on a follow-up: a chat stays in the account whose folder holds its transcript.
+   */
+  account: AgentAccountId.optional(),
   /**
    * A new chat the phone starts for another chat ("Run in a sub-chat"): the computer links it
    * beneath that chat, as it links a run one chat started from its shell. Ignored on a follow-up.

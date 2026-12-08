@@ -1,15 +1,21 @@
 import { z } from 'zod';
 import { CodingAgent } from '../primitives';
 import { WorkstationSettings, WorkstationSnapshot } from './workstation';
+import { AgentAccountId, AgentAccountLabel, AgentAccountState, MAX_AGENT_ACCOUNTS } from './agent-accounts';
+export * from './agent-accounts';
 
 const identifier = z.string().trim().min(1).max(160);
 /** sha256 of the phone's public key, hex: names a phone without sending its key. */
 export const PairedPhoneId = z.string().regex(/^[a-f0-9]{64}$/);
 export const PHONE_ACTIONS = ['phones-remove', 'phones-remove-stale', 'phones-unpair-self'] as const;
+/** Add or remove an extra Claude Code account (`./agent-accounts.ts`). */
+export const ACCOUNT_ACTIONS = ['account-add', 'account-remove'] as const;
+/** The actions that may name an account: sign in, code and cancel for that account, and its removal. */
+const ACCOUNT_SCOPED = new Set(['provider-login', 'provider-login-code', 'provider-login-cancel', 'account-remove']);
 export const DeviceManagementAction = z.enum([
   'status', 'clear-cache', 'runtime-update', 'runtime-install', 'runtime-restart',
   'provider-login', 'provider-login-code', 'provider-login-cancel', 'provider-restart', 'provider-update',
-  ...PHONE_ACTIONS,
+  ...PHONE_ACTIONS, ...ACCOUNT_ACTIONS,
   // Measure where the space went now; change when this computer measures on its own.
   'workstation-scan', 'workstation-settings',
 ]);
@@ -29,8 +35,13 @@ export const DeviceManagementRequest = z.object({
   notSeenForDays: z.number().int().min(1).max(3_650).optional(),
   /** `workstation-settings`: the new settings. */
   workstation: WorkstationSettings.optional(),
+  /** The Claude Code account a sign-in is for, or the account `account-remove` removes. */
+  account: AgentAccountId.optional(),
+  /** `account-add`: the new account's name. */
+  accountLabel: AgentAccountLabel.optional(),
   createdAt: z.number().finite(),
 }).strict().superRefine((value, ctx) => {
+  refineAccountFields(value, ctx);
   if ((value.action === 'workstation-settings') !== (value.workstation != null)) {
     ctx.addIssue({ code: 'custom', path: ['workstation'], message: 'workstation-settings names its settings, and only it does' });
   }
@@ -56,6 +67,22 @@ export const DeviceManagementRequest = z.object({
   }
 });
 export type DeviceManagementRequest = z.infer<typeof DeviceManagementRequest>;
+
+function refineAccountFields(value: { action: string; agent?: string; account?: string; accountLabel?: string },
+  ctx: z.RefinementCtx): void {
+  if (value.account != null && !ACCOUNT_SCOPED.has(value.action)) {
+    ctx.addIssue({ code: 'custom', path: ['account'], message: 'Only sign-in and account-remove name an account' });
+  }
+  if (value.action === 'account-remove' && value.account == null) {
+    ctx.addIssue({ code: 'custom', path: ['account'], message: 'account-remove names its account' });
+  }
+  if ((value.action === 'account-add') !== (value.accountLabel != null)) {
+    ctx.addIssue({ code: 'custom', path: ['accountLabel'], message: 'account-add names its account, and only it does' });
+  }
+  if ((value.action.startsWith('account-') || value.account != null) && value.agent !== 'claude') {
+    ctx.addIssue({ code: 'custom', path: ['agent'], message: 'Accounts are for Claude Code' });
+  }
+}
 
 export const DeviceCacheCategory = z.object({
   id: identifier, name: z.string().min(1).max(100),
@@ -114,6 +141,8 @@ export const DeviceManagementSnapshot = z.object({
   phones: z.array(PairedPhoneEntry).max(32).optional(),
   /** Load, where the space went and when it is measured; absent before 0.8.209. */
   workstation: WorkstationSnapshot.optional(),
+  /** Extra Claude Code accounts, possibly none; sent by every computer that supports them, absent from older ones. */
+  accounts: z.array(AgentAccountState).max(MAX_AGENT_ACCOUNTS).optional(),
 });
 export type DeviceManagementSnapshot = z.infer<typeof DeviceManagementSnapshot>;
 
@@ -124,6 +153,8 @@ export const ProviderLoginProgress = z.object({
   userCode: z.string().max(128).optional(),
   expiresAt: z.number().finite(),
   message: z.string().max(512),
+  /** Set when the sign-in is for an extra Claude Code account rather than the computer's default one. */
+  account: AgentAccountId.optional(),
 });
 export type ProviderLoginProgress = z.infer<typeof ProviderLoginProgress>;
 

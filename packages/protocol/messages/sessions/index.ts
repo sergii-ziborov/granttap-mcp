@@ -6,6 +6,7 @@ import { ActivityEntry, McpServerInfo, SkillInfo } from "../capabilities";
 import { SessionContextUsage } from "./context";
 import { SessionCompaction } from "./compaction";
 import { SessionWorkingTree } from "./working-tree";
+import { AgentAccountId, AgentAccountSummary, MAX_AGENT_ACCOUNTS } from "../device/agent-accounts";
 export { SessionContextUsage } from "./context";
 export * from "./compaction";
 import {
@@ -135,6 +136,8 @@ export const SessionInfo = z.object({
   transfer: TaskTransferNotice.optional(),
   sessionId: z.string(),
   agent: AgentId,
+  /** The extra Claude Code account whose folder holds this chat's transcript; absent for the default account. */
+  account: AgentAccountId.optional(), accountLabel: z.string().max(40).optional(),
   projectId: z.string().max(128).optional(),
   taskId: z.string().max(128).optional(),
   computerId: z.string().max(128).optional(),
@@ -234,8 +237,6 @@ export const ProviderRuntimeSettings = z.object({
 }).strict();
 export type ProviderRuntimeSettings = z.infer<typeof ProviderRuntimeSettings>;
 
-
-
 export const SessionsStatus = z.object({
   type: z.literal("sessions.status"),
   machine: z.string(),
@@ -257,6 +258,8 @@ export const SessionsStatus = z.object({
   configRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   instanceEpoch: z.string().trim().min(8).max(128).optional(),
   agents: z.array(AgentIntegrationStatus).optional(),
+  /** Extra Claude Code accounts, possibly none: always sent by a computer that supports them. */
+  agentAccounts: z.array(AgentAccountSummary).max(MAX_AGENT_ACCOUNTS).optional(),
   activities: z.array(SessionActivity).optional(),
   generatedAt: z.number(),
 });
