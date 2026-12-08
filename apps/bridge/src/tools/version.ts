@@ -7,9 +7,9 @@
  * version-shaped — every nvm install lives under `node/v22.13.1/` — is never
  * read as the tool's own version.
  */
-import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { launchedTarget, slashed, spawnToolSync } from "./launch";
 
 export const SEMVER = /(\d+)\.(\d+)\.(\d+)/;
 const ASK_TIMEOUT_MS = 8_000;
@@ -61,7 +61,8 @@ function versionFromCodexBundle(resolvedPath: string): string | undefined {
 }
 
 /** Everything a version can be read from without running the tool. */
-export function passiveVersion(resolvedPath: string): string | undefined {
+export function passiveVersion(path: string): string | undefined {
+  const resolvedPath = slashed(path);
   return versionFromLayout(resolvedPath) ?? versionFromPackage(resolvedPath) ?? versionFromCodexBundle(resolvedPath);
 }
 
@@ -81,7 +82,7 @@ export type VersionProbe = (path: string) => string | undefined;
  */
 export function askVersion(path: string): string | undefined {
   try {
-    const result = spawnSync(path, ["--version"], {
+    const result = spawnToolSync(path, ["--version"], {
       encoding: "utf8", timeout: ASK_TIMEOUT_MS, env: { ...process.env, NO_COLOR: "1" },
     });
     return parseVersionOutput(stripAnsi(`${result.stdout ?? ""}\n${result.stderr ?? ""}`));
@@ -98,7 +99,8 @@ export function binaryVersion(path: string, probe?: VersionProbe): string | unde
   let resolved: string;
   let key: string;
   try {
-    resolved = realpathSync(path);
+    // An npm shim on Windows: the script it runs states its package's version (`./launch`).
+    resolved = realpathSync(launchedTarget(path));
     const stat = statSync(resolved);
     key = `${stat.mtimeMs}:${stat.size}`;
   } catch {

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import type { CodingAgent, ProviderLoginProgress } from '../../../../packages/protocol/schema';
 import { signalOwnedProcess } from '../reply/process';
 import { stripAnsi } from '../tools/version';
+import { spawnTool } from '../tools/launch';
 import { allowedLoginURL, installedProvider, loginArguments, providerCommand, providerEnvironment } from './provider-command';
 import { providerSignIns } from '../reply/process/auth-failure';
 import { claudeAccountEnvironment, forgetAccountAuthentication, type AgentAccount } from '../agent-accounts';
@@ -16,7 +17,8 @@ const terminal = new Set(['signed-in', 'failed', 'cancelled', 'expired']);
 /** Authentication stays in the provider CLI. Only its temporary browser challenge crosses E2EE. */
 export class ProviderLogins {
   private flows = new Map<string, Flow>();
-  constructor(private launch = spawn, private command = providerCommand, private now = Date.now) {}
+  constructor(private launch: (command: string, args: string[], options: SpawnOptions) => ChildProcess = spawnTool,
+    private command = providerCommand, private now = Date.now) {}
 
   active(): boolean { return [...this.flows.values()].some(f => !terminal.has(f.progress.phase)); }
 
@@ -54,7 +56,12 @@ export class ProviderLogins {
     child.stdout?.on('data', value => this.output(flow, String(value)));
     child.stderr?.on('data', value => this.output(flow, String(value)));
     child.stdin?.on('error', () => this.finish(progress.operationId, 'failed', 'The provider closed sign-in input. Start again.'));
-    child.on('error', () => this.finish(progress.operationId, 'failed', 'The provider could not start sign-in.'));
+    // Only the system's error code: the provider's own text can hold a token.
+    child.on('error', error => {
+      const code = (error as NodeJS.ErrnoException).code;
+      this.finish(progress.operationId, 'failed', code && /^[A-Z0-9_]{2,24}$/.test(code)
+        ? `The provider could not start sign-in (${code}).` : 'The provider could not start sign-in.');
+    });
     child.on('close', code => this.finish(progress.operationId, code === 0 ? 'signed-in' : 'failed',
       code === 0 ? 'Signed in on this computer.' : 'The provider did not complete sign-in. Start again.'));
     return progress;

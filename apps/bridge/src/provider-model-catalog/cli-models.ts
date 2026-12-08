@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFileTool } from "../tools/launch";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -48,7 +48,7 @@ let pending = false;
 let scope = "";
 
 function read(binary: string, args: string[], includeDiagnostics = false): Promise<string> {
-  return new Promise(resolve => execFile(binary, args,
+  return new Promise(resolve => execFileTool(binary, args,
     { cwd: homedir(), timeout: 10_000, maxBuffer: 128_000, windowsHide: true },
     (error, stdout, stderr) => resolve(error ? "" : includeDiagnostics ? `${stdout}\n${stderr}` : stdout)));
 }

@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
 import { WorkstationSnapshot, type CodingAgent, type DeviceManagementSnapshot } from '../../../../packages/protocol/schema';
 import { configDir } from '../config/runtime/paths';
 import { observedComputerId } from '../mesh/identity/computer';
@@ -23,6 +22,8 @@ import { agentAccountStates } from '../agent-accounts';
 import { prepareRuntimeRestart, stopOwnedChildren } from './runtime-restart';
 import { approvalsStatus } from '../approvals/state';
 import { inspectTool, updateTool } from '../tools/updater';
+import { slashed, spawnTool } from '../tools/launch';
+import { installSupported, installTool } from '../tools/installer';
 import { phonesFor } from '../paired-phones';
 import { workstationSnapshot } from '../workstation';
 
@@ -30,8 +31,13 @@ export const runtimeRoot = fileURLToPath(new URL('../../../../', import.meta.url
 const runtimeEpoch = randomUUID();
 const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity'];
 
+/** Installed from npm, not a checkout: `node_modules` in its path, with either separator (Windows: `\`). */
+export function installedRuntime(root = runtimeRoot): boolean {
+  return slashed(root).includes('/node_modules/');
+}
+
 export function runtimeRestartSupported(): boolean {
-  if (process.platform !== 'darwin' || !process.getuid || !runtimeRoot.includes('/node_modules/')) return false;
+  if (process.platform !== 'darwin' || !process.getuid || !installedRuntime()) return false;
   return ['com.granttap.monitor', 'com.granttap.mcp-http'].every(label => {
     try {
       const plist = readFileSync(join(homedir(), 'Library', 'LaunchAgents', label + '.plist'), 'utf8');
@@ -75,6 +81,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
       loginSupported: installed && agent !== 'antigravity', restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
+      installSupported: installSupported(agent, installed),
       activeRequests: ownedProviderProcesses(command).length };
   }));
   const [providers, available, cache, workstation, accounts] = await Promise.all([
@@ -87,7 +94,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     availableRuntimeVersion: available,
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
-    runtimeUpdateSupported: runtimeRoot.includes('/node_modules/'), runtimeRestartSupported: runtimeRestartSupported(),
+    runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported(),
     ...cache, providers, accounts,
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
@@ -106,7 +113,7 @@ function readPhones(requester: string): DeviceManagementSnapshot['phones'] {
 }
 
 export async function updateRuntime(): Promise<string> {
-  if (!runtimeRoot.includes('/node_modules/')) throw Error('This is a development checkout. Update the installed MCP instead.');
+  if (!installedRuntime()) throw Error('This is a development checkout. Update the installed MCP instead.');
   const candidate = await checkForRuntimeUpdate({ root: runtimeRoot, stateDirectory: join(configDir(), 'runtime-updates'),
     idle: maintenanceIdle, manual: true });
   return candidate ? 'MCP update verified and selected. Restart MCP to activate it.'
@@ -139,8 +146,32 @@ export async function restartProvider(agent: CodingAgent, interrupt = false): Pr
   const children = ownedProviderProcesses(command);
   if (children.length && !interrupt) throw Error('This provider has active GrantTap requests. Confirm interruption before restarting.');
   await stopOwnedChildren(children);
-  await promisify(execFile)(command, ['--version'], { env: providerEnvironment(), timeout: 15_000, maxBuffer: 16_384 });
+  await startsCleanly(command);
   return 'A fresh provider CLI started successfully. The next message starts a new GrantTap connection to it.';
+}
+
+/** The provider answers `--version` within 15 s, started the way this platform can (`../tools/launch`). */
+function startsCleanly(command: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawnTool(command, ['--version'], { env: providerEnvironment(), stdio: ['ignore', 'ignore', 'ignore'] });
+    const timer = setTimeout(() => { child.kill(); reject(Error('The provider did not answer within 15 seconds.')); }, 15_000);
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('exit', code => { clearTimeout(timer); code === 0 ? resolve() : reject(Error(`The provider exited with code ${code}.`)); });
+  });
+}
+
+/** A missing agent from its vendor's own installer; the phone chose only which one. */
+export async function installProvider(agent: CodingAgent): Promise<string> {
+  if (providerLogins.active()) throw Error('Finish provider sign-in before installing coding tools.');
+  const outcome = await installTool(agent, providerEnvironment());
+  if (!outcome.ok) throw Error(outcome.output ? `${outcome.message} ${lastLine(outcome.output)}` : outcome.message);
+  return outcome.message;
+}
+
+/** The installer's last words, which usually say why it stopped; never a line that could carry a credential. */
+function lastLine(output: string): string {
+  const line = output.split(/\r?\n/).map(value => value.trim()).filter(Boolean).pop()?.slice(0, 300) ?? '';
+  return /token|secret|password|key|auth/i.test(line) ? '' : line;
 }
 
 export async function updateProvider(agent: CodingAgent): Promise<string> {

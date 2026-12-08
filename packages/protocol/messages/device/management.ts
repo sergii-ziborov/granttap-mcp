@@ -15,6 +15,8 @@ const ACCOUNT_SCOPED = new Set(['provider-login', 'provider-login-code', 'provid
 export const DeviceManagementAction = z.enum([
   'status', 'clear-cache', 'runtime-update', 'runtime-install', 'runtime-restart',
   'provider-login', 'provider-login-code', 'provider-login-cancel', 'provider-restart', 'provider-update',
+  // A missing agent, from its vendor's own installer (`apps/bridge/src/tools/installer.ts`).
+  'provider-install',
   ...PHONE_ACTIONS, ...ACCOUNT_ACTIONS,
   // Measure where the space went now; change when this computer measures on its own.
   'workstation-scan', 'workstation-settings',
@@ -93,6 +95,8 @@ export const DeviceProviderState = z.object({
   authentication: z.enum(['signed-in', 'signed-out', 'unknown', 'not-installed']),
   loginSupported: z.boolean(), restartSupported: z.boolean(),
   updateSupported: z.boolean().optional(),
+  /** Missing here, and this computer can run its vendor's installer: the phone offers Install. */
+  installSupported: z.boolean().optional(),
   activeRequests: z.number().int().nonnegative(),
   lastSuccessfulTurnAt: z.number().int().positive().optional(),
 });

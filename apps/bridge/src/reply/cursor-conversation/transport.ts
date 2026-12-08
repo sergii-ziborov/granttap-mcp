@@ -1,4 +1,5 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnTool } from "../../tools/launch";
 import { createHash } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { providerProcessEnvironment, signalOwnedProcess, STOPPED_ERROR, trackProviderProcess } from "../process";
@@ -26,7 +27,7 @@ export class CursorRpc {
     onRequest: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
     onUpdate: (params: unknown) => void;
   }) {
-    this.child = spawn(options.command, options.args, { cwd: options.cwd,
+    this.child = spawnTool<ChildProcessWithoutNullStreams>(options.command, options.args, { cwd: options.cwd,
       env: { ...providerProcessEnvironment(options.cwd), GRANTTAP_CURSOR_ACP: "1" },
       stdio: "pipe", detached: process.platform !== "win32" });
     if (options.key) this.track(options.key);

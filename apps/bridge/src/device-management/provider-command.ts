@@ -1,7 +1,6 @@
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { spawn } from 'node:child_process';
 import type { CodingAgent } from '../../../../packages/protocol/schema';
 import { executableOnPath, resolveClaudeBinary } from '../providers/claude-bin';
 import { resolveCodexBinary } from '../providers/codex-bin';
@@ -9,6 +8,7 @@ import { antigravityBinary } from "../providers/antigravity/binary";
 import { resolveGrokBinary } from '../providers/grok-bin';
 import { resolveCursorAgentBin } from '../reply/process/cursor-agent-bin';
 import { providerSignIns } from '../reply/process/auth-failure';
+import { hasDirectory, spawnTool } from '../tools/launch';
 
 export function providerCommand(agent: CodingAgent): string | undefined {
   switch (agent) {
@@ -49,7 +49,7 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
 
 export function installedProvider(command: string | undefined): boolean {
   if (!command) return false;
-  try { accessSync(command.includes('/') ? command : executableOnPath(command, process.env) ?? command, constants.X_OK); return true; } catch { return false; }
+  try { accessSync(hasDirectory(command) ? command : executableOnPath(command, process.env) ?? command, constants.X_OK); return true; } catch { return false; }
 }
 
 type Authentication = 'signed-in' | 'signed-out' | 'unknown' | 'not-installed';
@@ -77,14 +77,15 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
     : agent === 'codex' ? ['login', 'status'] : ['status'];
   return new Promise(resolve => {
     let done = false, output = '';
-    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let child: ReturnType<typeof spawnTool>;
+    try { child = spawnTool(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return resolve('unknown'); }
     const finish = (value: Authentication) => {
       if (done) return; done = true; clearTimeout(timer); resolve(value);
     };
     const timer = setTimeout(() => { child.kill('SIGTERM'); finish('unknown'); }, 8_000);
-    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-    child.stdout.on('data', chunk => { output = (output + chunk).slice(-16_384); });
-    child.stderr.on('data', chunk => { output = (output + chunk).slice(-16_384); });
+    child.stdout?.setEncoding('utf8'); child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', chunk => { output = (output + chunk).slice(-16_384); });
+    child.stderr?.on('data', chunk => { output = (output + chunk).slice(-16_384); });
     child.on('error', () => finish('unknown'));
     child.on('close', code => {
       if (agent === 'claude') {

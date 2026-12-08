@@ -9,7 +9,6 @@
  * hand, and a tool installed by a script the helper would have to re-run is
  * left to a trusted terminal, with the command spelled out.
  */
-import { spawn } from "node:child_process";
 import { accessSync, constants, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -20,6 +19,7 @@ import { resolveCursorAgentBin } from "../reply/process/cursor-agent-bin";
 import { askVersion, binaryVersion, forgetVersion, stripAnsi } from "./version";
 import { antigravityBinary } from '../providers/antigravity/binary';
 import { resolveGrokBinary } from '../providers/grok-bin';
+import { hasDirectory, launchedTarget, npmGlobalBin, slashed, spawnTool } from './launch';
 
 export const TOOL_NAMES: Record<CodingAgent, string> = {
   claude: "Claude Code", codex: "Codex CLI", cursor: "Cursor CLI", grok: "Grok CLI", antigravity: "Antigravity CLI",
@@ -67,7 +67,8 @@ function executable(path: string): boolean {
 }
 
 /** How a resolved executable got there, read from its path alone. */
-export function installMethod(resolvedPath: string): ToolInstall {
+export function installMethod(path: string): ToolInstall {
+  const resolvedPath = slashed(path);
   const marker = "/node_modules/";
   const at = resolvedPath.indexOf(marker);
   if (at >= 0) {
@@ -131,22 +132,22 @@ export function updateArgv(
 function locate(agent: CodingAgent, env: NodeJS.ProcessEnv, home: string): string | undefined {
   switch (agent) {
     case "claude": {
-      const path = env.GRANTTAP_CLAUDE_BIN ?? env.NODVOX_CLAUDE_BIN ?? executableOnPath("claude", env)
-        ?? (executable(join(home, '.local/bin/claude')) ? join(home, '.local/bin/claude') : resolveClaudeBinary(home, env).path);
+      const path = env.GRANTTAP_CLAUDE_BIN ?? env.NODVOX_CLAUDE_BIN
+        ?? executableOnPath("claude", env, [join(home, ".local", "bin"), ...npmGlobalBin(env, home)]) ?? resolveClaudeBinary(home, env).path;
       return executable(path) ? path : undefined;
     }
     case "codex": {
       const path = resolveCodexBinary(home, env);
-      return path.includes("/") ? (executable(path) ? path : undefined) : executableOnPath(path, env);
+      return hasDirectory(path) ? (executable(path) ? path : undefined) : executableOnPath(path, env);
     }
     case "cursor": {
       const bin = resolveCursorAgentBin(env);
-      return bin.includes("/") ? (executable(bin) ? bin : undefined) : executableOnPath(bin, env);
+      return hasDirectory(bin) ? (executable(bin) ? bin : undefined) : executableOnPath(bin, env);
     }
     case "antigravity": return antigravityBinary(env, home);
     case "grok": {
       const path = resolveGrokBinary(env, home);
-      return path.includes('/') ? (executable(path) ? path : undefined) : executableOnPath(path, env);
+      return hasDirectory(path) ? (executable(path) ? path : undefined) : executableOnPath(path, env);
     }
   }
 }
@@ -157,7 +158,8 @@ export function inspectTool(
   home = homedir(),
 ): ToolStatus {
   const path = locate(agent, env, home);
-  const install = path ? installMethod(resolved(path)) : { method: "unknown" as const };
+  // On Windows an npm shim says nothing; the script it runs is in `node_modules` (`./launch`).
+  const install = path ? installMethod(resolved(launchedTarget(path))) : { method: "unknown" as const };
   const own = path ? binaryVersion(path) : undefined;
   const status: ToolStatus = {
     agent, path, version: own, method: install.method, update: updateArgv(agent, path, install, env),
@@ -205,10 +207,11 @@ export function updatingTools(): CodingAgent[] {
 export type UpdateRunner = (argv: string[], env: NodeJS.ProcessEnv, cwd: string, timeoutMs: number)
   => Promise<{ code: number | null; output: string; error?: string }>;
 
-const runUpdater: UpdateRunner = (argv, env, cwd, timeoutMs) => new Promise((resolve) => {
+/** Runs an updater or installer with its output kept, stopped after `timeoutMs`. */
+export const runUpdater: UpdateRunner = (argv, env, cwd, timeoutMs) => new Promise((resolve) => {
   let child;
   try {
-    child = spawn(argv[0]!, argv.slice(1), {
+    child = spawnTool(argv[0]!, argv.slice(1), {
       cwd, env: { ...env, NO_COLOR: "1", CI: "1" }, stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (error) {

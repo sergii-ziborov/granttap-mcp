@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { installRelease, latestRelease, run, trustedRelease, type Release } from '../registry';
+import { dirname, join } from 'node:path';
+import { installRelease, latestRelease, npmCli, run, trustedRelease, type Release } from '../registry';
 const release:Release={name:'granttap-mcp',version:'0.8.102',dist:{tarball:'https://registry.npmjs.org/granttap-mcp/-/granttap-mcp-0.8.102.tgz',integrity:'sha512-'+Buffer.alloc(64,3).toString('base64')}};
 
 test('only the official stable package with full integrity is eligible',()=>{
@@ -46,4 +46,16 @@ test('staged launcher smoke runs in its own process and a broken launcher fails 
   const root=mkdtempSync(join(tmpdir(),'granttap-update-smoke-'));mkdirSync(join(root,'bin'));
   writeFileSync(join(root,'bin','granttap-mcp.mjs'),'process.exit(0);');await verifyRelease(root);
   writeFileSync(join(root,'bin','granttap-mcp.mjs'),'throw Error("broken package");');await assert.rejects(verifyRelease(root),/failed/);
+});
+
+// Until 0.8.241 a Windows computer never updated itself: beside node.exe, `npm` is a shell script for Git Bash.
+test('the updater runs npm\'s own script, not the shell script Windows keeps beside node', () => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-npm-cli-'));
+  try {
+    const cli = join(root, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    mkdirSync(dirname(cli), { recursive: true });
+    writeFileSync(cli, '');
+    writeFileSync(join(root, 'npm'), '#!/usr/bin/env bash\nexec node "$basedir/node_modules/npm/bin/npm-cli.js" "$@"\n');
+    assert.equal(npmCli(join(root, 'node.exe')), realpathSync(cli));
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

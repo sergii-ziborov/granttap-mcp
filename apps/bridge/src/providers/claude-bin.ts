@@ -11,8 +11,9 @@
  */
 import { accessSync, constants, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { binaryVersion } from "../tools/version";
+import { findExecutable, npmGlobalBin } from "../tools/launch";
 
 export type ClaudeBinary = { path: string; version?: string };
 
@@ -40,12 +41,9 @@ export function compareVersions(left: string, right: string): number {
   return 0;
 }
 
-export function executableOnPath(command: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  for (const dir of (env.PATH ?? "").split(delimiter).filter(Boolean)) {
-    const candidate = join(dir, command);
-    if (executable(candidate)) return candidate;
-  }
-  return undefined;
+/** `command` on PATH, then in `extra`; on Windows as its `.exe`/`.cmd`, never npm's Git Bash script (`../tools/launch`). */
+export function executableOnPath(command: string, env: NodeJS.ProcessEnv = process.env, extra: string[] = []): string | undefined {
+  return findExecutable(command, env, extra, process.platform, executable);
 }
 
 function versioned(path: string): ClaudeBinary {
@@ -69,7 +67,8 @@ export function installedClaudeBinaries(
   env: NodeJS.ProcessEnv = process.env,
 ): ClaudeBinary[] {
   const found: ClaudeBinary[] = [];
-  const fromPath = executableOnPath("claude", env);
+  // The native installer's launcher; on Windows a copy, not a link into `versions`.
+  const fromPath = executableOnPath("claude", env, [join(home, ".local", "bin"), ...npmGlobalBin(env, home)]);
   if (fromPath) found.push(versioned(fromPath));
   const installer = join(home, ".local", "share", "claude", "versions");
   for (const name of children(installer)) {

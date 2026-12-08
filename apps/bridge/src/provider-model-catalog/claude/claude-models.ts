@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnTool } from '../../tools/launch';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import type { AdvertisedModel } from '../../../../../packages/protocol/schema';
@@ -38,7 +39,7 @@ export async function readClaudeModels(binary: string, endpointId: string,
   options: ClaudeModelQuery = {}): Promise<AdvertisedModel[]> {
   return new Promise(resolve => {
     const timeoutMs = options.timeoutMs ?? CLAUDE_MODEL_QUERY_TIMEOUT_MS;
-    const child = spawn(binary, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json',
+    const child = spawnTool<ChildProcessWithoutNullStreams>(binary, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json',
       '--verbose', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
       '--settings', '{"disableAllHooks":true}', '--tools', ''],
     { cwd: options.cwd ?? homedir(), env: options.env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });

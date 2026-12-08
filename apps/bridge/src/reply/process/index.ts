@@ -15,6 +15,7 @@ import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
 import { claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
+import { toolOf } from "../../tools/launch";
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
   if (!cwd) return {};
   try {
@@ -56,7 +57,7 @@ export function ownedProviderProcesses(command: string | undefined): ChildProces
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
   const expected = real(command);
   return [...new Set([...running.values()].flatMap(set => [...set]))]
-    .filter(child => child.exitCode == null && real(child.spawnfile) === expected);
+    .filter(child => child.exitCode == null && real(toolOf(child)) === expected);
 }
 
 /** GrantTap's own runs in an extra Claude Code account, still going. */

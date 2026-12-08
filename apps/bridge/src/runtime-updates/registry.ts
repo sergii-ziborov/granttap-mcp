@@ -30,11 +30,17 @@ export function run(command:string,args:string[],timeoutMs=180_000,env:NodeJS.Pr
     child.once('exit',code=>finish(code===0?undefined:Error('Runtime update command failed')));
   });
 }
-function npmCli():string {
-  const bin=dirname(process.execPath);
+/**
+ * npm's own script, run by this Node. `bin/npm` is a link to it on macOS and Linux; on Windows it is a shell
+ * script for Git Bash, which Node cannot read, so until 0.8.241 a Windows computer never updated itself.
+ */
+export function npmCli(execPath=process.execPath):string {
+  const bin=dirname(execPath);
   for(const path of [join(bin,'npm'),join(bin,'node_modules','npm','bin','npm-cli.js'),
     join(bin,'..','lib','node_modules','npm','bin','npm-cli.js')]) {
-    if(existsSync(path) && !path.endsWith('.cmd'))return realpathSync(path);
+    if(!existsSync(path))continue;
+    const real=realpathSync(path);
+    if(/\.c?js$/.test(real))return real;
   }
   throw Error('The installed Node runtime has no npm updater');
 }

@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { spawnTool } from '../../tools/launch';
 import { retryPrelaunch } from '.';
 import { survivalEnabled, type RunParser } from '../survival';
 import { prepareSurvivableRun, type SurvivableRun } from '../survival/run';
@@ -13,7 +14,7 @@ export function launchProvider<T>(input: {
       ? prepareSurvivableRun({ command, abortKey: key, parser, timeoutMs, stdin, admission }) : undefined;
     let child: ChildProcess;
     try {
-      child = spawn(command, args, {
+      child = spawnTool(command, args, {
         ...options, stdio: run ? run.stdio : [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
     } catch (error) {

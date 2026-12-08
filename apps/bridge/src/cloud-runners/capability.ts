@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFileTool } from "../tools/launch";
 import { homedir } from "node:os";
 
 export type CloudRunnerSupport = { claude: boolean; codex: boolean };
@@ -18,7 +18,7 @@ export function codexSupportsCloud(help: string): boolean {
 }
 
 function readHelp(binary: string, args: string[]): Promise<string> {
-  return new Promise(resolve => execFile(binary, args,
+  return new Promise(resolve => execFileTool(binary, args,
     { cwd: homedir(), timeout: 10_000, maxBuffer: 512_000, windowsHide: true },
     (error, stdout) => resolve(error ? "" : stdout)));
 }

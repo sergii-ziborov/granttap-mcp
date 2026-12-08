@@ -6,7 +6,8 @@ import { observedComputerId } from '../mesh/identity/computer';
 import { clearComputerCache } from './cache';
 import { providerLogins } from './login';
 export { providerLogins } from './login';
-import { managementSnapshot, maintenanceIdle, prepareRestart, restartProvider, restartRuntime, runtimeRoot, updateRuntime, updateProvider } from './maintenance';
+import { installProvider, managementSnapshot, maintenanceIdle, prepareRestart, restartProvider, restartRuntime, runtimeRoot,
+  updateRuntime, updateProvider } from './maintenance';
 import { isPhoneAction, planPhoneChange } from '../paired-phones';
 import { scanWorkstation, setWorkstationSettings } from '../workstation';
 import { agentAccount, changeAgentAccount, isAccountAction } from '../agent-accounts';
@@ -101,6 +102,9 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
       message = await restartProvider(request.agent!, request.interruptActiveTasks);
     } else if (request.action === 'provider-update') {
       message = await updateProvider(request.agent!);
+    } else if (request.action === 'provider-install') {
+      await send(result('running', 'Installing on this computer… This can take a few minutes.'));
+      message = await installProvider(request.agent!);
     } else if (request.action === 'runtime-restart') {
       // The phone waits for a different runtimeEpoch, rather than treating this acknowledgement as a restart.
       await prepareRestart(request.interruptActiveTasks === true);

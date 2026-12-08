@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawnTool } from "../tools/launch";
 import { createInterface } from "node:readline";
 import { resolveCodexBinary } from "./codex-bin";
 
@@ -13,7 +14,7 @@ export function compactCodexSession(sessionId: string, timeoutMs = 240_000): Pro
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(resolveCodexBinary(), ["app-server", "--listen", "stdio://"], {
+      child = spawnTool<ChildProcessWithoutNullStreams>(resolveCodexBinary(), ["app-server", "--listen", "stdio://"], {
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {

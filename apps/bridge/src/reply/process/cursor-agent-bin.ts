@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { executableOnPath } from "../../providers/claude-bin";
 
 /**
  * Cursor Agent CLI is often installed under Cursor's Application Support tree
@@ -15,11 +15,10 @@ export function resolveCursorAgentBin(
   for (const candidate of knownCursorAgentPaths()) {
     if (existsSync(candidate)) return candidate;
   }
-  // `which` can itself fail to spawn, and spawnSync then reports null streams.
-  // Resolving a binary must never be able to take down `granttap status`.
-  const which = spawnSync("which", ["cursor-agent"], { encoding: "utf8" });
-  const found = which.stdout?.trim().split("\n")[0]?.trim();
-  return found || "cursor-agent";
+  // Its Windows installer keeps it in `%LOCALAPPDATA%\cursor-agent`, first on the user's PATH.
+  const local = env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local");
+  return executableOnPath("cursor-agent", env, process.platform === "win32" ? [join(local, "cursor-agent")] : [])
+    ?? "cursor-agent";
 }
 
 function knownCursorAgentPaths(): string[] {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { execFile, execFileSync } from "node:child_process";
+import { execFileTool, spawnToolSync } from "../tools/launch";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -80,8 +80,8 @@ export function refreshCodexMcpDescriptors(): Promise<void> {
       codexCache = { at: Date.now(), rows };
       resolve();
     };
-    try { execFile(resolveCodexBinary(), ['mcp', 'list', '--json'],
-      { encoding: 'utf8', timeout: 15_000, maxBuffer: 4 * 1024 * 1024 }, finish); }
+    try { execFileTool(resolveCodexBinary(), ['mcp', 'list', '--json'],
+      { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 }, finish); }
     catch { finish(new Error('Native configuration is unavailable.')); }
   }).finally(() => { codexRefresh = undefined; });
   return codexRefresh;
@@ -91,11 +91,13 @@ function codexMcpRows(): CodexMcpRow[] {
   if (codexCache && Date.now() - codexCache.at < CACHE_MS) return codexCache.rows;
   try {
     const command = resolveCodexBinary();
-    const output = execFileSync(command, ["mcp", "list", "--json"], {
+    const run = spawnToolSync(command, ["mcp", "list", "--json"], {
       encoding: "utf8",
       timeout: 15_000,
       stdio: ["ignore", "pipe", "ignore"],
     });
+    if (run.error || run.status !== 0) throw run.error ?? Error("codex mcp list failed");
+    const output = run.stdout;
     const parsed = JSON.parse(output);
     const rows = Array.isArray(parsed) ? parsed as CodexMcpRow[] : [];
     codexCache = { at: Date.now(), rows };
