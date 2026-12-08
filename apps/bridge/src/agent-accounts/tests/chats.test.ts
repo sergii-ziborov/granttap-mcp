@@ -4,6 +4,7 @@ import test from "node:test";
 import { addAgentAccount } from "../registry";
 import {
   accountOfTranscript, claudeAccountEnvironment, claudeAccountOfSession, claudeTranscriptRoots, rememberChatAccount,
+  releaseInheritedAccountFolder,
 } from "../chats";
 import { claudeLogPath } from "../../sessions/scan/claude/shared";
 import { restoreNativeTranscriptSource } from "../../sessions/native-source";
@@ -66,4 +67,21 @@ test("CLAUDE_CONFIG_DIR is set for an account's run and never for the default ac
   assert.deepEqual(claudeAccountEnvironment(env, account), { PATH: "/bin", CLAUDE_CONFIG_DIR: join(home, ".claude-work") });
   assert.equal(providerProcessEnvironment(undefined).CLAUDE_CONFIG_DIR, undefined);
   assert.equal(providerProcessEnvironment(undefined, account).CLAUDE_CONFIG_DIR, join(home, ".claude-work"));
+});
+
+test("an account's folder inherited by GrantTap never runs a default-account chat", (t) => {
+  const { home } = accountSandbox(t);
+  const { account } = addAgentAccount("Work");
+  const inherited = { PATH: "/bin", CLAUDE_CONFIG_DIR: join(home, ".claude-work") };
+  assert.equal(claudeAccountEnvironment(inherited, undefined).CLAUDE_CONFIG_DIR, undefined,
+    "a default chat started by a process that came from the Work chat runs in the default folder");
+  assert.equal(claudeAccountEnvironment(inherited, account).CLAUDE_CONFIG_DIR, join(home, ".claude-work"));
+  const custom = { CLAUDE_CONFIG_DIR: join(home, "my-claude") };
+  assert.equal(claudeAccountEnvironment(custom, undefined).CLAUDE_CONFIG_DIR, join(home, "my-claude"),
+    "a default folder the person chose stays");
+  const env: NodeJS.ProcessEnv = { CLAUDE_CONFIG_DIR: join(home, ".claude-work", ".") };
+  assert.equal(releaseInheritedAccountFolder(env)?.id, "work");
+  assert.equal(env.CLAUDE_CONFIG_DIR, undefined, "the monitor drops it at start");
+  assert.equal(releaseInheritedAccountFolder(custom), undefined);
+  assert.equal(custom.CLAUDE_CONFIG_DIR, join(home, "my-claude"));
 });

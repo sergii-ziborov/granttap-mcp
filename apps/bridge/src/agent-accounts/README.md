@@ -60,7 +60,10 @@ of an account that is refused for sign-in does not mark the default Claude Code 
 - `claudeAccountEnvironment` is the one place that adds `CLAUDE_CONFIG_DIR`. Every Claude Code process
   GrantTap starts for a chat of an account carries it: a phone message, a new chat with `account`, a resume,
   `/compact`, a limit or background continuation, an answer and a restart, through `runProcess` and
-  `providerProcessEnvironment` in `../reply/process`. Without an account the environment is handed on as it is.
+  `providerProcessEnvironment` in `../reply/process`. Without an account the environment is handed on as it is,
+  except an account's folder GrantTap itself inherited (started from that account's chat or terminal): a
+  default-account run drops it, and the monitor drops it at start (`releaseInheritedAccountFolder`), so it
+  never reads that account's sessions, usage or models as the default's. A folder the person set stays.
 
 A new chat from the phone (`user.message` without `sessionId`, `agent: "claude"`, `account`) starts in that
 account; an account no longer on the computer is refused with the reason. On a follow-up the chat's own

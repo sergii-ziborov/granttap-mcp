@@ -3,8 +3,8 @@ export {
   accountFolder, AgentAccountRefused, agentAccount, listAgentAccounts, registryPath, type AgentAccount,
 } from "./registry";
 export {
-  accountOfTranscript, claudeAccountEnvironment, claudeAccountOfSession, claudeTranscriptRoots,
-  rememberChatAccount, type ClaudeTranscriptRoot,
+  accountOfFolder, accountOfTranscript, claudeAccountEnvironment, claudeAccountOfSession, claudeTranscriptRoots,
+  releaseInheritedAccountFolder, rememberChatAccount, type ClaudeTranscriptRoot,
 } from "./chats";
 export { accountAuthentication, cachedAccountAuthentication, forgetAccountAuthentication } from "./authentication";
 export { installAccountIntegrations } from "./setup";

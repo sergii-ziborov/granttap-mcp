@@ -30,6 +30,7 @@ import { startTaskNetworkMonitor } from '../../task-network/runtime';
 import { startTaskAutomations } from '../../task-automations';
 import { claimLinkRestart } from '../../monitor/relay-link';
 import { accountRefusalHint, startMonitorAccountRecovery } from '../../monitor/relay-link/account-phones';
+import { releaseInheritedAccountFolder } from '../../agent-accounts';
 
 // Task Scheduler gives the Windows monitor no console; what it says also goes to logs/monitor.log in the config directory.
 if (process.platform === "win32" && !process.stderr.isTTY) teeStderrToFile();
@@ -59,6 +60,8 @@ const updateDrain = new UpdateDrain({ oldestRun: oldestBlockingDeliveryStartedAt
   onHandoff: freezeSurvivingRuns, onHandoffLapsed: thawSurvivingRuns,
   log: line => process.stderr.write(`[monitor] ${line}\n`) });
 
+// Started from an extra Claude Code account's chat or terminal, the monitor would read that account as the default.
+releaseInheritedAccountFolder();
 publishStableNode();
 
 try {

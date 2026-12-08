@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { claudeProjectsRoot } from "../sessions/support/common";
 import { accountFolder, agentAccount, listAgentAccounts, type AgentAccount } from "./registry";
 
@@ -51,10 +51,31 @@ export function claudeAccountOfSession(sessionId: string): AgentAccount | undefi
   });
 }
 
+/** The account whose folder `folder` is, by resolved path; none for any other folder. */
+export function accountOfFolder(folder: string | undefined): AgentAccount | undefined {
+  if (!folder) return undefined;
+  const target = resolve(folder);
+  return listAgentAccounts().find((account) => resolve(accountFolder(account.id)) === target);
+}
+
 /**
  * The environment a Claude Code process runs with for `account`: Claude Code reads that account's folder
- * through `CLAUDE_CONFIG_DIR`. Without an account the environment is returned as it is.
+ * through `CLAUDE_CONFIG_DIR`. A default-account run never keeps an account's folder that GrantTap itself
+ * inherited (it was started from that account's chat or terminal); any other folder the person set stays.
  */
 export function claudeAccountEnvironment(env: NodeJS.ProcessEnv, account: AgentAccount | undefined): NodeJS.ProcessEnv {
-  return account ? { ...env, CLAUDE_CONFIG_DIR: accountFolder(account.id) } : env;
+  if (account) return { ...env, CLAUDE_CONFIG_DIR: accountFolder(account.id) };
+  if (!accountOfFolder(env.CLAUDE_CONFIG_DIR)) return env;
+  const { CLAUDE_CONFIG_DIR: _inherited, ...rest } = env;
+  return rest;
+}
+
+/**
+ * The monitor speaks for the default account: started from an account's chat or terminal it would read
+ * that account's sessions, usage and models as the default's. It drops such an inherited folder at start.
+ */
+export function releaseInheritedAccountFolder(env: NodeJS.ProcessEnv = process.env): AgentAccount | undefined {
+  const inherited = accountOfFolder(env.CLAUDE_CONFIG_DIR);
+  if (inherited) delete env.CLAUDE_CONFIG_DIR;
+  return inherited;
 }
