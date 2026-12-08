@@ -57,7 +57,7 @@ test("a compaction reads as one status line in the chat and the summary is not t
   appendClaudeActivity({ out, seen: new Set(), session, lines: compactedChat(), observations: new Map() });
   // Not also "/compact" and "Compacted": three cards after a finished answer read as a chat stuck in compaction.
   assert.deepEqual(out.filter(entry => entry.kind !== "message").map(entry => `${entry.kind}: ${entry.text}`),
-    ["user: Synthetic request", "status: The context was compacted: 612k → 31k tokens."]);
+    ["user: Synthetic request", "status: The context was compacted after the turn ended: 612k → 31k tokens. The chat waits for the next message."]);
   const other = { sessionId: id, cwd: "/tmp/project", type: "user", timestamp: at(0) };
   const kept: ActivityEntry[] = [];
   appendClaudeActivity({ out: kept, seen: new Set(), session, observations: new Map(), lines: [

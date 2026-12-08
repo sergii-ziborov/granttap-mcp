@@ -94,7 +94,7 @@ export function compactedText(session: SessionInfo, outcome: CompactOutcome): st
   if (session.agent === 'codex') return 'Codex context compaction completed.';
   const size = outcome.preTokens != null && outcome.postTokens != null
     ? `: ${tokenScale(outcome.preTokens)} → ${tokenScale(outcome.postTokens)} tokens` : '';
-  return `Claude Code compacted the context${size}. The chat continues from its summary.`;
+  return `Claude Code compacted the context after the turn ended${size}. The next message continues from its summary.`;
 }
 
 /**

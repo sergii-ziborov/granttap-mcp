@@ -78,8 +78,10 @@ export function claudeCompactionNotice(row: any): string | undefined {
   if (row?.isCompactSummary === true) return "";
   const entry = claudeCompactionOf(row);
   if (!entry) return undefined;
-  const how = entry.trigger === "auto" ? "Claude Code compacted the context by itself" : "The context was compacted";
   const size = entry.preTokens != null && entry.postTokens != null
     ? `: ${tokenScale(entry.preTokens)} → ${tokenScale(entry.postTokens)} tokens` : "";
-  return `${how}${size}.`;
+  // A manual compaction (GrantTap's own, or a typed /compact) runs between turns. Under the
+  // last answer, "The context was compacted" read as the reason the work stopped (2026-12-08).
+  return entry.trigger === "auto" ? `Claude Code compacted the context by itself${size}.`
+    : `The context was compacted after the turn ended${size}. The chat waits for the next message.`;
 }

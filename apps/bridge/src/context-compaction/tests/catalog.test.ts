@@ -78,7 +78,7 @@ test('Compact now from the phone runs Claude Code once, says what it did and ref
   assert.deepEqual(working, { ok: false, error: 'Wait for the active Claude Code turn to finish before compacting it.', refused: true });
   assert.equal(compactedText(chat, working), 'Wait for the active Claude Code turn to finish before compacting it.', 'it did not fail: it did not run');
   const outcome = await compactChat(chat, 'phone');
-  assert.equal(compactedText(chat, outcome), 'Claude Code compacted the context: 612k → 31k tokens. The chat continues from its summary.');
+  assert.equal(compactedText(chat, outcome), 'Claude Code compacted the context after the turn ended: 612k → 31k tokens. The next message continues from its summary.');
   assert.equal(claude.calls().length, 1);
   const during = compactChat(chat, 'phone');
   const twice = await compactChat(chat, 'phone');
