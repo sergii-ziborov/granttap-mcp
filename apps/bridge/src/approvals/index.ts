@@ -29,6 +29,9 @@ import { attachApprovalCancellation } from "./cancellation";
  * timeout. Neither is a human saying no, so every hook hands the question back
  * to the agent's own permission prompt instead of denying the tool call.
  */
+/** How long a provider hook waits for the phone: under the 120 s the provider gives the hook itself. */
+export const PHONE_APPROVAL_WAIT_MS = 110_000;
+
 export function isUnanswered(decision: ApprovalDecision): boolean {
   return (
     decision.decision === "deny" &&

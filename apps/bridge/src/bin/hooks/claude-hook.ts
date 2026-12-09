@@ -14,7 +14,7 @@
  */
 import { recordProjectDecision } from "../../policy/decision-log";
 import { claudeToRequest, decisionToClaudeOutput, type HookInput } from "../../host/adapters";
-import { isUnanswered, requestApproval } from "../../approvals";
+import { isUnanswered, PHONE_APPROVAL_WAIT_MS, requestApproval } from "../../approvals";
 import { questionRequest, claudeQuestionOutput, deferredQuestionOutput } from "../../claude-questions";
 import { permitsProjectAskAutomation } from "../../task-automation";
 import {
@@ -144,7 +144,9 @@ async function continuePermissionFlow(input: HookInput, legacyFlow: boolean, tas
   const timeoutMs = Number(
     process.env.GRANTTAP_APPROVAL_TIMEOUT_MS ??
       process.env.NODVOX_APPROVAL_TIMEOUT_MS ??
-      60_000,
+      // The provider gives this hook 120 s (`install/hooks.ts`). At 60 s an answer from a phone in a
+      // pocket came after the hook had already handed the call to the computer's own prompt.
+      PHONE_APPROVAL_WAIT_MS,
   );
   const decision = await requestApproval(cfg, req, { timeoutMs });
 
