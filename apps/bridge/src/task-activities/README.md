@@ -11,6 +11,13 @@ only ciphertext, opaque identities and delivery metadata. Privacy mode excludes
 computer names and task text before encryption. Catalog freshness, not delivery
 time, determines when the card becomes stale.
 
+The card's two rows are the Tasks working now, then those waiting for the person,
+then the most recent, and it counts how many are working. A chat is named as the
+phone's list names it, by the person's latest request: the Claude transcript
+reader keeps that request in this process only (`latest-requests.ts`), never in
+the published catalog. A Mesh Task keeps its own name; a chat with neither reads
+as its folder.
+
 HTTP delivery has its own bounded, single-flight lane. An unavailable APNs route
 does not block relay heartbeats or ordinary task delivery. Updates are coalesced
 and the system may further limit Live Activity refreshes. Existing clients keep

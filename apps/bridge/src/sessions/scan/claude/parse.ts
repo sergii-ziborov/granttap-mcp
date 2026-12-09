@@ -23,6 +23,7 @@ import {
 
 import { readTranscriptRows } from "./transcript-reading";
 import { readClaudeChild } from "./child-reading";
+import { rememberLatestRequest } from "../../../task-activities/latest-requests";
 import { createClaudeLineageCalls, promptLead, type LineageCalls, type LineageFact, type PromptLead } from "../../../started-by";
 import { addTokenHour, combineTokenHours, createTokenHours, tokenHourRows, uniqueChildTokenHours,
   type TokenHour, type TokenHours } from "../../token-usage";
@@ -40,6 +41,8 @@ type ClaudeParseState = ClaudeTurnClock & {
   branch?: string;
   model?: string;
   title?: string;
+  /** The person's latest request, which names the chat on the Lock Screen card (`task-activities/latest-requests`). */
+  request?: string;
   /** The name the person gave the chat in Claude; the latest one counts. */
   customTitle?: string;
   /** The name Claude generated for the chat; the latest one counts. */
@@ -116,7 +119,7 @@ function applyClaudeLine(d: any, state: ClaudeParseState): void {
   if (d.type === "api-request" && d.isSidechain !== true) state.effort = claudeEffort(d.params?.output_config?.effort) ?? state.effort;
   if (d.isSidechain !== true) state.computerPermissionMode = computerPermissionMode(d) ?? state.computerPermissionMode;
   if (d.type === "ai-title") state.aiTitle = claudeName(d.aiTitle ?? d.content) ?? state.aiTitle;
-  if (!state.title && (d.type === "user" || d.message?.role === "user")) {
+  if ((d.type === "user" || d.message?.role === "user") && (!state.title || d.isSidechain !== true)) {
     const raw =
       typeof d.message?.content === "string"
         ? d.message.content
@@ -134,8 +137,11 @@ function applyClaudeLine(d: any, state: ClaudeParseState): void {
     // Claude Code's own words around a usage limit are not what the chat is about; a chat continued after
     // one was named "[Usage limit reached; a short…" or "I hit my usage limit while you…" (30 November 2026).
     if (clean && !LIMIT_PROMPT.test(clean)) {
-      state.title = clean.slice(0, 120);
-      state.prompt = promptLead(clean);
+      if (!state.title) {
+        state.title = clean.slice(0, 120);
+        state.prompt = promptLead(clean);
+      }
+      if (d.isSidechain !== true && state.sessionId) rememberLatestRequest(state.sessionId, state.request = clean.slice(0, 160));
     }
   }
   const t = ts(d.timestamp);

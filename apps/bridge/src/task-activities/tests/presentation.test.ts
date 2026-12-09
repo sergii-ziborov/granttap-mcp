@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
 import { taskActivitySnapshot } from '../presentation';
+import { rememberLatestRequest } from '../latest-requests';
 import { activitySubscription } from '../subscription';
 import { generateKeyPair, seal, generateTransferKey } from '../../../../../packages/core/crypto';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
@@ -68,4 +69,20 @@ test('a chat without a title of its own reads as its folder, never as the home f
     {...base, sessionId: 'b', cwd: homedir(), lastActivityAt: 8},
   ]} as never, {keyId: 'k', previews: true});
   assert.deepEqual(snapshot.rows.map(row => row.title), ['sweeploom', 'GrantTap']);
+});
+
+// 2026-12-09: the card listed a chat idle for an hour above one working now, and named chats by their first
+// message while the phone's list names them by the person's latest request.
+test('working Tasks come first, each chat is named by its latest request, and the card counts the working', () => {
+  rememberLatestRequest('latest', 'Почини карточку на экране блокировки');
+  const snapshot = taskActivitySnapshot(catalog([
+    session('idle-recent', {state: 'idle', lastActivityAt: 900, title: 'Idle chat'}),
+    session('latest', {state: 'working', lastActivityAt: 100, title: 'First message of the chat'}),
+    session('waiting', {state: 'waiting', lastActivityAt: 500}),
+    session('mesh', {state: 'working', lastActivityAt: 50, projectId: 'p', taskId: 't', title: 'Mesh Task'}),
+  ]), {keyId: 'opaque', previews: true});
+  assert.deepEqual(snapshot.rows.map(row => [row.title, row.state]),
+    [['Почини карточку на экране блокировки', 'working'], ['Mesh Task', 'working']]);
+  assert.equal(snapshot.working, 2);
+  assert.equal(snapshot.taskCount, 4);
 });
