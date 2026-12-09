@@ -30,14 +30,25 @@ export const INSTALLERS: Record<CodingAgent, { script: string; shell: "bash" | "
     powershell: "https://antigravity.google/cli/install.ps1" },
 };
 
-export type InstallerHost = { platform: NodeJS.Platform; env: NodeJS.ProcessEnv; exists: (path: string) => boolean };
-const here = (): InstallerHost => ({ platform: process.platform, env: process.env, exists: existsSync });
+export type InstallerHost = { platform: NodeJS.Platform; env: NodeJS.ProcessEnv; exists: (path: string) => boolean;
+  /** This runtime's Node, which fetches an installer where the computer has no curl. */
+  node?: string };
+const here = (): InstallerHost => ({ platform: process.platform, env: process.env, exists: existsSync, node: process.execPath });
+
+/**
+ * The installer fetched whole by Node, then run by its shell: a computer without curl still installs. 2026-12-09:
+ * the owner wants the MCP to install a missing agent whenever the phone asks, never "install it yourself".
+ */
+const NODE_FETCH = "const [url, shell] = process.argv.slice(1);"
+  + "fetch(url, { redirect: 'follow' }).then(r => { if (!r.ok) throw Error(url + ' answered HTTP ' + r.status); return r.text(); })"
+  + ".then(text => { const run = require('node:child_process').spawnSync(shell, [], { input: text, stdio: ['pipe', 'inherit', 'inherit'] });"
+  + " process.exit(run.status ?? 1); }).catch(error => { console.error(String(error)); process.exit(1); });";
 
 function windowsPowerShell(env: NodeJS.ProcessEnv): string {
   return win32.join(env.SystemRoot ?? env.SYSTEMROOT ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 }
 
-/** The installer as argv, or nothing when this computer lacks what it needs (PowerShell; bash or sh and curl). */
+/** The installer as argv, or nothing when this computer lacks what it needs (PowerShell; bash or sh, and curl or Node). */
 export function installerArgv(agent: CodingAgent, host: InstallerHost = here()): string[] | undefined {
   const installer = INSTALLERS[agent];
   if (host.platform === "win32") {
@@ -47,8 +58,11 @@ export function installerArgv(agent: CodingAgent, host: InstallerHost = here()):
   }
   const shell = `/bin/${installer.shell}`;
   if (host.platform !== "darwin" && host.platform !== "linux") return undefined;
-  if (!host.exists(shell) || !["/usr/bin/curl", "/bin/curl"].some(host.exists)) return undefined;
+  if (!host.exists(shell)) return undefined;
   // Fetched whole first: a connection cut halfway must not run half an installer.
+  if (!["/usr/bin/curl", "/bin/curl"].some(host.exists)) {
+    return host.node && host.exists(host.node) ? [host.node, "-e", NODE_FETCH, installer.script, shell] : undefined;
+  }
   return ["/bin/sh", "-c", `set -e; s="$(curl -fsSL '${installer.script}')"; printf '%s\\n' "$s" | ${shell}`];
 }
 

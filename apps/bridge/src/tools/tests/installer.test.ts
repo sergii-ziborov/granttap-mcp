@@ -24,7 +24,12 @@ test('each agent installs from its vendor\'s own address, fetched whole before i
 test('Install is offered only for a missing agent this computer can install', () => {
   assert.equal(installSupported('cursor', false, mac), true);
   assert.equal(installSupported('cursor', true, mac), false, 'an installed agent is updated, not installed');
-  assert.equal(installSupported('cursor', false, { ...mac, exists: path => !path.endsWith('/curl') }), false, 'no curl');
+  assert.equal(installSupported('cursor', false, { ...mac, exists: path => !path.endsWith('/curl') }), false, 'no curl, no Node');
+  const noCurl = { ...mac, node: '/opt/node/bin/node', exists: (path: string) => !path.endsWith('/curl') };
+  const fetched = installerArgv('grok', noCurl)!;
+  assert.deepEqual([fetched[0], fetched[1], fetched[3], fetched[4]], ['/opt/node/bin/node', '-e', 'https://x.ai/cli/install.sh', '/bin/bash'],
+    'without curl, this Node fetches the installer whole and hands it to its shell');
+  assert.equal(installSupported('cursor', false, noCurl), true);
   assert.equal(installSupported('cursor', false, { ...mac, platform: 'freebsd' }), false);
   assert.equal(installSupported('claude', false, { platform: 'win32', env: {}, exists: () => false }), false, 'no PowerShell');
 });
