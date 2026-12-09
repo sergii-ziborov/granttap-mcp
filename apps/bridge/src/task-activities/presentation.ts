@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import type { SessionsStatus } from '../../../../packages/protocol/schema';
 import { presentableTitle } from '../sessions/support/activity-helpers';
 
@@ -12,6 +13,13 @@ function text(value: string | undefined, bytes: number): string {
     result += point;
   }
   return result;
+}
+
+/** The chat's folder, never the home folder, whose name is the person's own. */
+function folderName(cwd: string | undefined): string {
+  const parts = (cwd ?? '').split(/[\\/]/).filter(Boolean);
+  const home = homedir().split(/[\\/]/).filter(Boolean);
+  return parts.length > home.length || parts.some((part, index) => part !== home[index]) ? parts.pop() ?? '' : '';
 }
 
 /** The root catalog already owns child exclusion. Executions of one Task share one row. */
@@ -29,7 +37,9 @@ export function taskActivitySnapshot(catalog: SessionsStatus,
     taskCount: tasks.size, generatedAt: catalog.generatedAt,
     rows: options.previews ? sorted.slice(0, 2).map(([id, item]) => ({
       id: createHash('sha256').update(id).digest('hex').slice(0, 24),
-      title: text(presentableTitle(item.title), 128) || 'GrantTap', preview: text(item.summary, 256),
+      // A chat without a title of its own reads as its folder, as the phone's list does, not as "GrantTap".
+      title: text(presentableTitle(item.title), 128) || text(folderName(item.cwd), 128) || 'GrantTap',
+      preview: text(item.summary, 256),
       state: item.state, lastActivityAt: item.lastActivityAt,
     })) : []};
 }

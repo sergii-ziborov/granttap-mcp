@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
 import { taskActivitySnapshot } from '../presentation';
 import { activitySubscription } from '../subscription';
 import { generateKeyPair, seal, generateTransferKey } from '../../../../../packages/core/crypto';
@@ -57,4 +58,14 @@ test('enrollment requires a known allowed phone, exact activity scope and unexpi
   assert.equal(activitySubscription(config, {...record, activityId: 'other'}, () => true, 1_000_000), null);
   assert.equal(activitySubscription(config, {...record, ...seal(body, machine.publicKey, stranger.secretKey)},
     () => true, 1_000_000), null);
+});
+
+// 2026-12-09: a computer's update named every untitled chat "GrantTap".
+test('a chat without a title of its own reads as its folder, never as the home folder', () => {
+  const base = {agent: 'claude', state: 'idle', startedAt: 1, tokensSession: 0, tokensLastTurn: 0};
+  const snapshot = taskActivitySnapshot({type: 'sessions.status', machine: 'Sergii', generatedAt: 10, sessions: [
+    {...base, sessionId: 'a', cwd: 'C:\\Users\\Sergii\\Documents\\GitHub\\sweeploom', lastActivityAt: 9},
+    {...base, sessionId: 'b', cwd: homedir(), lastActivityAt: 8},
+  ]} as never, {keyId: 'k', previews: true});
+  assert.deepEqual(snapshot.rows.map(row => row.title), ['sweeploom', 'GrantTap']);
 });
