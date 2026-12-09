@@ -96,7 +96,20 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.240:
+Available now, with GrantTap MCP 0.8.241:
+
+- **Windows coding agents.** Sign-in, sign-in status, updates and chats sent
+  from the phone start Claude Code, Codex and the other agents on Windows, and
+  the MCP updates itself there. Computers on an earlier MCP need one manual
+  `npm install -g granttap-mcp@latest`.
+- **Install a missing agent.** Coding agents on the phone can run the vendor's
+  own installer for an agent the computer does not have yet.
+- **Permission mode kept.** A Claude chat continued from the phone keeps the
+  permission mode chosen on the computer, and the phone shows that mode.
+- **Longer approval wait.** A hook waits 110 seconds for the phone's decision
+  instead of 60.
+- **Claude Code accounts.** A computer can carry a second Claude Code account
+  and run each chat in its own account.
 
 - **Computer status.** Linked computers report MCP status while cache size is
   measured in the background.
