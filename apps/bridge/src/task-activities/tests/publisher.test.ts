@@ -44,6 +44,24 @@ test('publisher encrypts root previews, coalesces unchanged state and ends an em
   publisher.close(); f.advance(60_000); await publisher.tick(); assert.equal(sent.length, 3);
 });
 
+test('the card carries this computer\'s account limits, and an unreadable usage report never stops it', async () => {
+  const f = fixture(), sent: any[] = []; let broken = false;
+  const publisher = new TaskActivityPublisher({...f.options, http: async (path, body) => {
+    if (path === 'subscriptions') return {subscriptions: [f.record]};
+    sent.push(body); return {accepted: true};
+  }, usage: () => {
+    if (broken) throw Error('synthetic failure');
+    return [{provider: 'claude', limitId: 'claude', observedAt: 1_000_000,
+      windows: [{id: 'primary', usedPercent: 36, windowMinutes: 300, resetsAt: 2_000_000}]}];
+  }});
+  await publisher.tick();
+  const opened = (index: number) => openWithTransferKey(sent[index].contentState.nonce, sent[index].contentState.box, f.key) as any;
+  assert.deepEqual(opened(0).limits, [{agent: 'claude', left: 64}]);
+  broken = true; f.advance(60_000); await publisher.tick();
+  assert.equal(sent.length, 2);
+  assert.equal(opened(1).limits, undefined);
+});
+
 test('no publication for stale catalog, revoked phone, absent leader, or failed transport', async () => {
   const f = fixture(); let updates = 0, fail = true;
   const publisher = new TaskActivityPublisher({...f.options, http: async (path) => {

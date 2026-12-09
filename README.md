@@ -100,7 +100,8 @@ Available now, with GrantTap MCP 0.8.242:
 
 - **Lock Screen card.** A computer's update lists the Tasks working now first,
   counts them, and names each chat by the person's latest request, as the
-  phone's list does.
+  phone's list does. It also carries how much of each agent's account limit
+  is left, which the card shows as a ring per agent.
 - **Windows coding agents.** Sign-in, sign-in status, updates and chats sent
   from the phone start Claude Code, Codex and the other agents on Windows, and
   the MCP updates itself there. Computers on an earlier MCP need one manual

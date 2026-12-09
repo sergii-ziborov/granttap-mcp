@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
-import { taskActivitySnapshot } from '../presentation';
+import { taskActivityLimits, taskActivitySnapshot } from '../presentation';
 import { rememberLatestRequest } from '../latest-requests';
 import { activitySubscription } from '../subscription';
 import { generateKeyPair, seal, generateTransferKey } from '../../../../../packages/core/crypto';
@@ -34,6 +34,24 @@ test('a chat named by pasted text is shown by that text, not by the wrapper arou
     session('b', {title: '<pasted_content id="2e', lastActivityAt: 200}),
   ]), {keyId: 'opaque', previews: true});
   assert.deepEqual(snapshot.rows.map(row => row.title), ['Versemora v1.1 — genealogy', 'GrantTap']);
+});
+
+test('the header rings read each agent\'s tighter account window in a fixed order', () => {
+  const now = 1_000_000_000;
+  const usage = (provider: 'claude' | 'codex' | 'grok' | 'cursor', used: number[],
+    extra: {label?: string; at?: number; resetsAt?: number} = {}) => ({provider, limitId: provider,
+    ...(extra.label ? {label: extra.label} : {}), observedAt: extra.at ?? now - 60_000,
+    windows: used.map((usedPercent, index) => ({id: index ? 'secondary' as const : 'primary' as const, usedPercent,
+      windowMinutes: 300, resetsAt: index ? now + 3_600_000 : extra.resetsAt ?? now + 3_600_000}))});
+  const limits = taskActivityLimits([usage('grok', [10], {at: now - 20 * 60_000}), usage('claude', [36.4, 80]),
+    usage('claude', [99], {label: 'Fable'}), usage('codex', [70, 5], {resetsAt: now - 1}),
+    usage('cursor', [0], {at: now - 25 * 3_600_000})], now);
+  assert.deepEqual(limits, [{agent: 'claude', left: 20}, {agent: 'codex', left: 95}, {agent: 'grok', left: 90, held: true}]);
+  const shown = taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: true, limits});
+  assert.deepEqual(shown.limits, limits);
+  assert.ok(Buffer.byteLength(JSON.stringify(shown)) <= 2048);
+  assert.equal(taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: false, limits}).limits, undefined);
+  assert.equal('limits' in taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: true, limits: []}), false);
 });
 
 test('privacy mode omits computer and task text, empty catalog remains empty', () => {

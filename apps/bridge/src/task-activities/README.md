@@ -18,6 +18,12 @@ reader keeps that request in this process only (`latest-requests.ts`), never in
 the published catalog. A Mesh Task keeps its own name; a chat with neither reads
 as its folder.
 
+The header shows what each agent has left of its account-wide limit, the tighter
+of its windows, as the phone's Usage reads this computer's reports. A limit of one
+model alone, a lapsed window and a report over a day old are left out; a report
+the provider has not renewed for ten minutes is marked as held. Privacy mode
+leaves the limits out with the rest of the details.
+
 HTTP delivery has its own bounded, single-flight lane. An unavailable APNs route
 does not block relay heartbeats or ordinary task delivery. Updates are coalesced
 and the system may further limit Live Activity refreshes. Existing clients keep
