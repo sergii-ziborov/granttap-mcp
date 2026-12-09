@@ -4,6 +4,10 @@ import { executableNames, findExecutable, launchCommand, npmShimTarget } from '.
 import { installMethod } from '../updater';
 import { passiveVersion } from '../version';
 import { installedRuntime } from '../../device-management/maintenance';
+import { installedProvider } from '../../device-management/provider-command';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // 2026-12-08: a Windows PC (Node 24) could not sign in, check sign-in or update Claude Code and Codex
 // from the phone. Each was found as npm's extensionless Git Bash script and started without a shell.
@@ -29,6 +33,28 @@ test('Windows looks for a bare name as .exe, .cmd, .bat and .com, never as npm\'
   assert.equal(findExecutable('claude', { Path: NPM }, [], 'win32', path => present.has(path)), `${NPM}\\claude.cmd`);
   assert.equal(findExecutable('claude', { Path: '' }, ['C:\\Users\\Sergii\\.local\\bin'], 'win32', path => present.has(path)),
     'C:\\Users\\Sergii\\.local\\bin\\claude.exe', 'the native installer\'s folder, off a monitor\'s PATH');
+});
+
+test('the Claude desktop app\'s alias is never taken for Claude Code', () => {
+  // 2026-12-09: Windows puts a Store app's `claude.exe` alias on PATH ahead of the CLI.
+  const aliases = 'C:\\Users\\Sergii\\AppData\\Local\\Microsoft\\WindowsApps';
+  const present = new Set([`${aliases}\\claude.exe`, `${NPM}\\claude.cmd`]);
+  assert.equal(findExecutable('claude', { Path: `${aliases};${NPM}` }, [], 'win32', path => present.has(path)), `${NPM}\\claude.cmd`);
+  assert.equal(findExecutable('claude', { Path: `${aliases}\\` }, [], 'win32', path => present.has(path)), undefined,
+    'the app alone is no Claude Code, so the phone offers to install it');
+  assert.equal(findExecutable('claude', { PATH: '/Users/qa/Microsoft/WindowsApps' }, [], 'darwin',
+    path => path === '/Users/qa/Microsoft/WindowsApps/claude'), '/Users/qa/Microsoft/WindowsApps/claude');
+});
+
+test('a bare name not on PATH is not installed, whatever the monitor\'s folder holds', () => {
+  // Windows reads a folder for "executable" and ignores case: `%APPDATA%\\Claude` would have passed for `claude`.
+  const folder = mkdtempSync(join(tmpdir(), 'granttap-cwd-')), previous = process.cwd();
+  mkdirSync(join(folder, 'granttap-qa-agent'));
+  try {
+    process.chdir(folder);
+    assert.equal(installedProvider('granttap-qa-agent'), false);
+    assert.equal(installedProvider(undefined), false);
+  } finally { process.chdir(previous); rmSync(folder, { recursive: true, force: true }); }
 });
 
 test('an npm shim runs its script under this Node, so a chat\'s text never meets a shell', () => {

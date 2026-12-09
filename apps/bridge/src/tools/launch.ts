@@ -38,11 +38,20 @@ export function hasDirectory(command: string): boolean {
   return command.includes("/") || command.includes("\\");
 }
 
-/** The first `dir/name` that exists, searching PATH plus `extra` directories. */
+/**
+ * Where Windows keeps the App Execution Aliases of Store and MSIX apps. The Claude desktop app puts a
+ * `claude.exe` there, ahead of Claude Code on PATH: a PC with the app and no Claude Code read as having
+ * Claude Code whose sign-in "could not be verified" (2026-12-09), and a chat would have opened the app.
+ * No coding agent's own installer puts its tool there.
+ */
+const APP_ALIASES = /[\\/]Microsoft[\\/]WindowsApps[\\/]?$/i;
+
+/** The first `dir/name` that exists, searching PATH plus `extra` directories; never a Windows app's alias. */
 export function findExecutable(name: string, env: NodeJS.ProcessEnv = process.env, extra: string[] = [],
   platform: NodeJS.Platform = process.platform, runnable: (path: string) => boolean = file): string | undefined {
   const pathValue = platform === "win32" ? env.PATH ?? env.Path ?? "" : env.PATH ?? "";
-  const directories = [...pathValue.split(platform === "win32" ? ";" : delimiter), ...extra].filter(Boolean);
+  const directories = [...pathValue.split(platform === "win32" ? ";" : delimiter), ...extra]
+    .filter(directory => directory && !(platform === "win32" && APP_ALIASES.test(directory.trim())));
   const join = platform === "win32" ? win32.join : posix.join;
   for (const directory of directories) {
     for (const candidate of executableNames(name, platform)) {

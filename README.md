@@ -106,6 +106,9 @@ Available now, with GrantTap MCP 0.8.242:
   from the phone start Claude Code, Codex and the other agents on Windows, and
   the MCP updates itself there. Computers on an earlier MCP need one manual
   `npm install -g granttap-mcp@latest`.
+- **Claude desktop app on Windows.** The app's `claude.exe` shortcut in
+  `WindowsApps` is no longer taken for Claude Code. A PC with only the app
+  shows Claude Code as not installed, and the phone offers to install it.
 - **Install a missing agent.** Coding agents on the phone can run the vendor's
   own installer for an agent the computer does not have yet.
 - **Permission mode kept.** A Claude chat continued from the phone keeps the

@@ -47,9 +47,11 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
   } catch { /* malformed or non-provider output */ }
 }
 
+/** A bare name counts only when PATH has it: never a file or folder of that name where the monitor runs. */
 export function installedProvider(command: string | undefined): boolean {
-  if (!command) return false;
-  try { accessSync(hasDirectory(command) ? command : executableOnPath(command, process.env) ?? command, constants.X_OK); return true; } catch { return false; }
+  const path = !command ? undefined : hasDirectory(command) ? command : executableOnPath(command, process.env);
+  if (!path) return false;
+  try { accessSync(path, constants.X_OK); return true; } catch { return false; }
 }
 
 type Authentication = 'signed-in' | 'signed-out' | 'unknown' | 'not-installed';
