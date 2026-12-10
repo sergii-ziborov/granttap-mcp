@@ -38,6 +38,12 @@ beside it (`[Image: source: …]`, `[Image #1]`) is dropped from the chat, title
 and child title when that block holds only labels and the message carries the
 image; any words the person typed with it stay.
 
+A user row Claude Code marks `isMeta` is its own text in the person's turn: the body of a skill it
+loaded or of a command it expanded. It is not a chat message from the person, and it names neither the
+chat, nor a child chat, nor the chat's latest request. Up to 0.8.242 a PC chat showed the whole
+workflow-authoring skill as the person's message, under the title "Workflow authorin…"
+([`tests/activity/meta-rows.test.ts`](scan/claude/tests/activity/meta-rows.test.ts)).
+
 Claude child reads use only the requested owned log and its bounded recent
 window. Native `agentId` remains authoritative when it differs from the filename;
 the scanner records that mapping. Parent and sibling logs are not reparsed for

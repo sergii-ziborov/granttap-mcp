@@ -11,7 +11,7 @@ import { claudeCompactionOf, compactedContext, noteCompaction, type SeenCompacti
 import { LIVE_MS, safeParse, stateFor, ts } from "../../support/common";
 import { finishScan } from "../../cooperative-scan";
 import { claudeCapabilityUsage, createClaudeCapabilityCollector } from "./activity";
-import { claudeTranscriptRecord, pastedImageLabel, visibleUserText } from "../../support/activity-helpers";
+import { claudeHostUserRow, claudeTranscriptRecord, pastedImageLabel, visibleUserText } from "../../support/activity-helpers";
 import { claudeChangedPaths, claudeCheckout, claudeRepositoryPaths } from "./repository-observation";
 import {
   childLogsFingerprint,
@@ -119,7 +119,8 @@ function applyClaudeLine(d: any, state: ClaudeParseState): void {
   if (d.type === "api-request" && d.isSidechain !== true) state.effort = claudeEffort(d.params?.output_config?.effort) ?? state.effort;
   if (d.isSidechain !== true) state.computerPermissionMode = computerPermissionMode(d) ?? state.computerPermissionMode;
   if (d.type === "ai-title") state.aiTitle = claudeName(d.aiTitle ?? d.content) ?? state.aiTitle;
-  if ((d.type === "user" || d.message?.role === "user") && (!state.title || d.isSidechain !== true)) {
+  if ((d.type === "user" || d.message?.role === "user") && !claudeHostUserRow(d)
+    && (!state.title || d.isSidechain !== true)) {
     const raw =
       typeof d.message?.content === "string"
         ? d.message.content

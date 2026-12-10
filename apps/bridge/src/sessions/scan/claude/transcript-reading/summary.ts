@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { ChildThreadInfo } from '../../../../../../../packages/protocol/schema';
-import { claudeTranscriptRecord, pastedImageLabel } from '../../../support/activity-helpers';
+import { claudeHostUserRow, claudeTranscriptRecord, pastedImageLabel } from '../../../support/activity-helpers';
 import { childTitle } from '../../../support/child-threads';
 import { stateFor, ts } from '../../../support/common';
 import { addTokenHour, createTokenHours, tokenHourRows } from '../../../token-usage';
@@ -23,7 +23,7 @@ export function createChildSummary(path: string, parentSessionId: string, option
         if (!startedAt || at < startedAt) startedAt = at;
         if (at > lastActivityAt) lastActivityAt = at;
       }
-      if (!title && (row.type === 'user' || row.message?.role === 'user')) {
+      if (!title && !claudeHostUserRow(row) && (row.type === 'user' || row.message?.role === 'user')) {
         const content = row.message?.content;
         if (typeof content === 'string') title = childTitle(content);
         else if (Array.isArray(content)) title = childTitle(content

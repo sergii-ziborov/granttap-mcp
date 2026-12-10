@@ -68,6 +68,11 @@ export function claudeTranscriptRecord(d: any): boolean {
   return d?.type !== "api-request-blob";
 }
 
+/** A user row Claude Code wrote itself (`isMeta`), such as a loaded skill or an expanded command: not the person's words. */
+export function claudeHostUserRow(d: any): boolean {
+  return d?.isMeta === true;
+}
+
 export function pastedImageLabel(block: any, content: readonly any[]): boolean {
   if (block?.type !== "text" || typeof block.text !== "string") return false;
   const lines = block.text.split("\n").map((line: string) => line.trim()).filter(Boolean);

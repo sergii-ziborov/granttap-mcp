@@ -4,7 +4,7 @@ import { createClaudeUsageRecorder } from './recorded-usage';
 import { readFileSync, statSync } from "node:fs";
 import type { ActivityEntry, ChildThreadInfo, SessionInfo } from "../../../../../../packages/protocol/schema";
 import { safeParse, ts } from "../../support/common";
-import { claudeTranscriptRecord, classifyTool, estimateTokens, pastedImageLabel, pushEntry as appendEntry, type PushEntryInput, toolDescription, toolSummary } from "../../support/activity-helpers";
+import { claudeHostUserRow, claudeTranscriptRecord, classifyTool, estimateTokens, pastedImageLabel, pushEntry as appendEntry, type PushEntryInput, toolDescription, toolSummary } from "../../support/activity-helpers";
 import { childEntryFields } from "../../support/child-threads";
 import { diffPreviewFromInput, patchStatsByToolUse, sensitivePath, statsFromInput } from "../../support/edit-stats";
 import { redactSecrets } from "../../telemetry/command-preview";
@@ -296,6 +296,7 @@ export function appendClaudeActivity(input: {
       return;
     }
     if (d.type === "user" || d.message?.role === "user") {
+      if (claudeHostUserRow(d)) return;
       if (claudeCompactionEcho(typeof content === "string" ? content
         : Array.isArray(content) ? content.find((block: any) => block?.type === "text")?.text : undefined)) return;
       if (typeof content === "string") {
