@@ -23,6 +23,7 @@ import { withoutSurvivor } from "./survival";
 import { withQueueNote } from "../task-dispatch/queue-note";
 import { claudeAccountOfSession, rememberChatAccount, type AgentAccount } from "../agent-accounts";
 import { claudeTurnPermissionMode } from "./process/provider-effort";
+import { inExistingFolder } from "./continuation-folder";
 import {
   runCursorNew,
   runCursorResume,
@@ -220,13 +221,14 @@ export function createAntigravitySession(
 }
 
 function runDelivery(
-  session: SessionInfo,
+  chat: SessionInfo,
   historyText: string,
   timeoutMs: number,
   prepared: PreparedAttachments,
   options: DeliveryOptions,
 ): Promise<ReplyResult> {
-  const text = session.agent === "codex" ? prepared.prompt : prepared.claudePrompt;
+  const session = inExistingFolder(chat);
+  const text =session.agent === "codex" ? prepared.prompt : prepared.claudePrompt;
   const routed = routingPrompt(session, text, options);
   if (session.agent === "claude") return runClaude(session, routed, timeoutMs, options);
   if (session.agent === "codex") return runCodex(session, routed, timeoutMs, prepared.images, options);

@@ -54,6 +54,10 @@ A Claude turn that leaves background agents running keeps its run, and so its ch
 hours; a phone message waiting for the chat stops that work ten minutes after the turn, as Claude Code
 did itself before 0.8.207 ([`background-wait/`](background-wait/README.md)).
 
+A turn of an existing chat whose last folder is gone (a cleaned `/tmp`, a removed worktree) runs in the
+closest folder above it that still exists. Up to 0.8.242 the provider could not start there and every
+message to the chat failed with `spawn … ENOENT` ([`continuation-folder/`](continuation-folder/README.md)).
+
 On POSIX, a managed provider command owns a process group. Phone pause and
 timeouts signal that group, so local descendants that remain in it are also
 requested to stop. The stop count records accepted signals, not confirmed exit
