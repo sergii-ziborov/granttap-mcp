@@ -16,3 +16,5 @@ per chat and folder: `The folder chat <id> was last in (<folder>) no longer exis
 in <folder>.` A new task is not moved: its folder is the person's choice.
 
 Tests: [`tests/missing-folder.test.ts`](tests/missing-folder.test.ts).
+
+Licensed under the [GrantTap Commercial Source License](../../../../../LICENSE).
