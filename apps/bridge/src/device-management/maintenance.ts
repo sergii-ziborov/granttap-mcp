@@ -79,7 +79,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
       ? await antigravityStatus(command, providerEnvironment())
       : { version: command ? binaryVersion(command) : undefined };
     return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
-      loginSupported: installed && agent !== 'antigravity', restartSupported: installed,
+      loginSupported: installed, restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       installSupported: installSupported(agent, installed),
       activeRequests: ownedProviderProcesses(command).length };

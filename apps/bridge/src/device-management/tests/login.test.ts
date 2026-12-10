@@ -3,7 +3,11 @@ import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { ProviderLogins } from '../login';
-import { allowedLoginURL, loginArguments, providerEnvironment } from '../provider-command';
+import { allowedLoginURL, loginArguments, providerEnvironment, reportedAuthentication } from '../provider-command';
+import { updateArgv } from '../../tools/updater';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { accountFolder } from '../../agent-accounts';
 
 function fixture() {
@@ -141,4 +145,37 @@ test('an extra Claude Code account signs in in its own folder, beside the defaul
   f.events.length = 0; f.logins.replay('a:phone');
   assert.deepEqual(f.events.map(e => [e.operationId, e.account]), [[own.operationId, undefined], [flow.operationId, 'work']]);
   f.logins.cancel('a:phone', 'claude', own.operationId);
+});
+
+// On 10 December 2026 Antigravity CLI 1.5.28 in Coding agents offered only Restart: no Sign in, no Update.
+test('Antigravity signs in with agy login --no-browser and the code Google shows after sign-in', () => {
+  const f = fixture(), flow = f.logins.start('a:phone', 'antigravity', f.emit);
+  assert.deepEqual(f.calls[0][1], ['login', '--no-browser']);
+  const child = f.children[0]; let input = '';
+  child.stdin.on('data', (value: Buffer) => { input += value; });
+  child.stdout.write('Open this URL in a browser to sign in with Google:\n\n  https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture&state=temporary\n\n'
+    + 'Paste the authorization code (or full callback URL) and press Enter:\n');
+  assert.equal(f.events.at(-1).phase, 'awaiting-code');
+  assert.match(f.events.at(-1).verificationURL, /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+  f.logins.code('a:phone', 'antigravity', flow.operationId, 'fixture-code');
+  assert.equal(input, 'fixture-code\n');
+  child.emit('close', 0);
+  assert.equal(f.events.at(-1).phase, 'signed-in');
+  assert.equal(allowedLoginURL('antigravity', 'https://evil.google.com.example/o/oauth2/v2/auth'), undefined);
+  assert.equal(allowedLoginURL('antigravity', 'https://www.google.com/search?q=x'), undefined);
+});
+
+test('Antigravity reports its sign-in from agy login --status and updates with agy update', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-agy-status-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const agy = (name: string, code: number) => {
+    const path = join(root, name);
+    writeFileSync(path, `#!/bin/sh\n[ "$1 $2" = "login --status" ] || exit 9\nexit ${code}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  };
+  assert.equal(await reportedAuthentication('antigravity', agy('signed-in', 0)), 'signed-in');
+  assert.equal(await reportedAuthentication('antigravity', agy('signed-out', 1)), 'signed-out');
+  assert.equal(await reportedAuthentication('antigravity', agy('broken', 2)), 'unknown');
+  assert.deepEqual(updateArgv('antigravity', '/fixture/bin/agy', { method: 'unknown' }), ['/fixture/bin/agy', 'update']);
 });

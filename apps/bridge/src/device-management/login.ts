@@ -87,7 +87,8 @@ export class ProviderLogins {
     const userCode = queryCode && /^[A-Z0-9-]{3,128}$/i.test(queryCode) ? queryCode
       : /(?:user|device|verification|one.time|enter(?:\s+the)?)?\s*code\s*[:\n]\s*([A-Z0-9]{3,8}(?:-[A-Z0-9]{3,8})?)/i.exec(flow.output)?.[1]
       ?? /\bcode\b[^\r\n]{0,100}\r?\n\s*([A-Z0-9]{3,8}(?:-[A-Z0-9]{3,8}){1,3})\b/i.exec(flow.output)?.[1];
-    const phase = flow.progress.agent === 'claude' ? 'awaiting-code' : 'awaiting-browser';
+    // Claude Code and agy read back the code their provider page shows; the others finish on their own.
+    const phase = ['claude', 'antigravity'].includes(flow.progress.agent) ? 'awaiting-code' : 'awaiting-browser';
     if (flow.progress.verificationURL === verificationURL && flow.progress.userCode === userCode && flow.progress.phase === phase) return;
     flow.progress = { ...flow.progress, phase, verificationURL, userCode,
       message: phase === 'awaiting-code' ? 'Open the provider, then paste its authorization code here.'

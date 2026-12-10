@@ -123,10 +123,6 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
 /** A provider's own sign-in, code or cancel; with `account`, for that extra Claude Code account. */
 async function signIn(request: DeviceManagementRequest, scope: string, send: Send,
   result: (phase: DeviceManagementResult['phase'], message: string) => DeviceManagementResult): Promise<void> {
-  if (request.agent === 'antigravity') {
-    await send(result('failed', 'Sign in to Google Antigravity through agy on this computer.'));
-    return;
-  }
   const account = agentAccount(request.account);
   if (request.account && !account && request.action === 'provider-login') {
     await send(result('failed', 'This Claude Code account is no longer on this computer.'));

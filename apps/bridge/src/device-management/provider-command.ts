@@ -28,6 +28,8 @@ export function providerEnvironment(): NodeJS.ProcessEnv {
 
 export function loginArguments(agent: CodingAgent): string[] {
   if (agent === 'grok' || agent === 'codex') return ['login', '--device-auth'];
+  // agy prints Google's sign-in page and reads back the code Google shows after it.
+  if (agent === 'antigravity') return ['login', '--no-browser'];
   return agent === 'claude' ? ['auth', 'login'] : ['login'];
 }
 
@@ -38,7 +40,7 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
     if (u.protocol !== 'https:' || u.username || u.password) return;
     if ([...u.searchParams.keys()].some(k => /^(access_token|refresh_token|id_token|client_secret)$/i.test(k))) return;
     const domains: Record<CodingAgent, string[]> = {
-      antigravity: [], grok: ['grok.com', 'x.ai'], codex: ['openai.com', 'chatgpt.com'],
+      antigravity: ['accounts.google.com'], grok: ['grok.com', 'x.ai'], codex: ['openai.com', 'chatgpt.com'],
       claude: ['claude.ai', 'claude.com', 'anthropic.com'], cursor: ['cursor.com', 'cursor.sh'],
     };
     if (domains[agent].some(domain => u.hostname === domain || u.hostname.endsWith('.' + domain))) return u.href;
@@ -59,14 +61,14 @@ type Authentication = 'signed-in' | 'signed-out' | 'unknown' | 'not-installed';
 /** Presence is reported separately from a successful agent turn; credentials never leave their native store. */
 export async function providerAuthentication(agent: CodingAgent, command = providerCommand(agent)): Promise<Authentication> {
   const reported = await reportedAuthentication(agent, command);
-  return reported === 'signed-in' && providerSignIns.wasRefused(agent) ? 'signed-out' : reported;
+  // A sign-in refusal from a turn outweighs a status the provider gave, or could not give.
+  return (reported === 'signed-in' || reported === 'unknown') && providerSignIns.wasRefused(agent) ? 'signed-out' : reported;
 }
 
 /** What the provider's own status command reports, run with `env` (an extra Claude Code account's folder, say). */
 export async function reportedAuthentication(agent: CodingAgent, command: string | undefined,
   env: NodeJS.ProcessEnv = providerEnvironment()): Promise<Authentication> {
   if (!command || !installedProvider(command)) return 'not-installed';
-  if (agent === 'antigravity') return providerSignIns.wasRefused(agent) ? 'signed-out' : 'unknown';
   if (agent === 'grok') {
     try {
       const file = join(process.env.GRANTTAP_GROK_DIR ?? process.env.GROK_HOME ?? join(homedir(), '.grok'), 'auth.json');
@@ -76,7 +78,7 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
     } catch { return process.env.XAI_API_KEY ? 'signed-in' : 'unknown'; }
   }
   const args = agent === 'claude' ? ['auth', 'status', '--json']
-    : agent === 'codex' ? ['login', 'status'] : ['status'];
+    : agent === 'codex' ? ['login', 'status'] : agent === 'antigravity' ? ['login', '--status'] : ['status'];
   return new Promise(resolve => {
     let done = false, output = '';
     let child: ReturnType<typeof spawnTool>;
@@ -97,6 +99,8 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
         } catch { /* an old CLI can only provide unknown status */ }
       }
       if (agent === 'codex') return finish(code === 0 ? 'signed-in' : /not logged|not signed/i.test(output) ? 'signed-out' : 'unknown');
+      // `agy login --status` exits 0 when signed in and 1 otherwise; anything else is its own failure.
+      if (agent === 'antigravity') return finish(code === 0 ? 'signed-in' : code === 1 ? 'signed-out' : 'unknown');
       if (/not logged|not signed|unauthenticated/i.test(output)) return finish('signed-out');
       finish(code === 0 && /logged in|authenticated|signed in/i.test(output) ? 'signed-in' : 'unknown');
     });

@@ -2,13 +2,19 @@
 
 Public entry is `index.ts`. The computer resolves the user's installed `agy`
 binary and uses its documented [headless stream protocol](https://antigravity.google/docs/cli/headless/).
-It neither installs the CLI nor signs in. Prompts travel on stdin. Follow-ups
+Prompts travel on stdin. Follow-ups
 pass only the original conversation ID. The private recorded conversation owns
 the visible history, live state, tool names and provider-reported token totals
 of turns created in GrantTap. It does not read the provider's desktop store.
 The Devices report uses the CLI's local version flag and time of the last
-successful recorded turn. It only reports sign-in required when the CLI refused
-a turn for authentication.
+successful recorded turn.
+
+Coding agents treats `agy` like the other CLIs (`device-management/`). Sign-in status is `agy login --status`:
+exit 0 means signed in, exit 1 means signed out, and any other exit means unknown. A turn the CLI refused for
+authentication still reads as signed out. Sign in runs `agy login --no-browser`. The phone opens
+Google's page at `accounts.google.com`, the only sign-in host relayed for it. Google then shows a code, which
+the person pastes on the phone; the code goes only to agy's stdin. Update runs `agy update`. Until
+0.8.242 the row offered only Restart.
 
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by

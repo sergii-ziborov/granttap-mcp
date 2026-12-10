@@ -125,6 +125,7 @@ export function updateArgv(
       return path ? [path, "update"] : undefined;
     case "cursor":
     case "grok":
+    case "antigravity":
       return path ? [path, "update"] : undefined;
   }
 }
