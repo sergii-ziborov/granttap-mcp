@@ -111,6 +111,14 @@ Available now, with GrantTap MCP 0.8.242:
   shows Claude Code as not installed, and the phone offers to install it.
 - **Install a missing agent.** Coding agents on the phone can run the vendor's
   own installer for an agent the computer does not have yet.
+- **Antigravity CLI sign-in and update.** Coding agents shows whether `agy` is
+  signed in, signs it in through Google's page and the code Google shows, and
+  updates it with `agy update`.
+- **Chat whose folder is gone.** A message to a chat whose last folder was
+  deleted, a temporary folder cleared by a restart say, continues in the
+  closest folder that still exists instead of failing to start.
+- **Loaded skills.** A skill or command text Claude Code adds to a chat is no
+  longer shown on the phone as the person's own message or chat title.
 - **Permission mode kept.** A Claude chat continued from the phone keeps the
   permission mode chosen on the computer, and the phone shows that mode.
 - **Longer approval wait.** A hook waits 110 seconds for the phone's decision
