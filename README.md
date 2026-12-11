@@ -96,7 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.242:
+Available now, with GrantTap MCP 0.8.243:
+
+- **Antigravity in your repositories.** A task for Google Antigravity CLI in a
+  repository that belongs to a Mesh Project starts. It was refused as needing
+  Project rules, though the Project had none.
 
 - **Lock Screen card.** A computer's update lists the Tasks working now first,
   counts them, and names each chat by the person's latest request, as the
