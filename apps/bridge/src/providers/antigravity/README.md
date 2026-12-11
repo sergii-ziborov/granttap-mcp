@@ -19,7 +19,11 @@ the person pastes on the phone; the code goes only to agy's stdin. Update runs `
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by
 the provider. GrantTap rejects this route when it cannot enforce applicable
-Task access settings or Project rules. For attached files, GrantTap stages each
+Task access settings or Project rules. Only rules a Project actually has count:
+the repository's or Project's restrictions, or a policy this computer has seen
+the Project governed by. Setup turns the Project rules feature on for every
+computer. Until 0.8.243, that alone refused Antigravity in every Mesh Project
+(`tests/admission.test.ts`). For attached files, GrantTap stages each
 message in a private directory and passes only that directory to Antigravity as
 an additional workspace. The visible history keeps file names. Supported versions
 advertise Antigravity separately from the legacy
