@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { SessionInfo, SessionsStatus } from "../../../../../../packages/protocol/schema";
 import { SessionInfo as SessionSchema } from "../../../../../../packages/protocol/schema";
 import { compactStartedChildren } from "..";
@@ -47,16 +48,13 @@ test("hundreds of finished runs one chat started become a few rows and a count o
   assert.equal(compactStartedChildren(children).length, children.length);
 });
 
-test("finished runs another chat started are not refreshed as bulk transcript heads", () => {
+test("finished runs another chat started are not refreshed as bulk transcript heads", async () => {
   const published: string[] = [];
   const client = { supportsRetainedState: true, isConnected: true } as unknown as RelayClient;
   const status = { type: "sessions.status", machine: "mac", sessions: [parent, ...children.slice(-40)], generatedAt: now } as SessionsStatus;
   publishCatalogHeads(client, status, new Set(["image-run-0570"]), async (_client, sessionId) => { published.push(sessionId); });
-  return new Promise<void>((resolve) => setTimeout(() => {
-    // Before: 32 heads a pass, each a key grant and a transcript for every paired phone; after: the
-    // running ones, the parent and the one a phone has open.
-    assert.deepEqual(published.sort(), ["image-run-0570", "image-run-0600", "image-run-0601", "image-run-0602", "image-run-0603",
-      "parent-chat-0001"]);
-    resolve();
-  }, 50));
+  // The publishing pass yields once per head and schedules at most 32 heads.
+  for (let turn = 0; turn < 32; turn++) await nextTurn();
+  assert.deepEqual(published.sort(), ["image-run-0570", "image-run-0600", "image-run-0601", "image-run-0602", "image-run-0603",
+    "parent-chat-0001"]);
 });

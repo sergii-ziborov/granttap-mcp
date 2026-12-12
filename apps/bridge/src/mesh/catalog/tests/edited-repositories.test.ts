@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -159,6 +159,7 @@ test("creating a new task from a discovered repository launches Codex in that ch
     text: "Check the lesson",
   });
   assert.deepEqual(result, { status: "accepted" });
+  await waitFor(() => existsSync(launchLog), 10_000);
   assert.equal(readFileSync(launchLog, "utf8"), target.root);
 });
 

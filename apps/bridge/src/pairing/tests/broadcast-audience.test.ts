@@ -56,7 +56,7 @@ async function broadcastTo(cfg: PeerConfig, relay: Awaited<ReturnType<typeof loo
     relay.uploads.length = 0;
     await client.send(payload, "phone", options);
     await settle(() => false, 30);
-    return recipients(relay.uploads);
+    return recipients(relay.uploads.filter(upload => upload.to === "phone"));
   } finally { client.close(); }
 }
 
