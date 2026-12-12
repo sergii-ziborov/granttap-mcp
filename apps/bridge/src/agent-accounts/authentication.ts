@@ -2,6 +2,9 @@ import type { AgentAccountAuthentication } from "../../../../packages/protocol/s
 import { providerEnvironment, reportedAuthentication } from "../device-management/provider-command";
 import { resolveClaudeBinary } from "../providers/claude-bin";
 import { claudeAccountEnvironment } from "./chats";
+import { engineBinary } from "../agent-pods/engine";
+import { podAuthentication } from "../agent-pods/invocation";
+import { podStatus } from "../agent-pods/lifecycle";
 import type { AgentAccount } from "./registry";
 
 /** How long a read of an account's sign-in is used before it is read again, in the background. */
@@ -11,6 +14,12 @@ type Entry = { value: AgentAccountAuthentication; at: number; pending?: Promise<
 
 /** `claude auth status --json` with the account's folder; 8 seconds at most, and unknown when it cannot tell. */
 async function read(account: AgentAccount): Promise<AgentAccountAuthentication> {
+  if (account.pod) {
+    // A pod's sign-in is in its own Claude Code; until the pod runs, nobody can tell.
+    const binary = engineBinary(account.pod.engine);
+    const pod = { ...account, pod: account.pod };
+    return binary && podStatus(pod).phase === "ready" ? podAuthentication(binary, pod, providerEnvironment()) : "unknown";
+  }
   const reported = await reportedAuthentication("claude", resolveClaudeBinary().path,
     claudeAccountEnvironment(providerEnvironment(), account));
   return reported === "not-installed" ? "unknown" : reported;

@@ -1,6 +1,6 @@
 /** Extra Claude Code accounts on this computer, each in its own config folder; see README.md. */
 export {
-  accountFolder, AgentAccountRefused, agentAccount, listAgentAccounts, registryPath, type AgentAccount,
+  accountFolder, AgentAccountRefused, agentAccount, listAgentAccounts, registryPath, type AccountPod, type AgentAccount,
 } from "./registry";
 export {
   accountOfFolder, accountOfTranscript, claudeAccountEnvironment, claudeAccountOfSession, claudeTranscriptRoots,

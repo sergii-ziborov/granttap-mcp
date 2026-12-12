@@ -7,6 +7,7 @@ import { spawnTool } from '../tools/launch';
 import { allowedLoginURL, installedProvider, loginArguments, providerCommand, providerEnvironment } from './provider-command';
 import { providerSignIns } from '../reply/process/auth-failure';
 import { claudeAccountEnvironment, forgetAccountAuthentication, type AgentAccount } from '../agent-accounts';
+import { engineBinary, podInvocation } from '../agent-pods';
 
 type Flow = { scope: string; child: ChildProcess; progress: ProviderLoginProgress; output: string;
   timer: NodeJS.Timeout; emit: (value: ProviderLoginProgress) => void };
@@ -39,15 +40,20 @@ export class ProviderLogins {
     if (existing) { existing.emit = emit; return existing.progress; }
     if (this.activeFor(agent, account?.id)) throw Error('A sign-in for this provider is already open on another controller.');
     const command = this.command(agent);
-    if (!command || !installedProvider(command)) throw Error('Install this provider on the computer before signing in.');
+    const pod = account?.pod ? engineBinary(account.pod.engine) : undefined;
+    if (account?.pod && !pod) throw Error('The engine this pod runs on is no longer installed on the computer.');
+    if (!pod && (!command || !installedProvider(command))) throw Error('Install this provider on the computer before signing in.');
     this.prune();
     if (this.flows.size >= 8) throw Error('Too many sign-in requests. Wait for an existing sign-in to expire.');
     const progress: ProviderLoginProgress = { operationId: randomUUID(), agent, phase: 'starting',
       expiresAt: this.now() + 10 * 60_000, message: 'Starting provider sign-in on this computer…',
       ...(account ? { account: account.id } : {}) };
     const env = claudeAccountEnvironment({ ...providerEnvironment(), BROWSER: '/usr/bin/false' }, account);
-    const child = this.launch(command, loginArguments(agent), { env,
+    // A pod's account signs in inside the pod (`../agent-pods`): its credentials stay in its folder there.
+    const inPod = pod && account?.pod ? podInvocation(pod, { ...account, pod: account.pod }, loginArguments(agent), { env }) : undefined;
+    const child = this.launch(inPod?.command ?? command!, inPod?.args ?? loginArguments(agent), { env,
       stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    if (inPod) child.once('exit', inPod.stop);
     const timer = setTimeout(() => this.finish(progress.operationId, 'expired', 'Sign-in expired. Start again.'), 10 * 60_000);
     timer.unref();
     const flow: Flow = { scope, child, progress, output: '', timer, emit };

@@ -11,6 +11,7 @@ import { installProvider, managementSnapshot, maintenanceIdle, prepareRestart, r
 import { isPhoneAction, planPhoneChange } from '../paired-phones';
 import { scanWorkstation, setWorkstationSettings } from '../workstation';
 import { agentAccount, changeAgentAccount, isAccountAction } from '../agent-accounts';
+import { readyPod } from '../agent-pods';
 import { ownedAccountProcesses } from '../reply/process';
 
 type Send = (result: DeviceManagementResult) => Promise<void>;
@@ -127,6 +128,13 @@ async function signIn(request: DeviceManagementRequest, scope: string, send: Sen
   if (request.account && !account && request.action === 'provider-login') {
     await send(result('failed', 'This Claude Code account is no longer on this computer.'));
     return;
+  }
+  if (account?.pod && request.action === 'provider-login') {
+    // The pod's container must run to sign in there; a stopped engine is started first.
+    try { await readyPod({ ...account, pod: account.pod }); } catch (error) {
+      await send(result('failed', (error as Error).message.slice(0, 512)));
+      return;
+    }
   }
   const emit = (login: NonNullable<DeviceManagementResult['login']>) => {
     const phase = login.phase === 'signed-in' || login.phase === 'cancelled' ? 'completed'

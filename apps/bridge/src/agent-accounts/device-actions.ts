@@ -8,6 +8,7 @@ import {
   removeAgentAccount, type AgentAccount,
 } from "./registry";
 import { installAccountIntegrations } from "./setup";
+import { addPodAccount, retryPod, withPod } from "../agent-pods/accounts";
 
 type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
@@ -44,14 +45,19 @@ function removeAccount(id: string, activity: AccountActivity): string {
   }
   removeAgentAccount(id);
   forgetAccountAuthentication(id);
-  return `Removed ${accountName(account)} from GrantTap. Its folder ${displayFolder(id)} stays on this computer, `
+  const pod = account.pod ? "Its pod's container is removed. " : "";
+  if (account.pod) withPod.remove(account);
+  return `Removed ${accountName(account)} from GrantTap. ${pod}Its folder ${displayFolder(id)} stays on this computer, `
     + "with its chats and sign-in.";
 }
 
 /** Carries out `account-add` or `account-remove` and says what happened; a refusal throws its reason. */
 export function changeAgentAccount(request: DeviceManagementRequest, activity: AccountActivity): string {
   if (request.agent !== "claude") throw new AgentAccountRefused("Accounts are for Claude Code.");
-  if (request.action === "account-add") return addAccount(request.accountLabel ?? "");
+  if (request.action === "account-add") {
+    return request.accountPod ? addPodAccount(request.accountLabel ?? "", request.accountPod) : addAccount(request.accountLabel ?? "");
+  }
+  if (request.action === "account-pod-retry") return retryPod(request.account ?? "");
   if (request.action === "account-remove") return removeAccount(request.account ?? "", activity);
   throw new AgentAccountRefused("This is not an account action.");
 }
@@ -61,7 +67,7 @@ export function agentAccountStates(activity: Pick<AccountActivity, "activeRuns">
   return Promise.all(listAgentAccounts().map(async (account) => ({
     id: account.id, agent: account.agent, label: account.label,
     authentication: await accountAuthentication(account),
-    activeRequests: activity.activeRuns(account.id), createdAt: account.createdAt,
+    activeRequests: activity.activeRuns(account.id), createdAt: account.createdAt, ...withPod.status(account),
   })));
 }
 
@@ -69,5 +75,6 @@ export function agentAccountStates(activity: Pick<AccountActivity, "activeRuns">
 export function agentAccountsCatalogStatus(): { agentAccounts: AgentAccountSummary[] } {
   return { agentAccounts: listAgentAccounts().map((account) => ({
     id: account.id, agent: account.agent, label: account.label, authentication: cachedAccountAuthentication(account),
+    ...withPod.status(account),
   })) };
 }

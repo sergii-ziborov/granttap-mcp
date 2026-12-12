@@ -1,8 +1,11 @@
 # Agent accounts
 
 `index.ts` is the public entry point. This module owns extra Claude Code accounts on one computer, chosen
-from the phone: a "Work" and a "Home" sign-in side by side, without containers. The computer's default Claude
-Code config (`~/.claude`, or whatever the computer already uses) is not one of them and works as before.
+from the phone: a "Work" and a "Home" sign-in side by side. The computer's default Claude Code config
+(`~/.claude`, or whatever the computer already uses) is not one of them and works as before. An account can also
+run in a pod, a Podman or Docker container that sees only its folder and chosen project folders; see
+`../agent-pods/README.md`. Everything below holds for it too, except that its Claude Code runs in the pod and its
+folder gets no GrantTap hooks or MCP server.
 
 An account is an extra Claude Code sign-in kept in its own config folder, `~/.claude-<id>` (on Windows
 `%USERPROFILE%\.claude-<id>`). Claude Code is pointed at it with `CLAUDE_CONFIG_DIR=<folder>`. Only Claude

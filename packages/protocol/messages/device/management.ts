@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { CodingAgent } from '../primitives';
 import { WorkstationSettings, WorkstationSnapshot } from './workstation';
-import { AgentAccountId, AgentAccountLabel, AgentAccountState, MAX_AGENT_ACCOUNTS } from './agent-accounts';
+import {
+  AgentAccountId, AgentAccountLabel, AgentAccountState, AgentPodEngineChoice, AgentPodRequest, MAX_AGENT_ACCOUNTS,
+} from './agent-accounts';
 export * from './agent-accounts';
 
 const identifier = z.string().trim().min(1).max(160);
@@ -9,9 +11,10 @@ const identifier = z.string().trim().min(1).max(160);
 export const PairedPhoneId = z.string().regex(/^[a-f0-9]{64}$/);
 export const PHONE_ACTIONS = ['phones-remove', 'phones-remove-stale', 'phones-unpair-self'] as const;
 /** Add or remove an extra Claude Code account (`./agent-accounts.ts`). */
-export const ACCOUNT_ACTIONS = ['account-add', 'account-remove'] as const;
-/** The actions that may name an account: sign in, code and cancel for that account, and its removal. */
-const ACCOUNT_SCOPED = new Set(['provider-login', 'provider-login-code', 'provider-login-cancel', 'account-remove']);
+export const ACCOUNT_ACTIONS = ['account-add', 'account-remove', 'account-pod-retry'] as const;
+/** The actions that may name an account: sign in, code and cancel for that account, its removal and a pod's retry. */
+const ACCOUNT_SCOPED = new Set(['provider-login', 'provider-login-code', 'provider-login-cancel', 'account-remove',
+  'account-pod-retry']);
 export const DeviceManagementAction = z.enum([
   'status', 'clear-cache', 'runtime-update', 'runtime-install', 'runtime-restart',
   'provider-login', 'provider-login-code', 'provider-login-cancel', 'provider-restart', 'provider-update',
@@ -41,6 +44,8 @@ export const DeviceManagementRequest = z.object({
   account: AgentAccountId.optional(),
   /** `account-add`: the new account's name. */
   accountLabel: AgentAccountLabel.optional(),
+  /** `account-add`: run the new account in a pod that sees these folders (granttap-mcp 0.8.245+). */
+  accountPod: AgentPodRequest.optional(),
   createdAt: z.number().finite(),
 }).strict().superRefine((value, ctx) => {
   refineAccountFields(value, ctx);
@@ -70,13 +75,16 @@ export const DeviceManagementRequest = z.object({
 });
 export type DeviceManagementRequest = z.infer<typeof DeviceManagementRequest>;
 
-function refineAccountFields(value: { action: string; agent?: string; account?: string; accountLabel?: string },
-  ctx: z.RefinementCtx): void {
+function refineAccountFields(value: { action: string; agent?: string; account?: string; accountLabel?: string;
+  accountPod?: unknown }, ctx: z.RefinementCtx): void {
+  if (value.accountPod != null && value.action !== 'account-add') {
+    ctx.addIssue({ code: 'custom', path: ['accountPod'], message: 'Only account-add asks for a pod' });
+  }
   if (value.account != null && !ACCOUNT_SCOPED.has(value.action)) {
     ctx.addIssue({ code: 'custom', path: ['account'], message: 'Only sign-in and account-remove name an account' });
   }
-  if (value.action === 'account-remove' && value.account == null) {
-    ctx.addIssue({ code: 'custom', path: ['account'], message: 'account-remove names its account' });
+  if ((value.action === 'account-remove' || value.action === 'account-pod-retry') && value.account == null) {
+    ctx.addIssue({ code: 'custom', path: ['account'], message: `${value.action} names its account` });
   }
   if ((value.action === 'account-add') !== (value.accountLabel != null)) {
     ctx.addIssue({ code: 'custom', path: ['accountLabel'], message: 'account-add names its account, and only it does' });
@@ -147,6 +155,8 @@ export const DeviceManagementSnapshot = z.object({
   workstation: WorkstationSnapshot.optional(),
   /** Extra Claude Code accounts, possibly none; sent by every computer that supports them, absent from older ones. */
   accounts: z.array(AgentAccountState).max(MAX_AGENT_ACCOUNTS).optional(),
+  /** The engines pods can run with here, possibly none; absent from a computer without pods (before 0.8.245). */
+  podEngines: z.array(AgentPodEngineChoice).max(2).optional(),
 });
 export type DeviceManagementSnapshot = z.infer<typeof DeviceManagementSnapshot>;
 

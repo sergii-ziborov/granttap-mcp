@@ -16,6 +16,7 @@ import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
 import { claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
 import { toolOf } from "../../tools/launch";
+import { podClaudeArgs, podInvocation, readyPod, type PodInvocation } from "../../agent-pods";
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
   if (!cwd) return {};
   try {
@@ -183,16 +184,27 @@ export async function runProcess(
   /** The extra Claude Code account the chat belongs to (`../../agent-accounts`); none for the default one. */
   account?: AgentAccount,
 ): Promise<ReplyResult> {
+  // A delivery is itself a prompt submission; the prompt hook must not
+  // hand a background run the journal kept for the live session.
+  const env = providerProcessEnvironment(cwd, account);
+  let inPod: PodInvocation | undefined;
+  if (account?.pod) {
+    // The account's Claude Code runs in its pod (`../../agent-pods`), started first when it is not running.
+    try {
+      const pod = { ...account, pod: account.pod };
+      inPod = podInvocation(await readyPod(pod), pod, podClaudeArgs(args), { cwd, env,
+        passEnv: Object.keys(projectEnvForCwd(cwd)) });
+    } catch (error) { return { ok: false, error: (error as Error).message.slice(0, 1_000) }; }
+  }
   try {
-    const { result } = await launchProvider<ReplyResult>({ command, args, key, stdin, timeoutMs,
-      parser: survive?.parser, admission: !!admission, options: {
-        cwd,
-        // A delivery is itself a prompt submission; the prompt hook must not
-        // hand a background run the journal kept for the live session.
-        env: providerProcessEnvironment(cwd, account),
-        detached: process.platform !== "win32",
-      } }, (child, run) => new Promise(resolve => watchProvider(
-        { command, child, run, timeoutMs, parse, stdin, key, admission, account }, resolve)));
+    const { result } = await launchProvider<ReplyResult>({ command: inPod?.command ?? command, args: inPod?.args ?? args,
+      key, stdin, timeoutMs, parser: survive?.parser, admission: !!admission, options: {
+        cwd, env, detached: process.platform !== "win32",
+      } }, (child, run) => {
+      // Stopping the engine's process does not reach into the pod; its own stop does, however the run ends.
+      if (inPod) child.once("exit", inPod.stop);
+      return new Promise(resolve => watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission, account }, resolve));
+    });
     return result;
   } catch (error) {
     const reason = (error as Error).message;

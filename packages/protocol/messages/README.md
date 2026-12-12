@@ -105,6 +105,12 @@ their presence as the capability. `ProviderLoginProgress.account` names the acco
 default-account chat carries neither. `user.message.account` starts a new Claude Code chat in that account
 and is ignored on a follow-up. Every field is optional, so older peers keep working. See
 `apps/bridge/src/agent-accounts/README.md`.
+An account can run in a pod (granttap-mcp 0.8.245+): `account-add` may carry `accountPod`
+(`{ folders, engine? }`, 1–8 absolute folders, `engine` `podman` or `docker`), which no other action takes.
+`account-pod-retry` (with `account`) sets up a failed pod again. The account then carries `pod`
+(`{ engine, folders, phase, detail? }`, `phase` one of `preparing`, `creating`, `installing`, `ready`,
+`stopped` or `failed`), and the snapshot's `podEngines` (`{ engine, installed }`) lists what pods can run
+with; its presence is the capability. See `apps/bridge/src/agent-pods/README.md`.
 `mesh/knowledge/write.ts` carries a Task-bound human decision or correction and a
 separate Engine-confirmed result.
 `mesh/repositories/index.ts` carries `mesh.repository.query` and its

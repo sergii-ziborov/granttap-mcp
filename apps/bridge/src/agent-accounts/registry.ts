@@ -1,12 +1,16 @@
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { AgentAccountId, AgentAccountLabel, MAX_AGENT_ACCOUNTS } from "../../../../packages/protocol/schema";
+import {
+  AgentAccountId, AgentAccountLabel, AgentPodEngine, AgentPodFolder, MAX_AGENT_ACCOUNTS, MAX_POD_FOLDERS,
+} from "../../../../packages/protocol/schema";
 import { configDir } from "../config/runtime/paths";
 import { writePrivateFile } from "../config/access/write-private";
 
-/** An extra Claude Code sign-in, kept in its own config folder (`accountFolder`). */
-export type AgentAccount = { id: string; agent: "claude"; label: string; createdAt: number };
+/** An account's pod: the engine its container runs on and the project folders it sees (`../agent-pods`). */
+export type AccountPod = { engine: AgentPodEngine; folders: string[] };
+/** An extra Claude Code sign-in, kept in its own config folder (`accountFolder`); with `pod`, run in a container. */
+export type AgentAccount = { id: string; agent: "claude"; label: string; createdAt: number; pod?: AccountPod };
 
 export class AgentAccountRefused extends Error {}
 
@@ -29,7 +33,16 @@ function readable(value: unknown): AgentAccount | undefined {
   if (!row || typeof row !== "object" || row.agent !== "claude") return undefined;
   const id = AgentAccountId.safeParse(row.id), label = AgentAccountLabel.safeParse(row.label);
   if (!id.success || !label.success || typeof row.createdAt !== "number" || !Number.isFinite(row.createdAt)) return undefined;
-  return { id: id.data, agent: "claude", label: label.data, createdAt: row.createdAt };
+  const pod = readablePod(row.pod);
+  return { id: id.data, agent: "claude", label: label.data, createdAt: row.createdAt, ...(pod ? { pod } : {}) };
+}
+
+function readablePod(value: unknown): AccountPod | undefined {
+  const pod = value as Partial<AccountPod> | null | undefined;
+  const engine = AgentPodEngine.safeParse(pod?.engine);
+  if (!engine.success || !Array.isArray(pod?.folders)) return undefined;
+  const folders = pod.folders.filter(folder => AgentPodFolder.safeParse(folder).success).slice(0, MAX_POD_FOLDERS);
+  return folders.length ? { engine: engine.data, folders } : undefined;
 }
 
 /** The accounts on this computer, oldest first. A missing or unreadable registry has none. */
@@ -82,7 +95,8 @@ export function accountSlug(label: string, taken: ReadonlySet<string>): string {
 }
 
 /** Records a new account and makes its folder; a folder kept from an earlier account of that id is used again. */
-export function addAgentAccount(label: string, now = Date.now()): { account: AgentAccount; folderExisted: boolean } {
+export function addAgentAccount(label: string, now = Date.now(), pod?: AccountPod):
+  { account: AgentAccount; folderExisted: boolean } {
   const parsed = AgentAccountLabel.safeParse(label);
   if (!parsed.success) throw new AgentAccountRefused("Name the account with 1 to 40 characters.");
   const accounts = listAgentAccounts();
@@ -90,7 +104,7 @@ export function addAgentAccount(label: string, now = Date.now()): { account: Age
     throw new AgentAccountRefused(`This computer already has ${MAX_AGENT_ACCOUNTS} Claude Code accounts. Remove one first.`);
   }
   const account: AgentAccount = { id: accountSlug(parsed.data, new Set(accounts.map((item) => item.id))),
-    agent: "claude", label: parsed.data, createdAt: now };
+    agent: "claude", label: parsed.data, createdAt: now, ...(pod ? { pod } : {}) };
   const folder = accountFolder(account.id);
   let folderExisted = true;
   try { statSync(folder); } catch { folderExisted = false; }

@@ -16,6 +16,11 @@ function attachmentWorkspace(configRoot: string): string {
   return resolve(tmpdir(), `granttap-message-attachments-${owner}`);
 }
 
+/** Where a phone message's attachments are staged for this GrantTap config; a pod sees it read-only. */
+export function attachmentRoot(): string {
+  return attachmentWorkspace(configDir());
+}
+
 export async function withAttachments(
   attachments: UserAttachment[],
   text: string,
