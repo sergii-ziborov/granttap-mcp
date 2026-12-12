@@ -24,6 +24,11 @@ model alone, a lapsed window and a report over a day old are left out; a report
 the provider has not renewed for ten minutes is marked as held. Privacy mode
 leaves the limits out with the rest of the details.
 
+Claude, Codex, Grok and Cursor travel in `limits`. Google Antigravity's own
+(Gemini) limit travels in `moreLimits`, because phones before build 385 reject an
+unknown agent in `limits` together with the whole update, but ignore a field they
+do not know. Before 2026-12-12 the card showed no ring for Antigravity.
+
 HTTP delivery has its own bounded, single-flight lane. An unavailable APNs route
 does not block relay heartbeats or ordinary task delivery. Updates are coalesced
 and the system may further limit Live Activity refreshes. Existing clients keep

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { PeerConfig } from '../../../../packages/core/relay-client';
 import type { ProviderAccountUsage, SessionsStatus } from '../../../../packages/protocol/schema';
 import { sealWithTransferKey } from '../../../../packages/core/crypto';
-import { taskActivityLimits, taskActivitySnapshot } from './presentation';
+import { MORE_LIMIT_AGENTS, taskActivityLimits, taskActivitySnapshot } from './presentation';
 import { activitySubscription } from './subscription';
 import { activityHTTP, type ActivityHTTP } from './transport';
 
@@ -37,15 +37,19 @@ export class TaskActivityPublisher {
       || now - catalog.generatedAt > 90_000) return;
     const result = await this.http('subscriptions') as {subscriptions?: unknown[]} | null;
     if (!Array.isArray(result?.subscriptions) || result.subscriptions.length > 8) return;
-    let limits: ReturnType<typeof taskActivityLimits> = [];
-    try { limits = taskActivityLimits(this.options.usage?.() ?? [], now); } catch {}
+    let limits: ReturnType<typeof taskActivityLimits> = [], moreLimits: typeof limits = [];
+    try {
+      const usage = this.options.usage?.() ?? [];
+      limits = taskActivityLimits(usage, now);
+      moreLimits = taskActivityLimits(usage, now, MORE_LIMIT_AGENTS);
+    } catch {}
     const active = new Set<string>();
     for (const record of result.subscriptions) {
       if (!this.active()) return;
       const subscription = activitySubscription(this.options.config, record, this.options.peerAllowed, now);
       if (!subscription) continue;
       active.add(subscription.activityId);
-      const snapshot = taskActivitySnapshot(catalog, {...subscription, limits});
+      const snapshot = taskActivitySnapshot(catalog, {...subscription, limits, moreLimits});
       const fingerprint = createHash('sha256').update(JSON.stringify({...snapshot, generatedAt: 0})).digest('hex');
       const prior = this.receipts.get(subscription.activityId);
       if (prior && (now - prior.sentAt < 15_000

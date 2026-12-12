@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
-import { taskActivityLimits, taskActivitySnapshot } from '../presentation';
+import { MORE_LIMIT_AGENTS, taskActivityLimits, taskActivitySnapshot } from '../presentation';
 import { rememberLatestRequest } from '../latest-requests';
 import { activitySubscription } from '../subscription';
 import { generateKeyPair, seal, generateTransferKey } from '../../../../../packages/core/crypto';
@@ -52,6 +52,27 @@ test('the header rings read each agent\'s tighter account window in a fixed orde
   assert.ok(Buffer.byteLength(JSON.stringify(shown)) <= 2048);
   assert.equal(taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: false, limits}).limits, undefined);
   assert.equal('limits' in taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: true, limits: []}), false);
+});
+
+test('2026-12-12: Antigravity gets its own ring in a field phones before build 385 ignore', () => {
+  const now = 1_000_000_000;
+  const report = (limitId: string, used: number[], label?: string) => ({provider: 'antigravity' as const, limitId,
+    ...(label ? {label} : {}), observedAt: now - 60_000, windows: used.map((usedPercent, index) => ({
+      id: index ? 'secondary' as const : 'primary' as const, usedPercent, windowMinutes: index ? 10_080 : 300,
+      resetsAt: now + 3_600_000}))});
+  const usage = [report('antigravity', [3.4, 7.1]), report('antigravity:model:claude-and-gpt-models', [90], 'Claude and GPT models'),
+    {provider: 'claude' as const, limitId: 'claude', observedAt: now - 60_000,
+      windows: [{id: 'primary' as const, usedPercent: 52, windowMinutes: 300, resetsAt: now + 3_600_000}]}];
+  const limits = taskActivityLimits(usage, now);
+  const moreLimits = taskActivityLimits(usage, now, MORE_LIMIT_AGENTS);
+  assert.deepEqual(limits, [{agent: 'claude', left: 48}], 'an older phone never meets an agent it rejects');
+  assert.deepEqual(moreLimits, [{agent: 'antigravity', left: 92}], 'the Gemini group, its tighter window');
+  const shown = taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: true, limits, moreLimits});
+  assert.deepEqual(shown.limits, limits);
+  assert.deepEqual(shown.moreLimits, moreLimits);
+  assert.ok(Buffer.byteLength(JSON.stringify(shown)) <= 2048);
+  assert.equal('moreLimits' in taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: false, limits, moreLimits}), false);
+  assert.equal('moreLimits' in taskActivitySnapshot(catalog([session('a')]), {keyId: 'opaque', previews: true, moreLimits: []}), false);
 });
 
 test('privacy mode omits computer and task text, empty catalog remains empty', () => {
