@@ -42,6 +42,8 @@ function antigravityArgs(input: TurnInput): string[] {
     "--disable-slash-commands", "--settings", settings,
     ...(input.attachments ? ["--add-dir", input.attachments.directory] : []),
     ...(mode === "auto" || mode === "accept-edits" || mode === "plan" ? ["--mode", mode] : []),
+    // The person chose "Allow all actions" for this chat: nothing waits for a review nobody can give.
+    ...(mode === "bypassPermissions" ? ["--dangerously-skip-permissions"] : []),
     ...(input.session ? ["--conversation", input.session.sessionId] : []),
     ...(input.model ? ["--model", input.model] : []),
     ...(input.effort && EFFORTS.includes(input.effort) ? ["--effort", input.effort] : [])];

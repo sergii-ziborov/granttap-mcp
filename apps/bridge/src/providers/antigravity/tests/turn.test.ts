@@ -70,6 +70,11 @@ process.stdin.on("end", () => {
     console.log(JSON.stringify({event:"result",result:{conversation_id:id,status:"SUCCESS",response:""}}));
     return;
   }
+  if (prompt.message.content === "Synthetic allow all") {
+    if (!args.includes("--dangerously-skip-permissions") || args.includes("--mode") || !args.includes("--sandbox")) process.exit(1);
+    console.log(JSON.stringify({event:"result",result:{conversation_id:id,status:"SUCCESS",response:"Allowed"}}));
+    return;
+  }
   const expected = resumed ? "Synthetic follow-up" : "Synthetic new task";
   const attachmentDirectory = args[args.indexOf("--add-dir") + 1];
   const name = resumed ? "follow up.txt" : "Pasted text 1.md";
@@ -119,6 +124,9 @@ process.stdin.on("end", () => {
 
   const denied = await deliverToSession(session, "Synthetic approval denial", 10_000, [], { permissionMode: "auto" });
   assert.ok(!denied.ok && denied.error.includes("required approval"));
+  // 2026-12-12: "Allow all actions" lets Antigravity approve every action itself, still in its terminal sandbox.
+  const allowed = await deliverToSession(session, "Synthetic allow all", 10_000, [], { permissionMode: "bypassPermissions" });
+  assert.deepEqual(allowed, { ok: true, sessionId: id, text: "Allowed" });
   const afterDenial = readTranscriptHistory(session)?.entries.length;
 
   setSessionShellAllowed(id, false);

@@ -112,6 +112,12 @@ Available now, with GrantTap MCP 0.8.245:
   remaining limit after Claude, Codex, Grok and Cursor (iPhone build 385 or
   later; earlier builds keep their rings and ignore it).
 
+- **Allow all actions for Antigravity.** A chat with Google Antigravity can
+  let it approve every action itself (`--dangerously-skip-permissions`,
+  still in its terminal sandbox). With Approve for me it can still refuse an
+  action it wants reviewed, and nobody can review one on a headless turn
+  (iPhone build 388 or later).
+
 - **Antigravity in your repositories.** A task for Google Antigravity CLI in a
   repository that belongs to a Mesh Project starts. It was refused as needing
   Project rules, though the Project had none.

@@ -18,7 +18,10 @@ the person pastes on the phone; the code goes only to agy's stdin. Update runs `
 
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by
-the provider. GrantTap rejects this route when it cannot enforce applicable
+the provider. A turn's `permissionMode` picks the native mode: `acceptEdits`,
+`auto` and `plan` travel as `--mode`. `bypassPermissions` (the phone's "Allow all
+actions") travels as `--dangerously-skip-permissions` and lets Antigravity approve
+every action itself, still inside the terminal sandbox. GrantTap rejects this route when it cannot enforce applicable
 Task access settings or Project rules. Only rules a Project actually has count:
 the repository's or Project's restrictions, or a policy this computer has seen
 the Project governed by. Setup turns the Project rules feature on for every
