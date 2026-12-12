@@ -96,7 +96,13 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.244:
+Available now, with GrantTap MCP 0.8.245:
+
+- **Claude Code in a pod.** From a computer's Add on the phone, an extra Claude
+  Code account can run in a Podman or Docker container with its own
+  subscription. It sees only the project folders chosen for it and its own;
+  the computer installs Podman, starts its machine, creates the container and
+  installs Claude Code itself (Mac and Linux).
 
 - **Antigravity limits.** A chat with Google Antigravity shows the 5-hour and
   weekly limits that `agy usage` reports: Gemini models, and Claude and GPT

@@ -18,7 +18,7 @@ keeps each phone response tied to the exact originating chat and prompt.
 Install the supported CLI on this computer, then run:
 
 ```bash
-npm install -g granttap-mcp@0.8.244
+npm install -g granttap-mcp@0.8.245
 granttap setup
 granttap status
 ```
