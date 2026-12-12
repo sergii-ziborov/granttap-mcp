@@ -102,6 +102,10 @@ Available now, with GrantTap MCP 0.8.244:
   weekly limits that `agy usage` reports: Gemini models, and Claude and GPT
   models under their own name. The phone said no limits had arrived.
 
+- **Antigravity ring on the Lock Screen card.** The card shows Antigravity's
+  remaining limit after Claude, Codex, Grok and Cursor (iPhone build 385 or
+  later; earlier builds keep their rings and ignore it).
+
 - **Antigravity in your repositories.** A task for Google Antigravity CLI in a
   repository that belongs to a Mesh Project starts. It was refused as needing
   Project rules, though the Project had none.
