@@ -96,7 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.243:
+Available now, with GrantTap MCP 0.8.244:
+
+- **Antigravity limits.** A chat with Google Antigravity shows the 5-hour and
+  weekly limits that `agy usage` reports: Gemini models, and Claude and GPT
+  models under their own name. The phone said no limits had arrived.
 
 - **Antigravity in your repositories.** A task for Google Antigravity CLI in a
   repository that belongs to a Mesh Project starts. It was refused as needing
