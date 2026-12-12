@@ -5,7 +5,7 @@ import type { AdvertisedModel, EndpointModelCatalog } from "../../../../packages
 
 import { cachedClaudeModels } from "./claude/claude-model-cache";
 import { cachedCLIModels } from "./cli-models";
-import { cachedNativeAccountUsage, cachedProviderAccount } from "../provider-account-status";
+import { cachedAntigravityUsage, cachedNativeAccountUsage, cachedProviderAccount } from "../provider-account-status";
 
 const MAX_BYTES = 2_000_000;
 const MAX_AGE = 24 * 60 * 60_000;
@@ -93,6 +93,6 @@ export function readProviderModelCatalog(endpointId: string): EndpointModelCatal
   const codex = readCodexModelCatalog(endpointId);
   const cli = [...cachedClaudeModels(endpointId), ...cachedCLIModels(endpointId)];
   return { ...codex, observedAt: Math.max(codex.observedAt, ...cli.map(row => row.observedAt)),
-    accountUsage: [...(codex.accountUsage ?? []), ...cachedNativeAccountUsage()],
+    accountUsage: [...(codex.accountUsage ?? []), ...cachedNativeAccountUsage(), ...cachedAntigravityUsage()],
     stale: codex.stale === true && cli.length === 0, models: [...codex.models, ...cli].slice(0, 256) };
 }

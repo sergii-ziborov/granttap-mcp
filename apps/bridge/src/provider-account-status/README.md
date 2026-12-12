@@ -32,4 +32,11 @@ allowances. Grok's reported percentage can be rounded by the provider. A missing
 or unauthenticated account report stays unknown. Session tokens, context size and
 tool activity do not stand in for subscription limits.
 
+Google Antigravity reports its quota through `agy usage --json`, read at most every
+two minutes. Models in one group share a 5-hour and a weekly limit. The Gemini group
+is the account's own report; other groups, such as Claude and GPT models, carry their
+group name. A group nobody has used yet has no reset time: it is reported as full,
+with a window from now. Until 2026-12-12 nothing read it, and the phone said no limits
+had arrived (`tests/antigravity.test.ts`).
+
 Tests live in `tests/`. GrantTap Commercial Source License, see root LICENSE.
