@@ -7,6 +7,7 @@ import type { StagedAttachments } from "../../reply/payload/attachments";
 import type { ReplyResult } from "../../reply";
 import { antigravityBinary } from "./binary";
 import { antigravityRefusal } from "./admission";
+import { nativeAntigravityCatalog, nativeAntigravitySession } from "./native-catalog";
 import { antigravityApprovalDenied, antigravityEvents, conversationId } from "./events";
 export { antigravityBinary } from "./binary";
 export { antigravityCatalogStatus } from "./catalog-status";
@@ -16,12 +17,17 @@ export function antigravityHistory(session: SessionInfo, cursor?: string) {
 }
 
 export function antigravitySession(id: string) {
-  return recordedConversationSession("antigravity", id);
+  return recordedConversationSession("antigravity", id) ?? nativeAntigravitySession(id);
 }
 
 export function scanAntigravity(limit: number) {
-  const sessions = conversationSessions("antigravity").slice(0, limit)
-    .flatMap(item => antigravitySession(item.sessionId) ?? []);
+  const managed = conversationSessions("antigravity").slice(0, limit)
+    .flatMap(item => recordedConversationSession("antigravity", item.sessionId) ?? []);
+  const managedIds = new Set(managed.map(session => session.sessionId));
+  const observed = nativeAntigravityCatalog(limit).filter(session => !managedIds.has(session.sessionId));
+  const sessions = observed.length ? [...managed, ...observed].sort((left, right) =>
+    Number(right.state === "working") - Number(left.state === "working") || right.lastActivityAt - left.lastActivityAt)
+    .slice(0, limit) : managed;
   return { sessions, tokensRecent: 0 };
 }
 
@@ -51,11 +57,15 @@ function antigravityArgs(input: TurnInput): string[] {
 
 /** Use Google's local CLI and keep only visible evidence for GrantTap-managed conversations. */
 export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
-  const command = antigravityBinary();
-  if (!command) return { ok: false, error: "Install Google Antigravity CLI on this computer before starting this task." };
   if (input.session && !conversationId.safeParse(input.session.sessionId).success) {
     return { ok: false, error: "This Google Antigravity conversation has no valid native ID." };
   }
+  if (input.session && !recordedConversationSession("antigravity", input.session.sessionId)
+    && nativeAntigravitySession(input.session.sessionId)) {
+    return { ok: false, error: "Open this conversation in Antigravity. GrantTap follows its activity without taking it over." };
+  }
+  const command = antigravityBinary();
+  if (!command) return { ok: false, error: "Install Google Antigravity CLI on this computer before starting this task." };
   let refusal;
   try { refusal = antigravityRefusal(input.cwd, input.session?.sessionId); }
   catch { refusal = "GrantTap could not verify the workspace rules for Google Antigravity."; }

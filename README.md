@@ -96,7 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.245:
+Available now, with GrantTap MCP 0.8.246:
+
+- **Antigravity App and IDE in the task catalog.** GrantTap shows local conversations
+  from the Antigravity App and IDE. Explicit, recent provider activity shows the
+  conversation as working. Open discovered conversations in Antigravity to reply.
 
 - **Claude Code in a pod.** From a computer's Add on the phone, an extra Claude
   Code account can run in a Podman or Docker container with its own

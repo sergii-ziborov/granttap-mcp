@@ -25,7 +25,7 @@ function explicitRoots() {
     codex: Boolean(process.env.GRANTTAP_CODEX_SESSIONS_DIR || process.env.NODVOX_CODEX_SESSIONS_DIR),
     cursor: Boolean(process.env.GRANTTAP_CURSOR_TRANSCRIPTS_DIR || process.env.GRANTTAP_CURSOR_STATE_DB),
     grok: Boolean(process.env.GRANTTAP_GROK_SESSIONS_DIR || process.env.GROK_HOME),
-    antigravity: false,
+    antigravity: Boolean(process.env.GRANTTAP_ANTIGRAVITY_ROOT),
   };
 }
 

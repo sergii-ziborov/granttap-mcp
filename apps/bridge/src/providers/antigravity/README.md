@@ -5,7 +5,12 @@ binary and uses its documented [headless stream protocol](https://antigravity.go
 Prompts travel on stdin. Follow-ups
 pass only the original conversation ID. The private recorded conversation owns
 the visible history, live state, tool names and provider-reported token totals
-of turns created in GrantTap. It does not read the provider's desktop store.
+of turns created in GrantTap. The catalog also looks for the local Antigravity App,
+and IDE logs at Google's documented paths. It uses step status and timestamps
+for observed rows, discards prompt and reasoning fields, and keeps the session
+ID stable. Recent native RUNNING steps supply activity. A stale or finished step
+counts as idle. Managed turns take precedence when the same native ID appears
+in the two sources. A discovered conversation is opened in Antigravity for reply.
 The Devices report uses the CLI's local version flag and time of the last
 successful recorded turn.
 

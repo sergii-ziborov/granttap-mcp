@@ -234,10 +234,18 @@ function runDelivery(
   if (session.agent === "codex") return runCodex(session, routed, timeoutMs, prepared.images, options);
   if (session.agent === "cursor") return runCursorResume(session, routed, timeoutMs, options.model);
   if (session.agent === "grok") return runGrokResume(session, routed, timeoutMs, options);
-  if (session.agent === "antigravity" && session.cwd) return runAntigravity({ session, text: routed, cwd: session.cwd,
-    historyText: prepared.staged ? historyText : undefined, attachments: prepared.staged,
-    timeoutMs, model: options.model ?? session.model, effort: options.effort, permissionMode: options.permissionMode,
-    onAgentActivity: options.onAgentActivity });
+  if (session.agent === "antigravity") {
+    if (!session.cwd) {
+      return Promise.resolve({
+        ok: false,
+        error: "Open this conversation in Antigravity. GrantTap can observe its activity and continues conversations it started.",
+      });
+    }
+    return runAntigravity({ session, text: routed, cwd: session.cwd,
+      historyText: prepared.staged ? historyText : undefined, attachments: prepared.staged,
+      timeoutMs, model: options.model ?? session.model, effort: options.effort, permissionMode: options.permissionMode,
+      onAgentActivity: options.onAgentActivity });
+  }
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });
 }
 
