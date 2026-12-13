@@ -69,6 +69,14 @@ test("a Mesh that was registered for a helper run's folder is recognised by its 
   assert.equal(helperRunProject({ repositoryRoot: "/Users/someone/dev/app", canonicalRepositoryId: "local:/Users/someone/dev/app" }), false);
 });
 
+test("the Mesh catalog omits temporary editorial artwork but keeps genuine workspaces", () => {
+  const folder = join(tmpdir(), "site-art", "windows-wsl-coding-agents-iphone");
+  assert.equal(helperRunProject({ canonicalRepositoryId: `local:${folder}` }, () => false), true);
+  assert.equal(helperRunProject({ canonicalRepositoryId: "github.com/acme/artwork", repositoryRoot: folder }), false);
+  assert.equal(helperRunProject({ canonicalRepositoryId: "local:/Users/someone/site-art/notes" }, () => false), false);
+  assert.equal(helperRunProject({ canonicalRepositoryId: "local:/tmp/site-artistic/notes" }, () => false), false);
+});
+
 test("a nested conversation carries its helper kind, and one without it still parses", () => {
   const child = { threadId: "helper", parentThreadId: "chat", depth: 1, state: "idle" as const,
     startedAt: 1, lastActivityAt: 2, tokensSession: 0, tokensLastTurn: 0 };

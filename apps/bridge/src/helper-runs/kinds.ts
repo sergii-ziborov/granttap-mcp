@@ -92,6 +92,18 @@ export function helperRunLabel(kind: string): string {
   return GENERATORS.find((item) => item.kind === kind)?.label ?? "Helper run";
 }
 
+/** Editorial image jobs stage outputs in the system temp directory, one folder per article. */
+function editorialArtworkFolder(path: string | undefined): boolean {
+  if (!path) return false;
+  const folder = plainFolder(path);
+  const parent = parentOf(folder);
+  const container = "/site-art";
+  return parent?.endsWith(container) === true
+    && isTempRoot(parent.slice(0, -container.length))
+    && RUN_SUFFIX.test(folder.slice(parent.length + 1))
+    && !existsSync(`${folder}/.git`);
+}
+
 /**
  * A Mesh that was registered for a helper run's folder before the run was recognised: a generator's
  * folder, or a folder made for one run that is gone again. A repository with a remote is a real
@@ -104,7 +116,8 @@ export function helperRunProject(
   const identity = project.canonicalRepositoryId;
   if (!identity.startsWith("local:")) return false;
   const folders = [project.repositoryRoot, identity.slice("local:".length)];
-  return folders.some((folder) => helperRunFolder(folder) !== undefined) || folders.some((folder) => vanished(folder));
+  return folders.some((folder) => helperRunFolder(folder) !== undefined || editorialArtworkFolder(folder))
+    || folders.some((folder) => vanished(folder));
 }
 
 /** A folder made this recently was made for the run found in it, when nothing else is there to work on. */
