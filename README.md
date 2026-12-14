@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.247:
+Available now, with GrantTap MCP 0.8.248:
 
 - **Current Codex models.** The model picker and local Codex turns use the newer
   stable CLI already installed on the computer, including the desktop bundle.
