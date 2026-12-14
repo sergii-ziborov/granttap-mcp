@@ -5,6 +5,9 @@ Codex app-server's `model/list` and `account/rateLimits/read`. No conversation o
 turn is created, no authentication flow is started, and chat delivery never waits
 for the account request. Reads coalesce and are throttled to two minutes; reports
 expire after five minutes and changing the native auth file clears the cache.
+The catalog and local Codex turns use the same CLI. If the desktop app ships
+a newer stable CLI than the standalone installation, they use the bundled
+one. An explicit CLI path takes priority.
 
 Only visible picker metadata and reported usage percentages, window durations,
 reset times and observation times cross the existing encrypted Mesh channel.

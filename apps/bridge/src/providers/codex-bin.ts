@@ -1,9 +1,10 @@
-/** Resolve the Codex CLI that can resume desktop tasks from a background helper. */
+/** Locate Codex for maintenance and choose a compatible CLI for background execution. */
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { executableOnPath } from "./claude-bin";
+import { compareVersions, executableOnPath, versionOf } from "./claude-bin";
 import { npmGlobalBin } from "../tools/launch";
+import { askVersion, binaryVersion } from "../tools/version";
 
 function executable(path: string): boolean {
   try {
@@ -14,11 +15,29 @@ function executable(path: string): boolean {
   }
 }
 
-/** launchd does not inherit the desktop app's CLI directory on PATH. */
+function defaultApplicationsRoot(home: string): string {
+  return home === homedir() ? "/Applications" : join(home, "Applications");
+}
+
+function* desktopBinaries(home: string, applicationsRoot: string): Generator<string, void> {
+  for (const app of ["ChatGPT.app", "Codex.app"]) {
+    for (const root of new Set([applicationsRoot, join(home, "Applications")])) {
+      for (const relative of [
+        ["Contents", "Resources", "codex"],
+        ["Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"],
+      ]) {
+        const candidate = join(root, app, ...relative);
+        if (executable(candidate)) yield candidate;
+      }
+    }
+  }
+}
+
+/** Maintenance prefers an independently installed CLI when there is one. */
 export function resolveCodexBinary(
   home = homedir(),
   env: NodeJS.ProcessEnv = process.env,
-  applicationsRoot = home === homedir() ? "/Applications" : join(home, "Applications"),
+  applicationsRoot = defaultApplicationsRoot(home),
 ): string {
   const override = env.GRANTTAP_CODEX_BIN ?? env.NODVOX_CODEX_BIN;
   if (override) return override;
@@ -26,17 +45,26 @@ export function resolveCodexBinary(
   const local = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
   const found = executableOnPath("codex", env, [join(home, ".local", "bin"),
     ...(process.platform === "win32" ? [join(local, "Programs", "OpenAI", "Codex", "bin"), ...npmGlobalBin(env, home)] : [])]);
-  if (found) return found;
-  for (const app of ["ChatGPT.app", "Codex.app"]) {
-    for (const root of [applicationsRoot, join(home, "Applications")]) {
-      for (const relative of [
-        ["Contents", "Resources", "codex"],
-        ["Contents", "Resources", "codex-cli", "CodexCLI.app", "Contents", "MacOS", "codex"],
-      ]) {
-        const candidate = join(root, app, ...relative);
-        if (executable(candidate)) return candidate;
-      }
+  return found ?? desktopBinaries(home, applicationsRoot).next().value ?? "codex";
+}
+
+/** Model reads and turns must use the same CLI when the desktop ships a newer stable version. */
+export function resolveCodexExecutionBinary(
+  home = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+  applicationsRoot = defaultApplicationsRoot(home),
+): string {
+  let preferred = resolveCodexBinary(home, env, applicationsRoot);
+  if ((env.GRANTTAP_CODEX_BIN ?? env.NODVOX_CODEX_BIN) || process.platform === "win32") return preferred;
+  let version: string | undefined;
+  for (const candidate of desktopBinaries(home, applicationsRoot)) {
+    if (candidate === preferred) continue;
+    version ??= versionOf(binaryVersion(preferred, askVersion) ?? "");
+    const other = versionOf(binaryVersion(candidate, askVersion) ?? "");
+    if (version && other && compareVersions(other, version) > 0) {
+      preferred = candidate;
+      version = other;
     }
   }
-  return "codex";
+  return preferred;
 }

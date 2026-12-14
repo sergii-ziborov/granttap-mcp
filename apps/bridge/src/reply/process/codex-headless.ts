@@ -1,6 +1,6 @@
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { loadRuntimeConfig } from "../../config";
-import { resolveCodexBinary } from "../../providers/codex-bin";
+import { resolveCodexExecutionBinary } from "../../providers/codex-bin";
 import { codexApprovalArgs } from "../../providers/codex-approval";
 import { codexLogPathForSession, isBrowserCompletionNotice } from "../../sessions/scan/codex";
 import { runProcess, type ProviderAdmission } from ".";
@@ -103,7 +103,7 @@ async function resumeCodex(session: SessionInfo, text: string, timeoutMs: number
     session.sessionId, "--json", "--skip-git-repo-check", "-",
   ];
   const result = await runProcess(
-    resolveCodexBinary(),
+    resolveCodexExecutionBinary(),
     args,
     session.cwd,
     timeoutMs,
@@ -158,7 +158,7 @@ export function runCodexNew(
   const args = ["exec", ...codexApprovalArgs(permissionMode), ...(model ? ["-m", model] : []),
     ...providerEffortArgs("codex", effort), ...imageArgs,
     "--json", "--skip-git-repo-check", "-"];
-  return runProcess(resolveCodexBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey,
+  return runProcess(resolveCodexExecutionBinary(), args, cwd, timeoutMs, parseCodexJsonl, text, operationKey,
     onNativeSession && codexTurnAdmission(onNativeSession), { parser: { kind: "codex" } });
 }
 
