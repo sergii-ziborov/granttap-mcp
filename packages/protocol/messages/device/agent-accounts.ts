@@ -19,6 +19,7 @@ export type AgentAccountAuthentication = z.infer<typeof AgentAccountAuthenticati
  * A pod: the account's Claude Code runs in a Podman or Docker container on the same computer, which sees
  * only the account's folder and `folders`, each at its own path (`apps/bridge/src/agent-pods`). Mac and Linux.
  */
+export const AgentPodProvider = z.enum(['antigravity', 'grok', 'codex', 'claude']);
 export const AgentPodEngine = z.enum(['podman', 'docker']);
 export type AgentPodEngine = z.infer<typeof AgentPodEngine>;
 export const MAX_POD_FOLDERS = 8;

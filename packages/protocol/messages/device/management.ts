@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CodingAgent } from '../primitives';
 import { WorkstationSettings, WorkstationSnapshot } from './workstation';
 import {
-  AgentAccountId, AgentAccountLabel, AgentAccountState, AgentPodEngineChoice, AgentPodRequest, MAX_AGENT_ACCOUNTS,
+  AgentAccountId, AgentAccountLabel, AgentAccountState, AgentPodEngineChoice, AgentPodProvider, AgentPodRequest, MAX_AGENT_ACCOUNTS,
 } from './agent-accounts';
 export * from './agent-accounts';
 
@@ -157,6 +157,8 @@ export const DeviceManagementSnapshot = z.object({
   accounts: z.array(AgentAccountState).max(MAX_AGENT_ACCOUNTS).optional(),
   /** The engines pods can run with here, possibly none; absent from a computer without pods (before 0.8.245). */
   podEngines: z.array(AgentPodEngineChoice).max(2).optional(),
+  /** Providers with an actual installer, sign-in and run adapter for their pod. */
+  podAgents: z.array(AgentPodProvider).max(AgentPodProvider.options.length).optional(),
 });
 export type DeviceManagementSnapshot = z.infer<typeof DeviceManagementSnapshot>;
 

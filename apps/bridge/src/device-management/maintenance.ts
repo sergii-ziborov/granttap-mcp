@@ -90,13 +90,14 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     agentAccountStates({ activeRuns: ownedAccountProcesses }),
   ]);
   const hold = readHoldState(directory);
+  const podEngines = podEngineChoices();
   return { computerId: observedComputerId(), computerName: hostname(), observedAt,
     runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
     availableRuntimeVersion: available,
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
     runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported(),
-    ...cache, providers, accounts, podEngines: podEngineChoices(),
+    ...cache, providers, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
 }
