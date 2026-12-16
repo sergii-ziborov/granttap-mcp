@@ -48,7 +48,10 @@ export function providerSignInFailure(command: string, ...outputs: string[]): st
   const antigravitySignIn = agent === 'antigravity' && /authentication required|not authenticated/i.test(text);
   // Kimi Code without a login has no model to run: "No model configured. Run `kimi` and use /login".
   const kimiSignIn = agent === 'kimi' && /no model configured|authentication (?:is )?not ready|use \/login/i.test(text);
-  if ((!SIGN_IN_REQUIRED.test(text) && !antigravitySignIn && !kimiSignIn) || NETWORK_BLOCK.test(text)) return;
+  const codexSignIn = agent === 'codex'
+    && /\b(?:token_revoked|refresh_token_(?:reused|expired))\b|\brefresh token (?:was|has been) revoked\b/i.test(text);
+  const providerOwn = antigravitySignIn || kimiSignIn || codexSignIn;
+  if ((!SIGN_IN_REQUIRED.test(text) && !providerOwn) || NETWORK_BLOCK.test(text)) return;
   const provider = agent ? PROVIDER_NAMES[agent] : 'the coding agent';
   if (agent === 'antigravity') return 'Sign-in required for Google Antigravity. Open agy on the computer and sign in.';
   return `Sign-in required for ${provider}. Tap Sign in in this chat, or open Devices, choose this computer, then Sign in for ${provider}. This message has not been submitted to the agent.`;

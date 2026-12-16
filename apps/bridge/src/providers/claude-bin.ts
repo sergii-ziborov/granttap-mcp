@@ -9,22 +9,13 @@
  * use. Nothing is downloaded or updated here — the helper never changes the
  * user's tools — only chosen. An explicit `GRANTTAP_CLAUDE_BIN` still wins.
  */
-import { accessSync, constants, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { binaryVersion } from "../tools/version";
-import { findExecutable, npmGlobalBin } from "../tools/launch";
+import { findExecutable, npmGlobalBin, runnableExecutable } from "../tools/launch";
 
 export type ClaudeBinary = { path: string; version?: string };
-
-function executable(path: string): boolean {
-  try {
-    accessSync(path, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** `2.1.260` from an installer's directory name such as `2.1.260`. */
 export function versionOf(segment: string): string | undefined {
@@ -43,7 +34,7 @@ export function compareVersions(left: string, right: string): number {
 
 /** `command` on PATH, then in `extra`; on Windows as its `.exe`/`.cmd`, never npm's Git Bash script (`../tools/launch`). */
 export function executableOnPath(command: string, env: NodeJS.ProcessEnv = process.env, extra: string[] = []): string | undefined {
-  return findExecutable(command, env, extra, process.platform, executable);
+  return findExecutable(command, env, extra, process.platform, runnableExecutable);
 }
 
 function versioned(path: string): ClaudeBinary {
@@ -73,12 +64,12 @@ export function installedClaudeBinaries(
   const installer = join(home, ".local", "share", "claude", "versions");
   for (const name of children(installer)) {
     const path = join(installer, name);
-    if (versionOf(name) && executable(path)) found.push({ path, version: versionOf(name) });
+    if (versionOf(name) && runnableExecutable(path)) found.push({ path, version: versionOf(name) });
   }
   const app = join(home, "Library", "Application Support", "Claude", "claude-code");
   for (const name of children(app)) {
     const path = join(app, name, "claude.app", "Contents", "MacOS", "claude");
-    if (versionOf(name) && executable(path)) found.push({ path, version: versionOf(name) });
+    if (versionOf(name) && runnableExecutable(path)) found.push({ path, version: versionOf(name) });
   }
   return found.sort((left, right) => {
     if (left.version && right.version) return compareVersions(right.version, left.version);

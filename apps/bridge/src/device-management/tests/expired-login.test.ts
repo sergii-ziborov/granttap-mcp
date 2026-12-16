@@ -62,3 +62,9 @@ test('a refused run outranks a stale "logged in" status until the provider signs
     cleanup();
   }
 });
+
+test('a revoked Codex token requires sign-in while a failed request with no auth evidence stays generic', () => {
+  const codex = 'C:\\Tools\\codex.exe';
+  assert.match(providerExitFailure(codex, '401 Unauthorized · token_revoked', '', 1), /^Sign-in required for Codex/);
+  assert.doesNotMatch(providerExitFailure(codex, 'Could not reach the service', '', 1), /^Sign-in required/);
+});

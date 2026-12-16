@@ -9,7 +9,7 @@
  * hand, and a tool installed by a script the helper would have to re-run is
  * left to a trusted terminal, with the command spelled out.
  */
-import { accessSync, constants, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import type { CodingAgent } from "../../../../packages/protocol/schema";
@@ -20,7 +20,7 @@ import { askVersion, binaryVersion, forgetVersion, stripAnsi } from "./version";
 import { antigravityBinary } from '../providers/antigravity/binary';
 import { kimiBinary } from '../providers/kimi/binary';
 import { resolveGrokBinary } from '../providers/grok-bin';
-import { hasDirectory, launchedTarget, npmGlobalBin, slashed, spawnTool } from './launch';
+import { runnableExecutable, hasDirectory, launchedTarget, npmGlobalBin, slashed, spawnTool } from './launch';
 
 export const TOOL_NAMES: Record<CodingAgent, string> = {
   claude: "Claude Code", codex: "Codex CLI", cursor: "Cursor CLI", grok: "Grok CLI", antigravity: "Antigravity CLI",
@@ -59,15 +59,6 @@ const MAX_OUTPUT = 4_000;
 // installer without modifying the signed app; its CLI is resolved after install.
 const CODEX_INSTALL = 'installer="$(/usr/bin/curl -fsSL https://chatgpt.com/codex/install.sh)" && CODEX_NON_INTERACTIVE=1 /bin/sh -c "$installer"';
 
-function executable(path: string): boolean {
-  try {
-    accessSync(path, constants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** How a resolved executable got there, read from its path alone. */
 export function installMethod(path: string): ToolInstall {
   const resolvedPath = slashed(path);
@@ -98,7 +89,7 @@ function resolved(path: string): string {
 
 function npmArgv(install: ToolInstall, fallbackPackage: string, env: NodeJS.ProcessEnv): string[] | undefined {
   const own = install.npmPrefix ? join(install.npmPrefix, "bin", "npm") : undefined;
-  const npm = own && executable(own) ? own : executableOnPath("npm", env);
+  const npm = own && runnableExecutable(own) ? own : executableOnPath("npm", env);
   return npm ? [npm, "install", "-g", `${install.npmPackage ?? fallbackPackage}@latest`] : undefined;
 }
 
@@ -145,21 +136,21 @@ function locate(agent: CodingAgent, env: NodeJS.ProcessEnv, home: string): strin
     case "claude": {
       const path = env.GRANTTAP_CLAUDE_BIN ?? env.NODVOX_CLAUDE_BIN
         ?? executableOnPath("claude", env, [join(home, ".local", "bin"), ...npmGlobalBin(env, home)]) ?? resolveClaudeBinary(home, env).path;
-      return executable(path) ? path : undefined;
+      return runnableExecutable(path) ? path : undefined;
     }
     case "codex": {
       const path = resolveCodexBinary(home, env);
-      return hasDirectory(path) ? (executable(path) ? path : undefined) : executableOnPath(path, env);
+      return hasDirectory(path) ? (runnableExecutable(path) ? path : undefined) : executableOnPath(path, env);
     }
     case "cursor": {
       const bin = resolveCursorAgentBin(env);
-      return hasDirectory(bin) ? (executable(bin) ? bin : undefined) : executableOnPath(bin, env);
+      return hasDirectory(bin) ? (runnableExecutable(bin) ? bin : undefined) : executableOnPath(bin, env);
     }
     case "antigravity": return antigravityBinary(env, home);
     case "kimi": return kimiBinary(env, home);
     case "grok": {
       const path = resolveGrokBinary(env, home);
-      return hasDirectory(path) ? (executable(path) ? path : undefined) : executableOnPath(path, env);
+      return hasDirectory(path) ? (runnableExecutable(path) ? path : undefined) : executableOnPath(path, env);
     }
   }
 }

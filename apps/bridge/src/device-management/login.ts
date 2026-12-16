@@ -52,7 +52,7 @@ export class ProviderLogins {
     const progress: ProviderLoginProgress = { operationId: randomUUID(), agent, phase: 'starting',
       expiresAt: this.now() + 10 * 60_000, message: 'Starting provider sign-in on this computer…',
       ...(account ? { account: account.id } : {}) };
-    const env = claudeAccountEnvironment({ ...providerEnvironment(), BROWSER: '/usr/bin/false' }, account);
+    const env = claudeAccountEnvironment({ ...providerEnvironment(agent), BROWSER: '/usr/bin/false' }, account);
     // A pod's account signs in inside the pod (`../agent-pods`): its credentials stay in its folder there.
     const inPod = pod && account?.pod ? podInvocation(pod, { ...account, pod: account.pod }, loginArguments(agent), { env }) : undefined;
     const child = this.launch(inPod?.command ?? command!, inPod?.args ?? loginArguments(agent), { env,

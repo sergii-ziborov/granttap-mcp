@@ -104,12 +104,14 @@ export function initialStatus(): DeviceManagementSnapshot {
 export async function managementSnapshot(requester?: string, options: { refreshCache?: boolean } = {}): Promise<DeviceManagementSnapshot> {
   const observedAt = Date.now();
   const pendingProviders = Promise.all(agents.map(async agent => {
-    const command = providerCommand(agent), installed = installedProvider(command);
+    const command = providerCommand(agent);
+    const authentication = await providerAuthentication(agent, command);
+    const installed = authentication !== 'not-installed';
     const status = agent === 'antigravity' && command && installed
       ? await antigravityStatus(command, providerEnvironment())
-      : { version: command ? binaryVersion(command) : undefined,
+      : { version: command && installed ? binaryVersion(command) : undefined,
         ...(agent === 'kimi' && command && installed ? await kimiStatus(command, providerEnvironment()) : {}) };
-    return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
+    return { agent, installed, ...status, authentication,
       loginSupported: installed, restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       installSupported: installSupported(agent, installed),
@@ -191,8 +193,16 @@ function startsCleanly(command: string): Promise<void> {
 /** A missing agent from its vendor's own installer; the phone chose only which one. */
 export async function installProvider(agent: CodingAgent): Promise<string> {
   if (providerLogins.active()) throw Error('Finish provider sign-in before installing coding tools.');
-  const outcome = await installTool(agent, providerEnvironment());
+  const env = providerEnvironment(agent);
+  const command = agent === 'codex' ? providerCommand(agent) : undefined;
+  // An npm launcher can remain while its platform package is gone. Its updater repairs that installation.
+  const repair = command && installedProvider(command, env)
+    && await providerAuthentication(agent, command) === 'not-installed';
+  const outcome = repair ? await updateTool(agent, env) : await installTool(agent, env);
   if (!outcome.ok) throw Error(outcome.output ? `${outcome.message} ${lastLine(outcome.output)}` : outcome.message);
+  if (agent === 'codex' && await providerAuthentication('codex') === 'not-installed') {
+    throw Error('The installer finished but this computer still could not start Codex CLI.');
+  }
   return outcome.message;
 }
 

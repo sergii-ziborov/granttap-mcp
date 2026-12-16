@@ -12,7 +12,7 @@
  */
 import { execFile, spawn, spawnSync, type ChildProcess, type ExecFileOptions, type SpawnOptions, type SpawnSyncOptionsWithStringEncoding,
   type SpawnSyncReturns } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { delimiter, posix, win32 } from "node:path";
 
 export type Launch = { command: string; args: string[]; options: { windowsHide?: boolean; windowsVerbatimArguments?: boolean } };
@@ -73,6 +73,14 @@ export function npmShimTarget(shim: string, read: (path: string) => string = pat
   const named = [...text.matchAll(/"%~?dp0%?\\([^"%\r\n]+)"\s+%\*/g)].pop()?.[1];
   if (!named) return undefined;
   return win32.resolve(win32.dirname(shim), named);
+}
+
+/** Reject folders and npm shims whose own entry point disappeared after uninstall. */
+export function runnableExecutable(path: string, platform = process.platform): boolean {
+  if (!file(path) || (platform === "win32" && APP_ALIASES.test(win32.dirname(path)))) return false;
+  try { accessSync(path, constants.X_OK); } catch { return false; }
+  const script = platform === "win32" && /\.(?:cmd|bat)$/i.test(path) ? npmShimTarget(path) : undefined;
+  return !script || file(script);
 }
 
 function viaCmd(command: string, args: string[], env: NodeJS.ProcessEnv): Launch {

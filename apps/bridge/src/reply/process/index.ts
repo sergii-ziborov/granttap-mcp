@@ -15,6 +15,7 @@ import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
 import { accountName, claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
+import { codexEnvironment } from "../../providers/codex-bin";
 import { toolOf } from "../../tools/launch";
 import { podInvocation, podRunArgs, readyPod, type PodInvocation } from "../../agent-pods";
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
@@ -193,7 +194,8 @@ export async function runProcess(
 ): Promise<ReplyResult> {
   // A delivery is itself a prompt submission; the prompt hook must not
   // hand a background run the journal kept for the live session.
-  const env = providerProcessEnvironment(cwd, account);
+  const baseEnv = providerProcessEnvironment(cwd, account);
+  const env = survive?.parser.kind === "codex" ? codexEnvironment(baseEnv) : baseEnv;
   let inPod: PodInvocation | undefined;
   if (account?.pod) {
     // The account's agent runs in its pod (`../../agent-pods`), started first when it is not running.

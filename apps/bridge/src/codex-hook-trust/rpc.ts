@@ -2,7 +2,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnTool } from "../tools/launch";
 import { createInterface } from "node:readline";
 import { homedir } from "node:os";
-import { resolveCodexExecutionBinary } from "../providers/codex-bin";
+import { codexEnvironment, resolveCodexExecutionBinary } from "../providers/codex-bin";
 
 export type HookRpcOptions = { binary?: string; cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number };
 export type HookRpc = (method: string, params: unknown) => Promise<unknown>;
@@ -11,9 +11,8 @@ export type HookRpc = (method: string, params: unknown) => Promise<unknown>;
 export function codexHookRpc(options: HookRpcOptions = {}): HookRpc {
   return (method, params) => new Promise((resolve, reject) => {
     const env = options.env ?? process.env;
-    const codexHome = env.GRANTTAP_CODEX_DIR ?? env.NODVOX_CODEX_DIR ?? env.CODEX_HOME;
     const child = spawnTool<ChildProcessWithoutNullStreams>(options.binary ?? resolveCodexExecutionBinary(homedir(), env), ["app-server", "--listen", "stdio://"], {
-      cwd: options.cwd ?? homedir(), env: { ...env, ...(codexHome ? { CODEX_HOME: codexHome } : {}) },
+      cwd: options.cwd ?? homedir(), env: codexEnvironment(env),
       stdio: ["pipe", "pipe", "ignore"],
     });
     const lines = createInterface({ input: child.stdout });

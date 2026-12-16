@@ -1,21 +1,21 @@
-import { accessSync, constants, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import type { CodingAgent } from '../../../../packages/protocol/schema';
 import { executableOnPath, resolveClaudeBinary } from '../providers/claude-bin';
-import { resolveCodexBinary } from '../providers/codex-bin';
+import { codexEnvironment, resolveCodexExecutionBinary } from '../providers/codex-bin';
 import { antigravityBinary } from "../providers/antigravity/binary";
 import { kimiBinary } from "../providers/kimi/binary";
 import { kimiAuthentication } from "../providers/kimi/account";
 import { resolveGrokBinary } from '../providers/grok-bin';
 import { resolveCursorAgentBin } from '../reply/process/cursor-agent-bin';
 import { providerSignIns } from '../reply/process/auth-failure';
-import { hasDirectory, spawnTool } from '../tools/launch';
+import { hasDirectory, runnableExecutable, spawnTool } from '../tools/launch';
 
 export function providerCommand(agent: CodingAgent): string | undefined {
   switch (agent) {
     case 'claude': return resolveClaudeBinary().path;
-    case 'codex': return resolveCodexBinary();
+    case 'codex': return resolveCodexExecutionBinary();
     case 'grok': return resolveGrokBinary();
     case 'cursor': return resolveCursorAgentBin();
     case 'antigravity': return antigravityBinary();
@@ -23,10 +23,11 @@ export function providerCommand(agent: CodingAgent): string | undefined {
   }
 }
 
-export function providerEnvironment(): NodeJS.ProcessEnv {
+export function providerEnvironment(agent?: CodingAgent): NodeJS.ProcessEnv {
   const node = dirname(process.execPath);
-  return { ...process.env, PATH: [node, process.env.PATH ?? ''].join(delimiter),
+  const env = { ...process.env, PATH: [node, process.env.PATH ?? process.env.Path ?? ''].join(delimiter),
     NO_COLOR: '1', FORCE_COLOR: '0', DISABLE_AUTOUPDATER: '1', GROK_DISABLE_AUTOUPDATER: '1' };
+  return agent === 'codex' ? codexEnvironment(env) : env;
 }
 
 export function loginArguments(agent: CodingAgent): string[] {
@@ -56,10 +57,9 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
 }
 
 /** A bare name counts only when PATH has it: never a file or folder of that name where the monitor runs. */
-export function installedProvider(command: string | undefined): boolean {
-  const path = !command ? undefined : hasDirectory(command) ? command : executableOnPath(command, process.env);
-  if (!path) return false;
-  try { accessSync(path, constants.X_OK); return true; } catch { return false; }
+export function installedProvider(command: string | undefined, env = process.env): boolean {
+  const path = !command ? undefined : hasDirectory(command) ? command : executableOnPath(command, env);
+  return path != null && runnableExecutable(path);
 }
 
 type Authentication = 'signed-in' | 'signed-out' | 'unknown' | 'not-installed';
@@ -74,8 +74,9 @@ export async function providerAuthentication(agent: CodingAgent, command = provi
 /** What the provider's own status command reports, run with `env` (an extra Claude Code account's folder, say). */
 export async function reportedAuthentication(agent: CodingAgent, command: string | undefined,
   env: NodeJS.ProcessEnv = providerEnvironment()): Promise<Authentication> {
-  if (!command || !installedProvider(command)) return 'not-installed';
+  if (!command || !installedProvider(command, env)) return 'not-installed';
   if (agent === 'kimi') return kimiAuthentication(env);
+  const launchEnv = agent === 'codex' ? codexEnvironment(env) : env;
   if (agent === 'grok') {
     try {
       const file = join(process.env.GRANTTAP_GROK_DIR ?? process.env.GROK_HOME ?? join(homedir(), '.grok'), 'auth.json');
@@ -89,7 +90,7 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
   return new Promise(resolve => {
     let done = false, output = '';
     let child: ReturnType<typeof spawnTool>;
-    try { child = spawnTool(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return resolve('unknown'); }
+    try { child = spawnTool(command, args, { env: launchEnv, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return resolve('unknown'); }
     const finish = (value: Authentication) => {
       if (done) return; done = true; clearTimeout(timer); resolve(value);
     };
@@ -97,7 +98,7 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
     child.stdout?.setEncoding('utf8'); child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', chunk => { output = (output + chunk).slice(-16_384); });
     child.stderr?.on('data', chunk => { output = (output + chunk).slice(-16_384); });
-    child.on('error', () => finish('unknown'));
+    child.on('error', () => finish(installedProvider(command, launchEnv) ? 'unknown' : 'not-installed'));
     child.on('close', code => {
       if (agent === 'claude') {
         try {
@@ -105,11 +106,18 @@ export async function reportedAuthentication(agent: CodingAgent, command: string
           if (typeof value.loggedIn === 'boolean') return finish(value.loggedIn ? 'signed-in' : 'signed-out');
         } catch { /* an old CLI can only provide unknown status */ }
       }
-      if (agent === 'codex') return finish(code === 0 ? 'signed-in' : /not logged|not signed/i.test(output) ? 'signed-out' : 'unknown');
+      if (agent === 'codex') return finish(codexAuthentication(code, output));
       // `agy login --status` exits 0 when signed in and 1 otherwise; anything else is its own failure.
       if (agent === 'antigravity') return finish(code === 0 ? 'signed-in' : code === 1 ? 'signed-out' : 'unknown');
       if (/not logged|not signed|unauthenticated/i.test(output)) return finish('signed-out');
       finish(code === 0 && /logged in|authenticated|signed in/i.test(output) ? 'signed-in' : 'unknown');
     });
   });
+}
+
+/** Codex writes login status on stderr. A wrapper can exit successfully while reporting no login. */
+function codexAuthentication(code: number | null, output: string): Authentication {
+  if (/missing optional dependency @openai\/codex(?:-[a-z0-9-]+)?\b/i.test(output)) return 'not-installed';
+  if (/^\s*not (?:logged|signed) in\b/im.test(output)) return 'signed-out';
+  return code === 0 && /^\s*logged in using \S/im.test(output) ? 'signed-in' : 'unknown';
 }
