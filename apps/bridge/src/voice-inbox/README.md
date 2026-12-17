@@ -48,6 +48,13 @@ that opening was read: the recording is kept as `skipped`, its summary and the r
 It is checked again for six hours, so a phrase misheard and corrected in the recorder still counts.
 The phrase is cut out before reading, so it never becomes a card or a quote.
 
+After the phrase the person said these are tasks, so free wording counts too (`extraction/loose.ts`): an
+agent named anywhere ("для агента Клода", "Привет, Клауд!") takes the commands the same voice says next,
+and an imperative anywhere in a sentence, "давай ты …" or an infinitive is a command, unless it is a
+purpose ("чтобы проверить"), negated, after a past-tense verb or a withdrawal. A line that stops
+mid-sentence goes on in the next one. Such a card carries `loose_wording`, so it needs review: the
+person confirms the text before it can run. Without the phrase only "Agent, do this" counts, as before.
+
 ## Not yet
 
 No source is wired into the monitor and no device can list cards yet. The PLAUD importer

@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { prepareRecording, type Segment } from '../..';
+import { scanTranscript } from '../scan';
+import { settings } from '../../store/tests/fixture';
+import { OWNER, policy, segment } from './fixtures';
+
+/** Synthetic lines in the free style people use after the start phrase; no real recording. */
+const loose = (...lines: Segment[]) => scanTranscript(lines, policy, { loose: true });
+const brief = (lines: Segment[]) => loose(...lines).map(item => [item.kind, item.agentKey, item.issues, item.after]);
+
+const spokenFreely = () => [segment('Это запись для агента Клода.', OWNER, 1), segment('Давай ты перепроверишь, например,', OWNER, 5),
+  segment('и для Крабрикса обнови README. Что-то такое сделай.', OWNER, 9)];
+
+test('after the start phrase an agent named anywhere takes the commands that follow, and a broken line is joined', () => {
+  const found = loose(...spokenFreely());
+  assert.deepEqual(found.map(item => [item.kind, item.agentKey, item.spokenAgent, item.issues]),
+    [['new', 'claude', 'Клода', ['loose_wording']]]);
+  assert.equal(found[0]!.request, 'Давай ты перепроверишь, например, и для Крабрикса обнови README. Что-то такое сделай.');
+  assert.equal(found[0]!.segmentIds.length, 2);
+  const restricted = loose(segment('Это для агента Клода.', OWNER, 1), segment('Давай ты перепроверишь, например,', OWNER, 5),
+    segment('и для Крабрикса обнови README, файлы не меняй.', OWNER, 9));
+  assert.deepEqual([restricted[0]!.request, restricted[0]!.constraints.map(item => item.tag)],
+    ['Давай ты перепроверишь, например, и для Крабрикса обнови README, файлы не меняй.', ['no_edit']],
+    'a restriction in the line that goes on keeps the line too');
+});
+
+test('an infinitive is a command, but not a purpose, a wish already past, a negation or a refusal', () => {
+  const found = loose(segment('Привет, Клауд! Это проба, чтобы проверить, как работает Клод.', OWNER, 1),
+    segment('Для моего приложения отправить отчёт и сгенерировать картинку с котиком.', OWNER, 8));
+  assert.deepEqual(found.map(item => [item.agentKey, item.request]),
+    [['claude', 'Для моего приложения отправить отчёт и сгенерировать картинку с котиком.']]);
+  for (const said of ['Я хотел обновить README.', 'Файлы не менять.', 'Не надо ничего менять.', 'Чтобы проверить сборку.',
+    'Опять память кончилась.', 'Хорошо, а что по срокам?']) {
+    assert.deepEqual(loose(segment(said)), [], said);
+  }
+  assert.equal(loose(segment('Чтобы не ломать сборку, обновить зависимости.')).length, 1, 'the purpose stays in its clause');
+});
+
+test('the agent carries over only in the same voice; with none named the card waits for one', () => {
+  assert.deepEqual(brief([segment('Обнови README для Крабрикса.')]), [['new', null, ['loose_wording'], []]]);
+  assert.deepEqual(brief([segment('Это для Кодекса.', 'Speaker 2', 1), segment('Обнови README.', OWNER, 5)]),
+    [['new', null, ['loose_wording'], []]]);
+  assert.deepEqual(brief([segment('Кодекс, обнови README.', OWNER, 1), segment('Потом добавь тесты.', OWNER, 30)]),
+    [['new', 'codex', [], []], ['new', 'codex', ['loose_wording'], [0]]], 'a strict address names the agent too');
+  assert.deepEqual(brief([segment('Это всё для ГрантТапа.', OWNER, 1), segment('Обнови README.', OWNER, 5)]),
+    [['new', null, ['loose_wording'], []]], 'GrantTap itself is no agent to carry over');
+});
+
+test('without the start phrase free wording stays conversation, as before', () => {
+  assert.deepEqual(scanTranscript(spokenFreely(), policy), []);
+});
+
+test('a recording that opens with the start phrase turns free wording into a card to review before it can run', () => {
+  const transcript = [segment('Задачи для агентов.', OWNER, 0), segment('Это для агента Клода.', OWNER, 2),
+    segment('Для Крабрикса обнови README, файлы не меняй.', OWNER, 6)];
+  const { fold } = prepareRecording({ note: null, transcriptComplete: true, transcript }, settings);
+  assert.deepEqual(fold.drafts.map(draft => [draft.state, draft.agentKey, draft.route.projectId, draft.reasons,
+    draft.constraints.map(item => item.tag)]), [['needs_review', 'claude', 'p_crabrix', ['loose_wording'], ['no_edit']]]);
+  const plain = prepareRecording({ note: null, transcriptComplete: true, transcript: transcript.slice(1) }, settings);
+  assert.deepEqual(plain.fold.drafts, [], 'the same words without the phrase make no card');
+});

@@ -19,9 +19,11 @@ export type VoiceInboxSettings = { speakers: SpeakerPolicy; routing: RoutingCont
 
 /**
  * One recording from material to routed drafts, without any side effect: no file is written, nothing is
- * sent. A start phrase in the opening is cut out first. The importer stores the result; the dry run prints it.
+ * sent. A start phrase in the opening is cut out first, and then commands said freely count too. The importer
+ * stores the result; the dry run prints it.
  */
 export function prepareRecording(material: RecordingMaterial, settings: VoiceInboxSettings): { reading: Reading; fold: RoutedFold } {
-  const reading = readRecording(withoutStartPhrase(material, settings.startPhrases ?? DEFAULT_START_PHRASES), settings.speakers);
+  const heard = withoutStartPhrase(material, settings.startPhrases ?? DEFAULT_START_PHRASES);
+  const reading = readRecording(heard.material, settings.speakers, { loose: heard.opened });
   return { reading, fold: routeFold(foldDrafts(reading), settings.routing) };
 }

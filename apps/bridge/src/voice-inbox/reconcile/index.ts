@@ -15,7 +15,8 @@ export type ReadingMode = 'full' | 'transcript' | 'note' | 'none';
 /** `ownerHeard`: some segment carries the person's own voice profile, so unlabelled voices are someone else. */
 export type Reading = { mode: ReadingMode; blockError?: BlockError; findings: Finding[]; ownerHeard: boolean };
 
-export function readRecording(material: RecordingMaterial, policy: SpeakerPolicy): Reading {
+/** `loose`: the recording opened with the start phrase, so commands said freely are read too. */
+export function readRecording(material: RecordingMaterial, policy: SpeakerPolicy, options: { loose?: boolean } = {}): Reading {
   const block = material.note === null ? null : readTaskBlock(material.note);
   const events = block?.status === 'ok' ? block.events : null;
   const segments = material.transcript && material.transcript.length > 0 ? material.transcript : null;
@@ -23,7 +24,7 @@ export function readRecording(material: RecordingMaterial, policy: SpeakerPolicy
   const failed = block?.status === 'error' ? { blockError: block.error } : {};
   const ownerHeard = segments?.some(segment => speakerStatus(segment.speaker, policy) === 'owner') ?? false;
   if (mode === 'none') return { mode, findings: [], ownerHeard, ...failed };
-  const findings = reconcile(events, segments ? scanTranscript(segments, policy) : [], segments, policy);
+  const findings = reconcile(events, segments ? scanTranscript(segments, policy, options) : [], segments, policy);
   if (segments && !material.transcriptComplete) for (const finding of findings) finding.issues.push('transcript_incomplete');
   return { mode, findings, ownerHeard, ...failed };
 }

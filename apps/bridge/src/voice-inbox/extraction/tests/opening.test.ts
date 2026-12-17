@@ -47,11 +47,11 @@ test('a phrase too short to tell from ordinary speech is refused', () => {
 test('the phrase is a switch, not a request: it is cut out of the opening before the recording is read', () => {
   const material = (...lines: ReturnType<typeof segment>[]) => ({ note: null, transcriptComplete: true, transcript: lines });
   const mixed = withoutStartPhrase(material(segment('ГрантТап, задачи. Кодекс, обнови README.', OWNER, 1)), PHRASES);
-  assert.deepEqual(mixed.transcript!.map(line => line.text), ['Кодекс, обнови README.']);
+  assert.deepEqual([mixed.opened, mixed.material.transcript!.map(line => line.text)], [true, ['Кодекс, обнови README.']]);
   const alone = withoutStartPhrase(material(segment('Гранд тэп, задачи!', OWNER, 1), request()), PHRASES);
-  assert.deepEqual(alone.transcript!.map(line => line.text), ['Кодекс, для Крабрикса обнови README.']);
+  assert.deepEqual(alone.material.transcript!.map(line => line.text), ['Кодекс, для Крабрикса обнови README.']);
   const untouched = material(segment('Давайте начнём.', OWNER, 1), request());
-  assert.equal(withoutStartPhrase(untouched, PHRASES), untouched);
+  assert.deepEqual(withoutStartPhrase(untouched, PHRASES), { material: untouched, opened: false });
   for (const said of ['Грант тап, задачи.', 'GrantTap, tasks.', 'ГрантТап, задачи.']) {
     const { fold } = prepareRecording(material(segment(said, OWNER, 1), request()), settings);
     assert.deepEqual(fold.drafts.map(draft => draft.agentKey), ['codex'], said);
