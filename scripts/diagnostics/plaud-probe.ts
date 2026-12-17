@@ -17,12 +17,12 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
+import { loopback, signInProvider } from '../../apps/bridge/src/voice-inbox/source/plaud/oauth';
+import { memorySecretStore } from '../../apps/bridge/src/voice-inbox/source/plaud/secrets';
 import { capabilityMatrix, readOnlyTool, shapeOf, type ToolSummary } from '../../apps/bridge/src/voice-inbox/source/plaud/shape';
 
 const args = process.argv.slice(2);
@@ -33,53 +33,13 @@ if (!out) { process.stderr.write('Usage: plaud-probe.ts --out <empty folder> [--
 mkdirSync(resolve(out), { recursive: true });
 if (readdirSync(resolve(out)).length > 0) { process.stderr.write('The --out folder must be empty.\n'); process.exit(2); }
 
-/** Waits for the browser to come back to the loopback port with a code for the state this run made. */
-function loopback(state: string): Promise<{ redirect: string; code: Promise<string>; close: () => void }> {
-  return new Promise(started => {
-    let settle: (code: string) => void, fail: (error: Error) => void;
-    const code = new Promise<string>((ok, no) => { settle = ok; fail = no; });
-    const http: Server = createServer((request, response) => {
-      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname !== '/callback') { response.writeHead(404).end(); return; }
-      const ok = url.searchParams.get('state') === state && url.searchParams.get('code');
-      response.writeHead(ok ? 200 : 400, { 'content-type': 'text/plain; charset=utf-8' })
-        .end(ok ? 'GrantTap: PLAUD sign-in received. You can close this tab.' : 'GrantTap: this sign-in was not for this probe.');
-      if (ok) settle(url.searchParams.get('code')!);
-      else fail(new Error(`PLAUD sign-in did not complete: ${url.searchParams.get('error') ?? 'wrong state'}`));
-    });
-    http.listen(0, '127.0.0.1', () => {
-      const port = (http.address() as { port: number }).port;
-      started({ redirect: `http://127.0.0.1:${port}/callback`, code, close: () => http.close() });
-    });
-  });
-}
-
-function provider(redirect: string, state: string): OAuthClientProvider {
-  let client: OAuthClientInformationMixed | undefined, tokens: OAuthTokens | undefined, verifier = '';
-  return {
-    get redirectUrl() { return redirect; },
-    get clientMetadata() {
-      return { client_name: 'GrantTap Voice Inbox (probe)', redirect_uris: [redirect], token_endpoint_auth_method: 'none',
-        grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] };
-    },
-    state: () => state,
-    clientInformation: () => client,
-    saveClientInformation: info => { client = info; },
-    tokens: () => tokens,
-    saveTokens: next => { tokens = next; },
-    saveCodeVerifier: next => { verifier = next; },
-    codeVerifier: () => verifier,
-    redirectToAuthorization: url => {
-      process.stderr.write(`Sign in to PLAUD in the browser. If it did not open, visit:\n${url.href}\n`);
-      if (process.platform === 'darwin') spawn('open', [url.href], { stdio: 'ignore', detached: true }).unref();
-    },
-  };
-}
-
 async function connect(): Promise<Client> {
   const state = randomBytes(16).toString('hex');
   const callback = await loopback(state);
-  const auth = provider(callback.redirect, state);
+  const auth = signInProvider(memorySecretStore(), { redirect: callback.redirect, state, open: url => {
+    process.stderr.write(`Sign in to PLAUD in the browser. If it did not open, visit:\n${url.href}\n`);
+    if (process.platform === 'darwin') spawn('open', [url.href], { stdio: 'ignore', detached: true }).unref();
+  } });
   const client = new Client({ name: 'granttap-voice-inbox-probe', version: '0' });
   // The first transport keeps the resource metadata and scope the server named in its 401; finish there.
   const first = new StreamableHTTPClientTransport(server, { authProvider: auth });

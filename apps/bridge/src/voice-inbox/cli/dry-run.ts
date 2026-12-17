@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CodingAgent } from '../../../../../packages/protocol/schema';
 import { composeText } from '../drafts';
-import { prepareRecording, type RoutedDraft, type Segment } from '..';
+import { prepareRecording, type RoutedDraft, type Segment, type VoiceInboxSettings } from '..';
 import type { Reading } from '../reconcile';
 
 /**
@@ -36,7 +36,7 @@ function segments(value: unknown): Segment[] | null {
     ...(line.startMs !== undefined ? { startMs: line.startMs } : line.start !== undefined ? { startMs: Math.round(line.start * 1000) } : {}) }));
 }
 
-const PROVIDERS: Record<string, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', grok: 'Grok', antigravity: 'Antigravity' };
+export const PROVIDERS: Record<string, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', grok: 'Grok', antigravity: 'Antigravity' };
 const STATES: Record<string, string> = { ready: 'Ready', needs_selection: 'Needs a choice', needs_review: 'Needs review',
   blocked: 'Blocked', cancelled: 'Withdrawn', suggestion: 'Suggestion', knowledge: 'Knowledge' };
 const ROLES = { request: 'Heard', amend: 'Changed', cancel: 'Withdrawn' } as const;
@@ -72,14 +72,19 @@ function card(draft: RoutedDraft, index: number, all: RoutedDraft[], names: Map<
   return lines;
 }
 
-export function dryRun(input: DryRunInput): DryRunReport {
-  const settings = Settings.safeParse(input.settings ?? {});
+/** Voice Inbox settings from a JSON file's value: owner voice names, Projects, aliases and available agents. */
+export function readSettings(value: unknown): VoiceInboxSettings & { projects: Array<{ id: string; name: string }> } {
+  const settings = Settings.safeParse(value ?? {});
   if (!settings.success) throw new DryRunInputError('the settings must name ownerLabels, projects, aliases and available agents');
+  return { speakers: { ownerLabels: settings.data.ownerLabels }, routing: settings.data, projects: settings.data.projects };
+}
+
+export function dryRun(input: DryRunInput): DryRunReport {
+  const settings = readSettings(input.settings);
   const transcript = segments(input.transcript);
   if (transcript === null && input.note === null) throw new DryRunInputError('give a transcript or a note');
-  const { reading: read, fold } = prepareRecording({ note: input.note, transcript, transcriptComplete: true },
-    { speakers: { ownerLabels: settings.data.ownerLabels }, routing: settings.data });
-  const names = new Map(settings.data.projects.map(project => [project.id, project.name]));
+  const { reading: read, fold } = prepareRecording({ note: input.note, transcript, transcriptComplete: true }, settings);
+  const names = new Map(settings.projects.map(project => [project.id, project.name]));
   const lines = ['Voice Inbox dry run: nothing is saved or sent.', reading(read),
     `Owner voice heard: ${read.ownerHeard ? 'yes' : 'no'}`, ''];
   fold.drafts.forEach((draft, index) => lines.push(...card(draft, index, fold.drafts, names), ''));

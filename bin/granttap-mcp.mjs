@@ -82,6 +82,8 @@ if (command === "mcp") {
   entry = join(root, "apps", "mcp", "src", "bin", "authorize.ts");
 } else if (command === "internal" && argument === "voice-dry-run") {
   entry = join(root, "apps", "bridge", "src", "bin", "runtime", "voice-dry-run.ts");
+} else if (command === "internal" && argument === "voice-plaud") {
+  entry = join(root, "apps", "bridge", "src", "bin", "runtime", "voice-plaud.ts");
 } else if (command === "internal" && argument === "monitor") {
   entry = join(root, "apps", "bridge", "src", "bin", "runtime", "monitor.ts");
 } else if (command === "internal" && argument === "hook" && [
@@ -134,7 +136,8 @@ if (!preflight || !loader) {
 // The child runs in the package root, so file paths are resolved against the caller's folder first.
 const callerPath = (args) => args.map((value, index) => ["--transcript", "--note", "--settings"].includes(args[index - 1])
   ? resolve(process.cwd(), value) : value);
-const forwardedArgs = command === "internal" && argument === "voice-dry-run" ? callerPath(commandArgs.slice(1))
+const forwardedArgs = command === "internal" && ["voice-dry-run", "voice-plaud"].includes(argument)
+  ? callerPath(commandArgs.slice(1))
   : ["connect", "status", "reset", "mesh", "setup", "restrictions", "phone", "sign-in"].includes(command)
     ? (command === "mesh" || command === "restrictions" ? commandArgs.slice(1) : commandArgs)
     : [];

@@ -1,9 +1,26 @@
 # PLAUD source
 
-`shape.ts` describes an MCP answer by shape alone; `scripts/diagnostics/plaud-probe.ts` uses it to
-record what the PLAUD MCP server offers. `tests/fixtures` holds what a live run on 2026-12-17 returned
-(server 0.3.14): the tool catalog, condensed, and one answer of each tool, as field names and kinds
-only. The importer that turns this into a `RecordingSource` is not written yet.
+`importer.ts` is PLAUD as a `RecordingSource`; `connection.ts` calls the MCP tools under the stored
+sign-in, `oauth.ts` signs in, and `secrets.ts` keeps the sign-in in the macOS Keychain. `shape.ts`
+describes an MCP answer by shape alone; `scripts/diagnostics/plaud-probe.ts` uses it to record what the
+server offers. `tests/fixtures` holds what a live run on 2026-12-17 returned (server 0.3.14): the tool
+catalog, condensed, and one answer of each tool, as field names and kinds only.
+
+## How the importer reads
+
+- Listing reads every page of the last 15 days (`date_from`, at most 10 pages of 50) and sorts by
+  recording time itself, so it does not depend on the order PLAUD returns pages in. Recordings made
+  before the source was connected are only listed for review.
+- A recording's note is the newest one carrying the task block, else the newest with any text; the
+  transcript is every page of the `transaction` block (at most 200), incomplete when PLAUD says so or
+  the cap is hit. The labelled `speaker` wins over `original_speaker`.
+- Times are milliseconds when the answer says so or the values can only be milliseconds (past ten hours
+  in seconds); seconds when it says so; otherwise left out rather than guessed.
+- Only `get_current_user`, `list_files`, `get_note` and `get_transcript` are ever called. A failure
+  leaves by kind (`auth`, `forbidden`, `rate_limited`, `server`, `network`); a background pass that would
+  need a new sign-in never opens a browser and reports `auth`, so the owner reconnects.
+- The sign-in (client registration and tokens) is one Keychain secret, written in base64 chunks through
+  `security -i` on stdin, never in a process argument or a file.
 
 ## Seen live
 

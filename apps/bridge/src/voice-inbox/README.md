@@ -41,8 +41,8 @@ review and never turned into tasks.
 
 ## Not yet
 
-No source is wired into the monitor and no device can list cards yet. The PLAUD MCP tools were
-checked live (`source/plaud/README.md`); the importer that reads them is next. The messages devices
+No source is wired into the monitor and no device can list cards yet. The PLAUD importer
+(`source/plaud/README.md`) runs from the command below on a Mac. The messages devices
 will use are in `packages/protocol/voice-inbox`.
 
 ## Trying it offline
@@ -54,5 +54,13 @@ granttap internal voice-dry-run --transcript meeting.json --owner "My voice" [--
 
 The transcript is a list of `{speaker, start, text}` lines (start in seconds); settings may name
 `projects`, `aliases` and `available` agents. It prints the cards the recording would make.
+
+```
+granttap internal voice-plaud connect | sync | status | disconnect
+  [--owner "My voice"]... [--settings settings.json] [--show]
+```
+
+`connect` signs in to PLAUD in the browser; `sync` runs one pass into the sealed store (the first one
+only records what already exists); `status` lists recordings and cards, with their text on `--show`.
 
 License: first-party code is under the GrantTap Commercial Source License in the repository LICENSE.
