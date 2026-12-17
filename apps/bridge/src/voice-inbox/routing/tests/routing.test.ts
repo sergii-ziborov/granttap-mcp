@@ -79,3 +79,21 @@ test('unresolved routes leave a draft waiting for a choice, and a continuation a
   assert.deepEqual(routed.drafts.map(draft => [draft.state, draft.reasons]), [
     ['needs_selection', ['agent_unresolved']], ['needs_selection', ['task_selection']]]);
 });
+
+test('a Project name misheard by one letter is a guess the person checks; an exact name always wins', () => {
+  const project = (request: string, spokenProject: string | null = null) => resolveProject({ spokenProject, request }, projects);
+  assert.deepEqual(project('и для Кабрикса обнови README'), { status: 'resolved', projectId: 'p_crabrix', via: 'near' });
+  assert.deepEqual(project('проверь сборку Gopherforce'), { status: 'resolved', projectId: 'p_gopher', via: 'near' });
+  assert.deepEqual(project('обнови план', 'Крабрик'), { status: 'resolved', projectId: 'p_crabrix', via: 'near' });
+  assert.deepEqual(project('сравни Кабрикс и Свиплам'), { status: 'unresolved', reason: 'project_ambiguous',
+    candidates: ['p_crabrix', 'p_sweep'] });
+  assert.deepEqual(project('для Крабрикса, не для Свиплама'), { status: 'resolved', projectId: 'p_crabrix', via: 'request' });
+  for (const far of ['план для Клина', 'обнови Кабриолет', 'сделай как в Gopherforce']) {
+    assert.equal(project(far).status, 'unresolved', far);
+  }
+  const fold = foldDrafts(readRecording({ note: null, transcriptComplete: true,
+    transcript: [segment('Кодекс, для Кабрикса обнови README.')] }, policy));
+  const routed = routeFold(fold, { aliases: [], available, projects });
+  assert.deepEqual(routed.drafts.map(draft => [draft.route.projectId, draft.route.projectVia, draft.state, draft.reasons]),
+    [['p_crabrix', 'near', 'needs_review', ['project_guessed']]]);
+});

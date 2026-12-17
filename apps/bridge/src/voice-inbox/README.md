@@ -18,7 +18,9 @@ claim of that block against the transcript, works out the agent and the Project,
    another voice, and requests to change policy, pairing or access, are excluded, never queued.
 3. `routing/` resolves the agent (an explicit choice, a Project alias, an alias, then Claude, Codex,
    Cursor or Grok by name) and the Project. GPT is never guessed; Gemini and Qwen are never mapped to
-   another provider. What it cannot settle stays for the owner to choose.
+   another provider. A Project name misheard by one letter ("Кабрикса" for "Крабрикс", names of six
+   letters or more) is taken as a guess, `project_guessed`, which the owner checks; an exact name always
+   wins. What it cannot settle stays for the owner to choose.
 
 A draft is `ready`, `waiting` for an earlier step, `needs_selection`, `needs_review`, `blocked`,
 `cancelled`, a `suggestion` or `knowledge`. Only a ready card can run.

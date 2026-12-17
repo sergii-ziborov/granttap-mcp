@@ -32,3 +32,27 @@ export function isName(spoken: string, name: string): boolean {
   const said = words(spoken), wanted = words(name);
   return said.length === wanted.length && findName(said, wanted).length === 1;
 }
+
+/** At most one letter wrong, missing or extra. */
+function oneEditApart(left: string, right: string): boolean {
+  if (Math.abs(left.length - right.length) > 1) return false;
+  let at = 0, other = 0, edits = 0;
+  while (at < left.length && other < right.length) {
+    if (left[at] === right[other]) { at += 1; other += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (left.length >= right.length) at += 1;
+    if (left.length <= right.length) other += 1;
+  }
+  return edits + (left.length - at) + (right.length - other) <= 1;
+}
+
+/**
+ * `spoken`, or it without one case ending, is the one-word `name` with one letter misheard ("Кабрикса" for
+ * "Крабрикс"). Names under six letters are too short to guess.
+ */
+export function nearWord(spoken: string, name: string): boolean {
+  if (name.length < 6) return false;
+  const stems = [spoken, ...[...ENDINGS].filter(ending => spoken.endsWith(ending)).map(ending => spoken.slice(0, -ending.length))];
+  return stems.some(stem => oneEditApart(stem, name));
+}

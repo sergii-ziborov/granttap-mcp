@@ -9,7 +9,7 @@ export { resolveProject, type ProjectEntry, type ProjectResolution } from './pro
 
 /** Where a draft would go. Absent fields are still to be chosen; nothing here is permission to run. */
 export type Route = Partial<Omit<AgentChoice, 'via'>> & { agentVia?: AgentChoice['via'];
-  projectId?: string; projectVia?: 'explicit' | 'spoken' | 'request' | 'dependency'; projectCandidates?: string[] };
+  projectId?: string; projectVia?: 'explicit' | 'spoken' | 'request' | 'near' | 'dependency'; projectCandidates?: string[] };
 export type RoutedDraft = VoiceDraft & { route: Route };
 export type RoutedFold = { drafts: RoutedDraft[]; excluded: Exclusion[] };
 
@@ -31,7 +31,10 @@ function routeOne(draft: VoiceDraft, context: RoutingContext, routed: Map<string
   const project = resolveProject({ spokenProject: draft.spokenProject, request: draft.request,
     ...(choice?.projectId === undefined ? {} : { explicit: choice.projectId }) }, context.projects);
   const inherited = new Set(draft.after.map(key => routed.get(key)?.route.projectId));
-  if (project.status === 'resolved') next.route = { projectId: project.projectId, projectVia: project.via };
+  if (project.status === 'resolved') {
+    next.route = { projectId: project.projectId, projectVia: project.via };
+    if (project.via === 'near' && draft.kind !== 'remember' && draft.kind !== 'suggest') next.reasons.push('project_guessed');
+  }
   else if (draft.after.length > 0 && inherited.size === 1 && [...inherited][0] !== undefined) {
     next.route = { projectId: [...inherited][0]!, projectVia: 'dependency' };
   } else {
