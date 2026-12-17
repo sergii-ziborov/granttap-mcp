@@ -17,8 +17,8 @@ catalog, condensed, and one answer of each tool, as field names and kinds only.
 - A recording's note is the newest one carrying the task block, else the newest with any text; the
   transcript is every page of the `transaction` block (at most 200), incomplete when PLAUD says so or
   the cap is hit. The labelled `speaker` wins over `original_speaker`.
-- Times are milliseconds when the answer says so or the values can only be milliseconds (past ten hours
-  in seconds); seconds when it says so; otherwise left out rather than guessed.
+- Times are milliseconds: a live 24-second recording ended its last line at 21870. The answer's
+  `source.range.unit` (`items`) describes the page range, not time.
 - Only `get_current_user`, `list_files`, `get_note` and `get_transcript` are ever called. A failure
   leaves by kind (`auth`, `forbidden`, `rate_limited`, `server`, `network`); a background pass that would
   need a new sign-in never opens a browser and reports `auth`, so the owner reconnects.
@@ -37,6 +37,8 @@ catalog, condensed, and one answer of each tool, as field names and kinds only.
   nothing new, as `sync/poller.ts` already does.
 - `get_note`: every exposed note, each with its kind, tab name, title, body (`data_content`),
   `processing_state` and `version_ms`. A recording can have several: the task block is looked for in each.
+- Recordings made on the device reach the MCP listing only after the device syncs: two test recordings
+  appeared about 15 and 60 minutes after they were made.
 - `get_transcript`: the `transaction` block by default (`transaction_polish` is the cleaned one), a page
   of segments at a time with `next_cursor`, `complete`, `total` and a `content_fingerprint`. A segment
   has `segment_uid`, `speaker` (the labelled name), `original_speaker`, `start_time`, `end_time` and
@@ -48,8 +50,7 @@ catalog, condensed, and one answer of each tool, as field names and kinds only.
 
 ## Still open
 
-- The unit of `start_time` and `end_time`, and the values of the processing states: the next probe run
-  records them (`source.range.unit` and the state fields keep short vocabulary values).
+- The values of the processing states (`processing_status` read `unknown` on finished recordings).
 - Whether a note keeps the template's markers and JSON intact, with several summaries, a request after
   the first minute, a correction at the end and a regenerated summary. This needs the template set up
   in PLAUD and test recordings.

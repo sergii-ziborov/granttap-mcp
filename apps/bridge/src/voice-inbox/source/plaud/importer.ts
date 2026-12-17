@@ -34,7 +34,6 @@ const TranscriptAnswer = z.object({
   segments: z.array(z.object({ segment_uid: text, speaker: text, original_speaker: text, start_time: z.number().nullish(),
     end_time: z.number().nullish(), content: text })),
   next_cursor: text, complete: z.boolean().nullish(),
-  source: z.object({ range: z.object({ unit: text }).nullish() }).nullish(),
 });
 
 function parse<T>(schema: z.ZodType<T>, answer: unknown): T {
@@ -73,21 +72,10 @@ async function note(call: ToolCall, id: string, signal: AbortSignal): Promise<st
   return bodies.find(body => body.includes(BEGIN_MARKER)) ?? bodies[0] ?? null;
 }
 
-const MS = new Set(['ms', 'millisecond', 'milliseconds']);
-const SECONDS = new Set(['s', 'sec', 'second', 'seconds']);
-/** Milliseconds per transcript time unit, or null when neither the answer nor the values can tell. */
-function scale(unit: string | null | undefined, segments: Array<{ end_time?: number | null }>): number | null {
-  const named = unit?.toLowerCase();
-  if (named && MS.has(named)) return 1;
-  if (named && SECONDS.has(named)) return 1000;
-  // Past ten hours in seconds, the values can only be milliseconds.
-  return segments.some(item => (item.end_time ?? 0) > 36_000) ? 1 : null;
-}
-
 async function transcript(call: ToolCall, id: string, pages: { max: number; limit: number }, signal: AbortSignal)
   : Promise<{ segments: Segment[]; complete: boolean } | null> {
   const rows: z.infer<typeof TranscriptAnswer>['segments'] = [];
-  let cursor: string | null | undefined, unit: string | null | undefined, complete = false;
+  let cursor: string | null | undefined, complete = false;
   for (let page = 0; page < pages.max; page += 1) {
     let answer: z.infer<typeof TranscriptAnswer>;
     try {
@@ -98,13 +86,12 @@ async function transcript(call: ToolCall, id: string, pages: { max: number; limi
       throw error;
     }
     rows.push(...answer.segments);
-    unit ??= answer.source?.range?.unit;
     cursor = answer.next_cursor;
     complete = !cursor && answer.complete !== false;
     if (!cursor || rows.length >= 50_000) break;
   }
-  const factor = scale(unit, rows);
-  const time = (value: number | null | undefined) => (factor === null || value === null || value === undefined ? undefined : value * factor);
+  // Milliseconds: a 24-second recording ended at 21870. `source.range.unit` describes the page range, not time.
+  const time = (value: number | null | undefined) => (value === null || value === undefined || value < 0 ? undefined : value);
   const segments = rows.filter(row => row.content?.trim()).map((row, index): Segment => {
     const startMs = time(row.start_time), endMs = time(row.end_time);
     return { id: row.segment_uid || `p${index}`, speaker: row.speaker?.trim() || row.original_speaker?.trim() || null,

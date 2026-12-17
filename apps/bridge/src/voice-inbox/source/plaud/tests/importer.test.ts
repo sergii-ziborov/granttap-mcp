@@ -88,15 +88,16 @@ test('a recording\'s material is the newest note with a task block and every tra
   assert.ok(calls.every(([name]) => name !== 'get_file'), 'the tool that hands out audio links is never called');
 });
 
-test('times follow the stated unit, are left out when the unit cannot be known, and a short read is incomplete', async () => {
-  const seconds = fake({ get_note: () => ({ notes: [] }),
-    get_transcript: transcriptPages([[segment('u1', 'A', 12, 'Раз.')]], { unit: 'seconds' }) });
-  const inSeconds = await plaudSource(seconds.call, { clock: () => NOW }).material('r', signal);
-  assert.equal(inSeconds.status === 'ready' && inSeconds.material.transcript![0]!.startMs, 12_000);
-  const unknown = fake({ get_note: () => ({ notes: [] }), get_transcript: transcriptPages([[segment('u1', 'A', 12, 'Раз.')]], { complete: false }) });
-  const read = await plaudSource(unknown.call, { clock: () => NOW }).material('r', signal);
-  assert.ok(read.status === 'ready' && !('startMs' in read.material.transcript![0]!));
-  assert.equal(read.status === 'ready' && read.material.transcriptComplete, false);
+test('times are milliseconds whatever the page range unit says, as a live short recording showed; a short read is incomplete',
+  async () => {
+  const items = fake({ get_note: () => ({ notes: [] }),
+    get_transcript: transcriptPages([[segment('u1', 'A', 310, 'Раз.'), { ...segment('u2', 'A', 0, 'Два.'), start_time: null }]],
+      { unit: 'items', complete: false }) });
+  const read = await plaudSource(items.call, { clock: () => NOW }).material('r', signal);
+  assert.ok(read.status === 'ready');
+  if (read.status !== 'ready') return;
+  assert.deepEqual(read.material.transcript!.map(line => [line.startMs, line.endMs]), [[310, 3_310], [undefined, 3_000]]);
+  assert.equal(read.material.transcriptComplete, false);
   const capped = fake({ get_note: () => ({ notes: [] }),
     get_transcript: transcriptPages([[segment('u1', 'A', 50_000, 'Раз.')], [segment('u2', 'A', 60_000, 'Два.')]]) });
   const short = await plaudSource(capped.call, { clock: () => NOW, maxTranscriptPages: 1 }).material('r', signal);
@@ -117,7 +118,7 @@ test('nothing ready yet is pending; a failed note read keeps the transcript; tra
 
 test('the opening is one short transcript page without the note; nothing heard yet is pending', async () => {
   const { call, calls } = fake({ get_transcript: transcriptPages([[segment('u1', 'Мой голос', 1_000, 'ГрантТап, задачи.')],
-    [segment('u2', 'Мой голос', 5_000, 'Кодекс, обнови README.')]], { unit: 'ms' }) });
+    [segment('u2', 'Мой голос', 5_000, 'Кодекс, обнови README.')]]) });
   const opening = await plaudSource(call, { clock: () => NOW }).opening('rec-1', signal);
   assert.deepEqual(opening, { status: 'ready', complete: false,
     segments: [{ id: 'u1', speaker: 'Мой голос', startMs: 1_000, endMs: 4_000, text: 'ГрантТап, задачи.' }] });
