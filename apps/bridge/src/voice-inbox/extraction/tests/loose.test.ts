@@ -37,6 +37,21 @@ test('an infinitive is a command, but not a purpose, a wish already past, a nega
   assert.equal(loose(segment('Чтобы не ломать сборку, обновить зависимости.')).length, 1, 'the purpose stays in its clause');
 });
 
+test('a question about what to do and a bare "давай" are said around a task, not part of it', () => {
+  const found = loose(segment('Короче, это для агента Клода. Что нужно сделать? Нужно в Крабриксе обновить README. Давай.', OWNER, 1));
+  assert.deepEqual(found.map(item => [item.agentKey, item.request]), [['claude', 'Нужно в Крабриксе обновить README.']]);
+  const addressed = loose(segment('Клод, обнови README. Ну что, давай. Файлы не меняй.', OWNER, 1));
+  assert.deepEqual(addressed.map(item => [item.request, item.constraints.map(constraint => constraint.tag)]),
+    [['обнови README.', ['no_edit']]], 'the aside neither joins the request nor ends it');
+  assert.equal(scanTranscript([segment('Кодекс, обнови README. Давай, спасибо!')], policy)[0]!.request, 'обнови README.',
+    'the same holds without the start phrase');
+  for (const said of ['Что нужно сделать?', 'Что будем делать дальше?', 'Давай.', 'Ну всё, поехали.']) {
+    assert.deepEqual(loose(segment(said)), [], said);
+  }
+  assert.deepEqual(loose(segment('Это для Клода. Как ускорить сборку?')).map(item => item.request), ['Как ускорить сборку?'],
+    'a question that names the work is still a task');
+});
+
 test('the agent carries over only in the same voice; with none named the card waits for one', () => {
   assert.deepEqual(brief([segment('Обнови README для Крабрикса.')]), [['new', null, ['loose_wording'], []]]);
   assert.deepEqual(brief([segment('Это для Кодекса.', 'Speaker 2', 1), segment('Обнови README.', OWNER, 5)]),

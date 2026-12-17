@@ -1,8 +1,8 @@
 import { speakerStatus, type Segment, type SpeakerPolicy, type SpeakerStatus } from '../material';
 import type { EventKind } from '../reconcile/block';
 import { findAddress, handover, namedAgent, quotedRanges } from './address';
-import { CANCEL, CANCEL_LEAD, CONSTRAINTS, type ConstraintTag, DEPENDENCY, END_OF_TASK, KINDS, LEAD_INS, POLICY, SUGGEST,
-  type AgentKey } from './lexicon';
+import { CANCEL, CANCEL_LEAD, CONSTRAINTS, type ConstraintTag, DEPENDENCY, END_OF_TASK, isAside, KINDS, LEAD_INS, POLICY,
+  SUGGEST, type AgentKey } from './lexicon';
 import { looseCommand, unterminated } from './loose';
 import { fold, sentences, tokens, type Sentence, type Token } from './text';
 
@@ -108,6 +108,7 @@ function followUp(scan: Scan, place: Place, folded: string): boolean {
     scan.open = null;
     return true;
   }
+  if (isAside(folded)) return true;
   if (goesOn || (found.length === 0 && place.index === open.segmentIndex)) target.request = `${target.request} ${place.sentence.text}`;
   else if (found.length === 0) return false;
   for (const item of found) if (!target.constraints.some(known => known.tag === item.tag)) target.constraints.push(item);
@@ -127,7 +128,7 @@ function namedCancel(scan: Scan, place: Place, key: AgentKey, spoken: string): v
 function looseRequest(scan: Scan, place: Place, list: Token[], folded: string): boolean {
   const quoted = (token: Token) => place.quotes.some(([from, to]) => place.sentence.start + token.start > from
     && place.sentence.start + token.start < to);
-  if (!scan.loose || CANCEL.test(folded) || !looseCommand(list, quoted)) return false;
+  if (!scan.loose || CANCEL.test(folded) || isAside(folded) || !looseCommand(list, quoted)) return false;
   const topic = scan.topic?.speaker === place.segment.speaker ? scan.topic : null;
   request(scan, place, list, { key: topic?.key ?? null, spoken: topic?.spoken ?? null, next: 0 }, ['loose_wording']);
   return true;

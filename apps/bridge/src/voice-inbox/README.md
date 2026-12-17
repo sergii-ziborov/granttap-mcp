@@ -56,6 +56,8 @@ and an imperative anywhere in a sentence, "давай ты …" or an infinitive
 purpose ("чтобы проверить"), negated, after a past-tense verb or a withdrawal. A line that stops
 mid-sentence goes on in the next one. Such a card carries `loose_wording`, so it needs review: the
 person confirms the text before it can run. Without the phrase only "Agent, do this" counts, as before.
+In either case a sentence made only of words said around a task ("Что нужно сделать?", "Ну что, давай.",
+"Спасибо!") is no part of it: it neither joins the request nor ends it.
 
 ## Not yet
 
