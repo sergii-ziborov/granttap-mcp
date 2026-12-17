@@ -1,0 +1,49 @@
+{
+  "content": [
+    {
+      "text": "string",
+      "type": "string"
+    }
+  ],
+  "structuredContent": {
+    "availability": "string",
+    "block": "string",
+    "complete": "boolean",
+    "content_fingerprint": "string",
+    "content_id": "string<id>",
+    "content_type": "string",
+    "content_version": "string",
+    "file_id": "string<id>",
+    "limit": "integer",
+    "next_cursor": "string<id>",
+    "object_id": "string<id>",
+    "offset": "integer",
+    "processing_status": "string",
+    "returned": "integer",
+    "schema_version": "string",
+    "segments": [
+      {
+        "content": "string",
+        "end_time": "integer",
+        "original_speaker": "string",
+        "segment_uid": "string<id>",
+        "speaker": "string",
+        "start_time": "integer"
+      }
+    ],
+    "source": {
+      "content_fingerprint": "string",
+      "content_id": "string<id>",
+      "content_type": "string",
+      "content_version": "string",
+      "file_id": "string<id>",
+      "object_id": "string<id>",
+      "range": {
+        "end": "integer",
+        "start": "integer",
+        "unit": "string"
+      }
+    },
+    "total": "integer"
+  }
+}

@@ -81,17 +81,18 @@ async function connect(): Promise<Client> {
   const callback = await loopback(state);
   const auth = provider(callback.redirect, state);
   const client = new Client({ name: 'granttap-voice-inbox-probe', version: '0' });
+  // The first transport keeps the resource metadata and scope the server named in its 401; finish there.
+  const first = new StreamableHTTPClientTransport(server, { authProvider: auth });
   try {
-    await client.connect(new StreamableHTTPClientTransport(server, { authProvider: auth }));
+    await client.connect(first);
     return client;
   } catch (error) {
     if (!(error instanceof UnauthorizedError)) throw error;
   }
-  const signedIn = new StreamableHTTPClientTransport(server, { authProvider: auth });
   const code = await Promise.race([callback.code, new Promise<never>((_ok, no) =>
     setTimeout(() => no(new Error('PLAUD sign-in timed out after 10 minutes.')), 600_000).unref())]);
   callback.close();
-  await signedIn.finishAuth(code);
+  await first.finishAuth(code);
   const ready = new Client({ name: 'granttap-voice-inbox-probe', version: '0' });
   await ready.connect(new StreamableHTTPClientTransport(server, { authProvider: auth }));
   return ready;
@@ -136,7 +137,7 @@ async function sample(client: Client, catalog: ToolSummary[]): Promise<void> {
     }
   };
   const required = (tool: ToolSummary) => ((tool.inputSchema as { required?: string[] } | undefined)?.required ?? []);
-  const readable = catalog.filter(tool => readOnlyTool(tool.name));
+  const readable = catalog.filter(tool => readOnlyTool(tool.name, tool.description));
   let id: string | null = null;
   for (const tool of readable.filter(item => required(item).length === 0)) {
     const result = await call(tool.name, {});

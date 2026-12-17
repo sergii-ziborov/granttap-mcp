@@ -41,9 +41,8 @@ review and never turned into tasks.
 
 ## Not yet
 
-No source is wired into the monitor and no device can list cards yet: the PLAUD importer waits for a
-live check of its MCP tools (`source/plaud/shape.ts` describes answers by shape only, and
-`scripts/diagnostics/plaud-probe.ts` lists the tools after the owner signs in). The messages devices
+No source is wired into the monitor and no device can list cards yet. The PLAUD MCP tools were
+checked live (`source/plaud/README.md`); the importer that reads them is next. The messages devices
 will use are in `packages/protocol/voice-inbox`.
 
 ## Trying it offline

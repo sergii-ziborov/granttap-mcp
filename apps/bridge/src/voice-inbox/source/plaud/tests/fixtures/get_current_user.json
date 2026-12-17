@@ -1,0 +1,27 @@
+{
+  "content": [
+    {
+      "text": {
+        "<json>": {
+          "authorization": "string",
+          "id": "string<id>",
+          "member_id": "string",
+          "region": "string",
+          "scope": "string",
+          "workspace_id": "string",
+          "workspace_type": "string"
+        }
+      },
+      "type": "string"
+    }
+  ],
+  "structuredContent": {
+    "authorization": "string",
+    "id": "string<id>",
+    "member_id": "string",
+    "region": "string",
+    "scope": "string",
+    "workspace_id": "string",
+    "workspace_type": "string"
+  }
+}

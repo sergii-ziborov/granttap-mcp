@@ -1,0 +1,38 @@
+# PLAUD source
+
+`shape.ts` describes an MCP answer by shape alone; `scripts/diagnostics/plaud-probe.ts` uses it to
+record what the PLAUD MCP server offers. `tests/fixtures` holds what a live run on 2026-12-17 returned
+(server 0.3.14): the tool catalog, condensed, and one answer of each tool, as field names and kinds
+only. The importer that turns this into a `RecordingSource` is not written yet.
+
+## Seen live
+
+- Sign-in: the server publishes OAuth metadata, accepts dynamic client registration with a loopback
+  redirect (`127.0.0.1`, any port) and PKCE S256, with a `resource` parameter and no scope requested.
+- Tools: `get_current_user`, `list_files`, `get_file`, `get_note`, `get_transcript`, all marked
+  read-only. Data is in `structuredContent`; `content[].text` is a readable rendering of it.
+- `list_files`: pages by `page` and `page_size` (10 to 100), optional `date_from`/`date_to`
+  (`YYYY-MM-DD`, the server's time zone). Rows carry `id`, `name`, `created_at`, `start_at`, `duration`.
+  There is no total and no next marker, and pages are not a stable snapshot: read until a page brings
+  nothing new, as `sync/poller.ts` already does.
+- `get_note`: every exposed note, each with its kind, tab name, title, body (`data_content`),
+  `processing_state` and `version_ms`. A recording can have several: the task block is looked for in each.
+- `get_transcript`: the `transaction` block by default (`transaction_polish` is the cleaned one), a page
+  of segments at a time with `next_cursor`, `complete`, `total` and a `content_fingerprint`. A segment
+  has `segment_uid`, `speaker` (the labelled name), `original_speaker`, `start_time`, `end_time` and
+  `content`.
+- `get_file` hands out a signed link to the audio (`presigned_url`, valid 24 hours) and links to every
+  block. The importer never calls it; the probe no longer does either.
+- `get_current_user` returns ids, region, scope and an `authorization` field. Only a hash of the user id
+  is kept; nothing else of it is stored or logged.
+
+## Still open
+
+- The unit of `start_time` and `end_time`, and the values of the processing states: the next probe run
+  records them (`source.range.unit` and the state fields keep short vocabulary values).
+- Whether a note keeps the template's markers and JSON intact, with several summaries, a request after
+  the first minute, a correction at the end and a regenerated summary. This needs the template set up
+  in PLAUD and test recordings.
+- The order of `list_files` (newest first is assumed), rate limits, and token refresh in the background.
+
+License: first-party code is under the GrantTap Commercial Source License in the repository LICENSE.

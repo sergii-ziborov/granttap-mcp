@@ -1,0 +1,27 @@
+{
+  "content": [
+    {
+      "text": "string",
+      "type": "string"
+    }
+  ],
+  "structuredContent": {
+    "notes": [
+      {
+        "availability": "string",
+        "content_id": "string<id>",
+        "data_content": "string",
+        "data_error_code": "integer",
+        "data_id": "string<id>",
+        "data_link": "string<url>",
+        "data_path": "string",
+        "data_tab_name": "string",
+        "data_title": "string",
+        "data_type": "string",
+        "file_id": "string<id>",
+        "processing_state": "string",
+        "version_ms": "string"
+      }
+    ]
+  }
+}

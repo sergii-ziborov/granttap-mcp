@@ -1,0 +1,65 @@
+{
+  "observed": "2026-12-17",
+  "server": "https://mcp.plaud.ai",
+  "version": "0.3.14",
+  "capabilities": [
+    "tools"
+  ],
+  "tools": [
+    {
+      "name": "get_current_user",
+      "readOnlyHint": true,
+      "required": [],
+      "params": []
+    },
+    {
+      "name": "list_files",
+      "readOnlyHint": true,
+      "required": [],
+      "params": [
+        "date_from",
+        "date_to",
+        "page",
+        "page_size",
+        "query",
+        "scan_page"
+      ]
+    },
+    {
+      "name": "get_file",
+      "readOnlyHint": true,
+      "required": [
+        "file_id"
+      ],
+      "params": [
+        "file_id"
+      ]
+    },
+    {
+      "name": "get_note",
+      "readOnlyHint": true,
+      "required": [
+        "file_id"
+      ],
+      "params": [
+        "cursor",
+        "file_id",
+        "limit",
+        "note_index"
+      ]
+    },
+    {
+      "name": "get_transcript",
+      "readOnlyHint": true,
+      "required": [
+        "file_id"
+      ],
+      "params": [
+        "block",
+        "cursor",
+        "file_id",
+        "limit"
+      ]
+    }
+  ]
+}

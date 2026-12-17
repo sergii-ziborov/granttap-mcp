@@ -1,0 +1,28 @@
+{
+  "content": [
+    {
+      "text": "string",
+      "type": "string"
+    }
+  ],
+  "structuredContent": {
+    "data": [
+      {
+        "contributed_at": "null",
+        "created_at": "string<date>",
+        "duration": "integer",
+        "id": "string<id>",
+        "is_team_file": "boolean",
+        "name": [
+          "string",
+          "string<date>"
+        ],
+        "serial_number": "null",
+        "start_at": "string<date>"
+      }
+    ],
+    "page": "integer",
+    "page_size": "integer",
+    "type": "string"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "content": [
+    {
+      "text": "string",
+      "type": "string"
+    }
+  ],
+  "structuredContent": {
+    "contributed_at": "null",
+    "created_at": "string<date>",
+    "duration": "integer",
+    "id": "string<id>",
+    "is_team_file": "boolean",
+    "name": "string",
+    "note_list": [
+      {
+        "availability": "string",
+        "content_id": "string<id>",
+        "data_content": "string",
+        "data_error_code": "integer",
+        "data_id": "string<id>",
+        "data_link": "string<url>",
+        "data_path": "string",
+        "data_tab_name": "string",
+        "data_title": "string",
+        "data_type": "string",
+        "file_id": "string<id>",
+        "processing_state": "string",
+        "version_ms": "string"
+      }
+    ],
+    "presigned_url": "string<url>",
+    "serial_number": "null",
+    "source_list": [
+      {
+        "availability": "string",
+        "content_id": "string<id>",
+        "data_content": [
+          {
+            "<json>": [
+              {
+                "content": "string",
+                "end_time": "integer",
+                "original_speaker": "string",
+                "segment_uid": "string<id>",
+                "speaker": "string",
+                "start_time": "integer",
+                "topic": "string"
+              }
+            ]
+          },
+          "string<empty>"
+        ],
+        "data_id": "string<id>",
+        "data_link": "string<url>",
+        "data_path": "string",
+        "data_title": "string<empty>",
+        "data_type": "string",
+        "file_id": "string<id>",
+        "processing_state": "string",
+        "version_ms": "string"
+      }
+    ],
+    "start_at": "string<date>"
+  }
+}

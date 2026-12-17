@@ -30,7 +30,7 @@ test('a shape names fields and kinds but carries no value, count or data-like ke
 test('JSON inside MCP text content is described as its own shape, and depth is bounded', () => {
   const content = { content: [{ type: 'text', text: JSON.stringify({ transcript: [{ speaker: 'A', start: 1, text: 'secret words' }] }) }] };
   assert.deepEqual(shapeOf(content), { content: [{ text: { '<json>': { transcript: [{ speaker: 'string', start: 'integer',
-    text: 'string' }] } }, type: 'string' }] });
+    text: 'string' }] } }, type: 'string=text' }] });
   let deep: unknown = 'leaf';
   for (let index = 0; index < 20; index += 1) deep = { next: deep };
   assert.ok(JSON.stringify(shapeOf(deep)).includes('"…"'));
@@ -44,7 +44,11 @@ test('only read-only tools are called, never audio, and the matrix maps what Voi
   for (const name of ['get_audio', 'download_file', 'delete_file', 'logout', 'update_note', 'share_file', 'get_audio_url']) {
     assert.equal(readOnlyTool(name), false, name);
   }
+  assert.equal(readOnlyTool('get_file', 'Metadata and the audio download URL; presigned_url is valid 24h'), false,
+    'a tool that hands out a link to the audio is never called');
+  assert.equal(readOnlyTool('get_file', 'Metadata and an inventory of transcript blocks'), true);
   const matrix = capabilityMatrix([
+    { name: 'get_file', description: 'The record with a presigned audio download URL and its notes and transcript' },
     { name: 'list_files', description: 'List recordings with pagination', inputSchema: { properties: { cursor: {} } } },
     { name: 'get_transcript', description: 'Transcript with speakers and timestamps', inputSchema: { properties: { file_id: {} } } },
     { name: 'get_note', description: 'AI summary note of a file', inputSchema: {} },
@@ -54,4 +58,15 @@ test('only read-only tools are called, never audio, and the matrix maps what Voi
     ['list recordings', ['list_files']], ['page through recordings', ['list_files']], ['read summary', ['get_note']],
     ['read transcript', ['get_transcript']], ['speakers and times', ['get_transcript']], ['account identity', ['get_current_user']],
   ]);
+});
+
+test('a few service vocabulary fields keep a short value: units and processing states, never names or titles', () => {
+  const answer = { source: { range: { start: 0, end: 5, unit: 'ms' } }, processing_status: 'done', availability: 'available',
+    data_type: 'auto_sum_note', data_title: 'My private meeting', unit: 'Сам придумал', block: 'a free text label longer than a word',
+    segments: [{ speaker: 'Анна' }], notes: [{ processing_state: 'done' }, { processing_state: 'pending' }] };
+  assert.deepEqual(shapeOf(answer), {
+    availability: 'string=available', block: 'string', data_title: 'string', data_type: 'string=auto_sum_note',
+    notes: [{ processing_state: ['string=done', 'string=pending'] }], processing_status: 'string=done',
+    segments: [{ speaker: 'string' }], source: { range: { end: 'integer', start: 'integer', unit: 'string=ms' } }, unit: 'string',
+  });
 });
