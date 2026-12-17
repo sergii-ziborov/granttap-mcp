@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { CodingAgent } from '../../../../../packages/protocol/schema';
+import type { Effort } from '../routing';
 import { BLOCKING, SELECTION, settle } from '../drafts';
 import { payloadDigest } from './ingest';
 import { SETTLED, type Decision, type StoredDraft, type VoiceInboxState } from './records';
@@ -10,7 +11,8 @@ import { SETTLED, type Decision, type StoredDraft, type VoiceInboxState } from '
  * an accepted edit makes a new revision and digest, so a screen from before it can no longer run the card.
  */
 export type EditCommand = Pick<Decision, 'commandId' | 'draftId' | 'expectedRevision' | 'epoch' | 'peer'> & {
-  changes: { text?: string; provider?: CodingAgent; projectId?: string; confirmed?: true };
+  changes: { text?: string; provider?: CodingAgent; projectId?: string; computerId?: string; model?: string | null;
+    effort?: Effort | null; confirmed?: true };
 };
 export type EditResult = { outcome: 'accepted'; draftId: string; revision: number }
   | { outcome: 'conflict'; conflict: 'disabled' | 'epoch' | 'unknown_draft' | 'revision' | 'already_decided' | 'command_reused';
@@ -19,6 +21,7 @@ export type EditResult = { outcome: 'accepted'; draftId: string; revision: numbe
 const AGENT = new Set(['agent_unresolved', 'agent_unsupported', 'agent_unavailable', 'agents_unspecified',
   'dispatcher_needs_agent', 'agent_conflict']);
 const PROJECT = new Set(['project_unresolved', 'project_ambiguous']);
+const COMPUTER = new Set(['computer_unresolved', 'computer_ambiguous', 'computer_unbound']);
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 type EditConflict = Extract<EditResult, { outcome: 'conflict' }>['conflict'];
@@ -40,6 +43,24 @@ function apply(draft: StoredDraft, changes: EditCommand['changes'], now: number)
     delete draft.route.profile; delete draft.route.model; delete draft.route.effort;
     reasons = reasons.filter(reason => !AGENT.has(reason));
     edited.add('provider');
+  }
+  if (changes.computerId !== undefined) {
+    draft.route = { ...draft.route, computerId: changes.computerId, computerVia: 'explicit' };
+    delete draft.route.computerCandidates;
+    reasons = reasons.filter(reason => !COMPUTER.has(reason));
+    edited.add('computerId');
+  }
+  if (changes.model !== undefined) {
+    if (changes.model === null) delete draft.route.model;
+    else draft.route = { ...draft.route, model: changes.model, modelVia: 'explicit' };
+    reasons = reasons.filter(reason => reason !== 'model_unavailable');
+    edited.add('model');
+  }
+  if (changes.effort !== undefined) {
+    if (changes.effort === null) delete draft.route.effort;
+    else draft.route = { ...draft.route, effort: changes.effort };
+    reasons = reasons.filter(reason => reason !== 'effort_unavailable');
+    edited.add('effort');
   }
   if (changes.projectId !== undefined) {
     draft.route = { ...draft.route, projectId: changes.projectId, projectVia: 'explicit' };

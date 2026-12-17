@@ -27,7 +27,8 @@ const TASK_KINDS = new Set(['new', 'continue', 'research', 'remember', 'suggest'
 export const BLOCKING = new Set(['quote_not_found', 'unverified_note', 'unresolved_dependency', 'dependency_cycle',
   'dependency_cancelled', 'dependency_excluded']);
 export const SELECTION = new Set(['agent_unresolved', 'agent_unsupported', 'agent_unavailable', 'agents_unspecified',
-  'dispatcher_needs_agent', 'project_unresolved', 'project_ambiguous', 'task_selection']);
+  'dispatcher_needs_agent', 'project_unresolved', 'project_ambiguous', 'task_selection', 'computer_unresolved',
+  'computer_ambiguous', 'computer_unbound', 'model_unavailable', 'effort_unavailable']);
 const RESOLVED_HERE = new Set(['ambiguous_ref', 'unresolved_ref']);
 
 /** The state a draft's reasons leave it in. Called again whenever routing adds or clears a reason. */

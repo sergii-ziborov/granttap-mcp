@@ -12,8 +12,8 @@ const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value
 
 /** The digest of exactly what a person approves: the text, where it goes, and what it waits for. */
 export function payloadDigest(draft: Pick<StoredDraft, 'text' | 'kind' | 'route' | 'after'>): string {
-  const { provider, profile, model, effort, projectId } = draft.route;
-  return sha({ text: draft.text, kind: draft.kind, provider, profile, model, effort, projectId, after: draft.after });
+  const { provider, profile, model, effort, projectId, computerId } = draft.route;
+  return sha({ text: draft.text, kind: draft.kind, provider, profile, model, effort, projectId, computerId, after: draft.after });
 }
 
 function route(fresh: RoutedDraft): StoredRoute {

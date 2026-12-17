@@ -11,11 +11,14 @@ screen showed and carry a `commandId`: a stale screen is refused, a second devic
 same card twice, and a retried command gets the same answer. `voice.inbox.result` answers only the
 requesting device, within one relay frame. `voice.inbox.changed` tells devices to list again and
 carries ids only. `voice.source.status` reports the recording source's health without a token,
-account id or recording title.
+account id or recording title. `voice.source.manage` connects, checks, syncs, pauses or forgets the
+source; connect opens the source's page on the asking device through `signin.request`.
+`voice.inbox.settings` gives the computer the owner's routing setup: computers with their models,
+Projects with the computers they live on, voice names and start phrases. `voice.inbox.delivery`
+reports what happened to the task a device sent for a run card. The heartbeat says `voiceInbox` when a
+computer answers these messages and `voiceInboxImporter` when a source is connected there.
 
 Cards carry the exact outgoing text and short quotes, never the meeting text around them. Nothing
-here changes policy, pairing or access. The messages parse as part of `Payload`, but no computer
-answers them until the importer ships, and it will say so in its heartbeat; until then a request is
-ignored like any message this computer does not handle.
+here changes policy, pairing or access.
 
 License: first-party code is under the GrantTap Commercial Source License in the repository LICENSE.

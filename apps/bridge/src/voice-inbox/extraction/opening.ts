@@ -99,18 +99,19 @@ export function openingVerdict(segments: Segment[], complete: boolean, phrases: 
 
 /**
  * The material with the start phrase cut out of its opening, and a line left with no words dropped.
- * `opened` says the phrase was heard, so the person meant what follows as tasks.
+ * `opened` says the phrase was heard, so the person meant what follows as tasks; `opener` is the voice label
+ * of whoever said it.
  */
 export function withoutStartPhrase(material: RecordingMaterial, phrases: readonly string[])
-  : { material: RecordingMaterial; opened: boolean } {
-  if (!material.transcript || phrases.length === 0) return { material, opened: false };
+  : { material: RecordingMaterial; opened: boolean; opener: string | null } {
+  if (!material.transcript || phrases.length === 0) return { material, opened: false, opener: null };
   const cut = find(opening(material.transcript).lines, phrases);
-  if (!cut) return { material, opened: false };
+  if (!cut) return { material, opened: false, opener: null };
   const transcript = material.transcript.flatMap(line => {
     const span = cut.get(line);
     if (!span) return [line];
     const text = `${line.text.slice(0, span.start)}${line.text.slice(span.end)}`.replace(/^[\s,.:;!?—–-]+/u, '');
     return /[\p{L}\p{N}]/u.test(text) ? [{ ...line, text }] : [];
   });
-  return { material: { ...material, transcript }, opened: true };
+  return { material: { ...material, transcript }, opened: true, opener: [...cut.keys()][0]?.speaker ?? null };
 }

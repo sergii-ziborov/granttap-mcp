@@ -1,7 +1,9 @@
 import { findName, isName, nearWord, words } from './names';
 
 /** A Project the person allowed Voice Inbox to route to, with the names they say it by. */
-export type ProjectEntry = { id: string; name: string; aliases?: readonly string[] };
+export type ProjectEntry = { id: string; name: string; aliases?: readonly string[];
+  /** Computers that have a folder for this Project; absent: any. */
+  computers?: readonly string[] };
 export type ProjectResolution =
   /** `near`: a name misheard by one letter; the person checks the guess. */
   | { status: 'resolved'; projectId: string; via: 'explicit' | 'spoken' | 'request' | 'near' }

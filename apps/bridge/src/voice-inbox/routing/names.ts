@@ -8,9 +8,14 @@ export function words(text: string): string[] {
   return folded.length === 0 ? [] : folded.split(' ');
 }
 
+/** Endings that replace the last vowel of a name: "Студия" → "Студии", "Винда" → "Винде". */
+const VOWEL_SWAPS = new Set(['а', 'я', 'ы', 'и', 'е', 'у', 'ю', 'ой', 'ей', 'ою', 'ею', 'ам', 'ям', 'ах', 'ях']);
+
 /** `spoken` is `name` or `name` with one case ending; short or Latin-only names must match exactly. */
 export function sameWord(spoken: string, name: string): boolean {
   if (spoken === name) return true;
+  if (name.length >= 5 && /[ая]$/u.test(name) && spoken.startsWith(name.slice(0, -1))
+    && VOWEL_SWAPS.has(spoken.slice(name.length - 1))) return true;
   if (name.length < 4 || !spoken.startsWith(name)) return false;
   return ENDINGS.has(spoken.slice(name.length));
 }

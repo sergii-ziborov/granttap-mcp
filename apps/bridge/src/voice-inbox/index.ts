@@ -1,5 +1,5 @@
 import type { RecordingMaterial, SpeakerPolicy } from './material';
-import { foldDrafts } from './drafts';
+import { foldDrafts, settle } from './drafts';
 import { DEFAULT_START_PHRASES, withoutStartPhrase } from './extraction/opening';
 import { readRecording, type Reading } from './reconcile';
 import { routeFold, type RoutedFold, type RoutingContext } from './routing';
@@ -24,6 +24,16 @@ export type VoiceInboxSettings = { speakers: SpeakerPolicy; routing: RoutingCont
  */
 export function prepareRecording(material: RecordingMaterial, settings: VoiceInboxSettings): { reading: Reading; fold: RoutedFold } {
   const heard = withoutStartPhrase(material, settings.startPhrases ?? DEFAULT_START_PHRASES);
-  const reading = readRecording(heard.material, settings.speakers, { loose: heard.opened });
-  return { reading, fold: routeFold(foldDrafts(reading), settings.routing) };
+  // With no voice set up, whoever said the start phrase is taken as the owner, and every card says so.
+  const assumed = settings.speakers.ownerLabels.length === 0 && heard.opener !== null;
+  const speakers = assumed ? { ...settings.speakers, ownerLabels: [heard.opener!] } : settings.speakers;
+  const reading = readRecording(heard.material, speakers, { loose: heard.opened });
+  const fold = routeFold(foldDrafts(reading), settings.routing);
+  if (assumed) {
+    for (const draft of fold.drafts) {
+      draft.reasons.push('owner_assumed');
+      draft.state = settle(draft);
+    }
+  }
+  return { reading, fold };
 }

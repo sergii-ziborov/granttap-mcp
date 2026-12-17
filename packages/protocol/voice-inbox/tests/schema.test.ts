@@ -28,6 +28,7 @@ test('requests are strict and every change names the revision, epoch and digest 
   assert.equal(VoiceInboxEdit.safeParse({ ...edit, changes: {} }).success, false, 'an edit changes something');
   assert.equal(VoiceInboxEdit.safeParse({ ...edit, changes: { provider: 'gemini' } }).success, false);
   assert.equal(VoiceInboxEdit.safeParse({ ...edit, changes: { policy: 'auto' } }).success, false, 'voice never edits policy');
+  assert.equal(VoiceInboxEdit.safeParse({ ...edit, changes: { computerId: 'mbp', model: null, effort: 'max' } }).success, true);
 });
 
 test('a card carries the exact outgoing text and its evidence, bounded', () => {
@@ -36,6 +37,10 @@ test('a card carries the exact outgoing text and its evidence, bounded', () => {
   assert.equal(VoiceCard.safeParse({ ...card, id: 'draft-1' }).success, false);
   assert.equal(VoiceCard.safeParse({ ...card, evidence: Array(21).fill(card.evidence[0]) }).success, false);
   assert.equal(VoiceCard.safeParse({ ...card, transcript: 'whole meeting' }).success, false, 'no meeting text beyond quotes');
+  const routed = { ...card, computerId: 'mac-studio', model: 'claude-opus-5-5[1m]', effort: 'high' };
+  assert.equal(VoiceCard.parse(routed).model, 'claude-opus-5-5[1m]');
+  assert.equal(VoiceCard.safeParse({ ...routed, model: 'opus; rm -rf' }).success, false, 'a model is an id, not text');
+  assert.equal(VoiceCard.safeParse({ ...routed, effort: 'extreme' }).success, false);
 });
 
 test('results answer one request, cannot repeat a card and stay within one relay frame', () => {

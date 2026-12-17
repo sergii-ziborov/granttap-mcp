@@ -95,3 +95,18 @@ test('edits are compare-and-swap commands: stale, foreign, settled and reused on
   state.source!.enabled = false;
   assert.equal(conflict(edit(state, { text: 'x' }, { commandId: 'edit-off-001' })), 'disabled');
 });
+
+test('choosing the computer, model and effort on a card clears what they left open and changes the digest', () => {
+  const state = inbox('Клод, обнови README для Крабрикса.');
+  const draft = state.drafts[0]!;
+  draft.reasons = ['computer_ambiguous', 'model_unavailable', 'effort_unavailable'];
+  draft.route = { ...draft.route, computerCandidates: ['mac-studio', 'mbp'] };
+  const before = draft.payloadDigest;
+  assert.equal(edit(state, { computerId: 'mbp', model: 'claude-sonnet-5-5', effort: 'high' }).outcome, 'accepted');
+  const after = state.drafts[0]!;
+  assert.deepEqual([after.route.computerId, after.route.computerVia, after.route.computerCandidates, after.route.model,
+    after.route.effort, after.reasons, after.state], ['mbp', 'explicit', undefined, 'claude-sonnet-5-5', 'high', [], 'ready']);
+  assert.notEqual(after.payloadDigest, before);
+  assert.equal(edit(state, { model: null, effort: null }, { commandId: 'edit-phone-02' }).outcome, 'accepted');
+  assert.deepEqual([state.drafts[0]!.route.model, state.drafts[0]!.route.effort], [undefined, undefined], 'null clears them');
+});

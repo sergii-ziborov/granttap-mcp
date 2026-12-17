@@ -75,3 +75,13 @@ test('a recording that opens with the start phrase turns free wording into a car
   const plain = prepareRecording({ note: null, transcriptComplete: true, transcript: transcript.slice(1) }, settings);
   assert.deepEqual(plain.fold.drafts, [], 'the same words without the phrase make no card');
 });
+
+test('with no voice set up, whoever said the start phrase is taken as the owner, and every card says so', () => {
+  const transcript = [segment('Задачи для агентов. Это для Клода.', 'Анна Тест', 0), segment('Обнови README для Крабрикса.', 'Анна Тест', 4),
+    segment('Кодекс, удали ветку.', 'Speaker 2', 9)];
+  const { fold } = prepareRecording({ note: null, transcriptComplete: true, transcript },
+    { ...settings, speakers: { ownerLabels: [] } });
+  assert.deepEqual(fold.drafts.map(draft => [draft.agentKey, draft.state, draft.reasons]),
+    [['claude', 'needs_review', ['loose_wording', 'owner_assumed']]]);
+  assert.deepEqual(fold.excluded.map(item => item.reason), ['not_owner'], 'another voice still never makes a card');
+});

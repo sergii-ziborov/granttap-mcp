@@ -17,8 +17,8 @@ import { TaskQueueReorder, TaskQueueReorderResult } from "./task-dispatch/reorde
 export * from "./task-dispatch/reorder";
 import { TaskQueueEdit, TaskQueueEditResult } from "./task-dispatch/edit";
 export * from "./task-dispatch/edit";
-import { VoiceInboxChanged, VoiceInboxDecide, VoiceInboxDetail, VoiceInboxEdit, VoiceInboxList, VoiceInboxResult,
-  VoiceSourceStatus } from "./voice-inbox";
+import { VoiceInboxChanged, VoiceInboxDecide, VoiceInboxDelivery, VoiceInboxDetail, VoiceInboxEdit, VoiceInboxList,
+  VoiceInboxResult, VoiceInboxSettingsSet, VoiceSourceManage, VoiceSourceStatus } from "./voice-inbox";
 export * from "./voice-inbox";
 import { SessionImageQuery, SessionImageChunk } from './messages/session-images';
 import { SessionPulses, SessionPulsesSubscription } from './messages/live-map';
@@ -167,6 +167,10 @@ export const MachineHeartbeat = z.object({
   meshChatMove: z.boolean().optional(),
   /** Lists the repositories in a chat's folder with no Mesh, and makes one for a move that names it (`mesh.chat.folders`). */
   meshChatFolders: z.boolean().optional(),
+  /** Can read a recording source into Voice Inbox cards and answers `voice.*`. */
+  voiceInbox: z.boolean().optional(),
+  /** A recording source is connected here: this computer is the owner's Voice Inbox. */
+  voiceInboxImporter: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -185,6 +189,9 @@ export const Payload = z.union([
   VoiceInboxResult,
   VoiceInboxChanged,
   VoiceSourceStatus,
+  VoiceSourceManage,
+  VoiceInboxSettingsSet,
+  VoiceInboxDelivery,
   DeviceManagementRequest,
   DeviceManagementResult,
   ApprovalRequest,

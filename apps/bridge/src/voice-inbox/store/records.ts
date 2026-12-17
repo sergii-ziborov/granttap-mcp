@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CodingAgent } from '../../../../../packages/protocol/schema';
+import { CodingAgent, VoiceInboxSettings } from '../../../../../packages/protocol/schema';
 
 /**
  * What the chosen importer keeps for one GrantTap account and one recording source. Meeting text
@@ -41,7 +41,8 @@ const Evidence = z.object({ role: z.enum(['request', 'amend', 'cancel']), quote:
 export const Route = z.object({ provider: CodingAgent.optional(), profile: z.string().max(120).optional(),
   model: z.string().max(120).optional(), effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional(),
   agentVia: z.string().max(40).optional(), projectId: id.optional(), projectVia: z.string().max(40).optional(),
-  projectCandidates: z.array(id).max(20).optional() }).strict();
+  projectCandidates: z.array(id).max(20).optional(), computerId: id.optional(), computerVia: z.string().max(40).optional(),
+  computerCandidates: z.array(id).max(20).optional(), modelVia: z.string().max(40).optional() }).strict();
 export type StoredRoute = z.infer<typeof Route>;
 
 export const DRAFT_STATES = ['ready', 'waiting', 'needs_selection', 'needs_review', 'blocked', 'cancelled', 'suggestion',
@@ -85,6 +86,8 @@ export type Outbox = z.infer<typeof Outbox>;
 export const VoiceInboxState = z.object({
   version: z.literal(1), source: Source.nullable(), recordings: z.array(Recording).max(5_000),
   drafts: z.array(StoredDraft).max(5_000), decisions: z.array(Decision).max(10_000), outbox: z.array(Outbox).max(5_000),
+  /** What the owner set up on their device for routing; absent until a device sends it. */
+  settings: VoiceInboxSettings.optional(),
 }).strict();
 export type VoiceInboxState = z.infer<typeof VoiceInboxState>;
 
