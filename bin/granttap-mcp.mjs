@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { selectedRuntime, runtimeVersion, rollbackRuntime } from "../apps/bridge/src/runtime-updates/selection.mjs";
 import { superviseRuntime } from "../apps/bridge/src/runtime-updates/supervision.mjs";
 import { createRequire } from "node:module";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { isSupportedNode, minimumNodeVersion } from "../apps/bridge/src/config/runtime/node-requirement.mjs";
@@ -80,6 +80,8 @@ if (command === "mcp") {
   entry = join(root, "apps", "mcp", "src", "bin", "serve.ts");
 } else if (command === "internal" && argument === "authorize") {
   entry = join(root, "apps", "mcp", "src", "bin", "authorize.ts");
+} else if (command === "internal" && argument === "voice-dry-run") {
+  entry = join(root, "apps", "bridge", "src", "bin", "runtime", "voice-dry-run.ts");
 } else if (command === "internal" && argument === "monitor") {
   entry = join(root, "apps", "bridge", "src", "bin", "runtime", "monitor.ts");
 } else if (command === "internal" && argument === "hook" && [
@@ -129,9 +131,13 @@ if (!preflight || !loader) {
   process.exit(1);
 }
 
-const forwardedArgs = ["connect", "status", "reset", "mesh", "setup", "restrictions", "phone", "sign-in"].includes(command)
-  ? (command === "mesh" || command === "restrictions" ? commandArgs.slice(1) : commandArgs)
-  : [];
+// The child runs in the package root, so file paths are resolved against the caller's folder first.
+const callerPath = (args) => args.map((value, index) => ["--transcript", "--note", "--settings"].includes(args[index - 1])
+  ? resolve(process.cwd(), value) : value);
+const forwardedArgs = command === "internal" && argument === "voice-dry-run" ? callerPath(commandArgs.slice(1))
+  : ["connect", "status", "reset", "mesh", "setup", "restrictions", "phone", "sign-in"].includes(command)
+    ? (command === "mesh" || command === "restrictions" ? commandArgs.slice(1) : commandArgs)
+    : [];
 const background = command === "internal" && ["monitor", "serve"].includes(argument);
 const child = spawn(
   process.execPath,

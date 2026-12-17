@@ -1,0 +1,152 @@
+import { speakerStatus, type Segment, type SpeakerPolicy, type SpeakerStatus } from '../material';
+import type { EventKind } from '../reconcile/block';
+import { findAddress, handover, namedAgent, quotedRanges, type Address } from './address';
+import { CANCEL, CANCEL_LEAD, CONSTRAINTS, type ConstraintTag, DEPENDENCY, END_OF_TASK, KINDS, LEAD_INS, POLICY, SUGGEST,
+  type AgentKey } from './lexicon';
+import { fold, sentences, tokens, type Sentence, type Token } from './text';
+
+export type Constraint = { tag: ConstraintTag; text: string };
+export type ScanKind = EventKind | 'refused';
+
+/**
+ * A request, correction or withdrawal heard in the transcript itself, independently of what the summary
+ * model claimed. `ref` and `after` are ordinals of earlier candidates in the same scan.
+ */
+export type ScanCandidate = {
+  ordinal: number; kind: ScanKind; segmentIds: string[];
+  span: { segmentId: string; start: number; end: number };
+  speaker: SpeakerStatus; speakerLabel: string | null; startMs?: number;
+  agentKey: AgentKey | null; spokenAgent: string | null;
+  request: string; quote: string; constraints: Constraint[];
+  ref: number | null; after: number[]; issues: string[];
+};
+
+type Place = { segment: Segment; index: number; status: SpeakerStatus; sentence: Sentence; quotes: Array<[number, number]> };
+type Scan = { found: ScanCandidate[]; open: { candidate: ScanCandidate; segmentIndex: number } | null };
+
+const TASKS = new Set<ScanKind>(['new', 'continue', 'research', 'remember', 'suggest']);
+const STOP = new Set(['таки', 'всетаки', 'лучше', 'вместо', 'instead', 'rather', 'задачу', 'задача', 'задачи',
+  'task', 'надо', 'нужно', 'пусть', 'потом', 'after', 'then', 'that', 'this', 'отмени', 'cancel', 'give']);
+
+function stems(text: string): Set<string> {
+  return new Set(fold(text).text.split(' ').filter(word => word.length >= 4 && !STOP.has(word))
+    .map(word => word.slice(0, 5)));
+}
+
+/** Clause of the sentence around source offset `at`: the words a constraint is shown with. */
+function clauseAt(text: string, at: number): string {
+  const start = Math.max(text.lastIndexOf(',', at - 1), text.lastIndexOf(':', at - 1)) + 1;
+  const comma = text.indexOf(',', at);
+  return text.slice(start, comma === -1 ? text.length : comma).trim().replace(/[.!?…;]+$/u, '');
+}
+
+export function constraintsIn(text: string): Constraint[] {
+  const folded = fold(text), hits: Array<{ at: number; tag: ConstraintTag }> = [];
+  for (const [tag, pattern] of CONSTRAINTS) {
+    const match = pattern.exec(folded.text);
+    if (match && !hits.some(hit => hit.tag === tag)) hits.push({ at: match.index + match[1]!.length, tag });
+  }
+  return hits.sort((a, b) => a.at - b.at)
+    .map(hit => ({ tag: hit.tag, text: clauseAt(text, folded.origin[hit.at] ?? 0) }));
+}
+
+function candidate(scan: Scan, place: Place, fields: Partial<ScanCandidate> & Pick<ScanCandidate, 'kind'>): ScanCandidate {
+  const { segment, sentence } = place;
+  const made: ScanCandidate = { ordinal: scan.found.length, segmentIds: [segment.id],
+    span: { segmentId: segment.id, start: sentence.start, end: sentence.end },
+    speaker: place.status, speakerLabel: segment.speaker, ...(segment.startMs === undefined ? {} : { startMs: segment.startMs }),
+    agentKey: null, spokenAgent: null, request: sentence.text, quote: sentence.text, constraints: [],
+    ref: null, after: [], issues: [], ...fields };
+  scan.found.push(made);
+  return made;
+}
+
+/** The one earlier request a correction is about: the only one, or the only one sharing its words. */
+function reference(scan: Scan, place: Place, key: AgentKey | null): { ref: number | null; issues: string[] } {
+  const withdrawn = new Set(scan.found.filter(item => item.kind === 'cancel').map(item => item.ref));
+  const holder = new Map<number, AgentKey | null>();
+  for (const item of scan.found) {
+    if (TASKS.has(item.kind)) holder.set(item.ordinal, item.agentKey);
+    else if (item.kind === 'amend' && item.ref !== null) holder.set(item.ref, item.agentKey);
+  }
+  const open = scan.found.filter(item => TASKS.has(item.kind) && !withdrawn.has(item.ordinal)
+    && item.speakerLabel === place.segment.speaker && (key === null || holder.get(item.ordinal) === key));
+  if (open.length === 0) return { ref: null, issues: ['unresolved_ref'] };
+  if (open.length === 1) return { ref: open[0]!.ordinal, issues: [] };
+  const words = stems(place.sentence.text);
+  const sharing = open.filter(item => [...stems(item.request)].some(stem => words.has(stem)));
+  return sharing.length === 1 ? { ref: sharing[0]!.ordinal, issues: [] } : { ref: null, issues: ['ambiguous_ref'] };
+}
+
+function request(scan: Scan, place: Place, list: Token[], address: Address): void {
+  const text = place.sentence.text, from = list[address.next]?.start ?? text.length;
+  const remainder = text.slice(from).replace(/^[\s,:;—–-]+/u, '');
+  const folded = fold(remainder).text.split(' ').filter((word, index, all) =>
+    !all.slice(0, index + 1).every(lead => LEAD_INS.has(lead))).join(' ');
+  const kind = POLICY.test(fold(text).text) ? 'refused' : KINDS.find(([, pattern]) => pattern.test(folded))?.[0] ?? 'new';
+  const prior = [...scan.found].reverse().find(item => ['new', 'continue', 'research'].includes(item.kind)
+    && item.speakerLabel === place.segment.speaker);
+  const after = prior && address.key !== 'both' && kind !== 'refused' && DEPENDENCY.test(folded) ? [prior.ordinal] : [];
+  const made = candidate(scan, place, { kind, agentKey: address.key, spokenAgent: address.spoken, request: remainder,
+    constraints: kind === 'refused' ? [] : constraintsIn(remainder), after });
+  scan.open = kind === 'refused' ? null : { candidate: made, segmentIndex: place.index };
+}
+
+function followUp(scan: Scan, place: Place, folded: string): boolean {
+  const open = scan.open;
+  if (!open || open.candidate.speakerLabel !== place.segment.speaker || place.index > open.segmentIndex + 1) return false;
+  const found = constraintsIn(place.sentence.text);
+  const target = open.candidate;
+  if (found.length > 0) {
+    for (const item of found) if (!target.constraints.some(known => known.tag === item.tag)) target.constraints.push(item);
+  } else if (CANCEL.test(folded)) {
+    candidate(scan, place, { kind: 'cancel', ref: target.ordinal });
+    scan.open = null;
+    return true;
+  } else if (place.index === open.segmentIndex) {
+    target.request = `${target.request} ${place.sentence.text}`;
+  } else return false;
+  if (!target.segmentIds.includes(place.segment.id)) target.segmentIds.push(place.segment.id);
+  open.segmentIndex = place.index;
+  return true;
+}
+
+/** "Кодексу задачу отмени" / "Клод, отмени это": a withdrawal that names whose request it withdraws. */
+function namedCancel(scan: Scan, place: Place, key: AgentKey, spoken: string): void {
+  const { ref, issues } = reference(scan, place, key);
+  if (ref !== null) candidate(scan, place, { kind: 'cancel', agentKey: key, spokenAgent: spoken, request: '', ref, issues });
+  scan.open = null;
+}
+
+function sentenceIn(scan: Scan, place: Place): void {
+  const list = tokens(place.sentence.text), folded = fold(place.sentence.text).text;
+  const offset = place.sentence.start;
+  if (END_OF_TASK.test(folded)) { scan.open = null; return; }
+  const address = findAddress(list, place.quotes, offset);
+  const rest = address ? fold(list.slice(address.next).map(token => token.raw).join(' ')).text : '';
+  if (address && CANCEL_LEAD.test(rest)) return namedCancel(scan, place, address.key, address.spoken);
+  const named = !address && CANCEL.test(folded) ? namedAgent(list, place.quotes, offset) : null;
+  if (named) return namedCancel(scan, place, named.key, named.spoken);
+  const handed = address || CANCEL.test(folded) ? null : handover(list, folded, place.quotes, offset);
+  if (handed) {
+    const { ref, issues } = reference(scan, place, null);
+    candidate(scan, place, { kind: 'amend', agentKey: handed.key, spokenAgent: handed.spoken, request: '', ref, issues });
+    scan.open = null;
+  } else if (address) request(scan, place, list, address);
+  else if (SUGGEST.test(folded) && namedAgent(list, place.quotes, offset)) {
+    const suggested = namedAgent(list, place.quotes, offset)!;
+    candidate(scan, place, { kind: 'suggest', agentKey: suggested.key, spokenAgent: suggested.spoken });
+    scan.open = null;
+  } else if (!followUp(scan, place, folded)) scan.open = null;
+}
+
+/** Every request, handover, withdrawal and suggestion in the transcript, in the order spoken. */
+export function scanTranscript(segments: readonly Segment[], policy: SpeakerPolicy): ScanCandidate[] {
+  const scan: Scan = { found: [], open: null };
+  segments.forEach((segment, index) => {
+    if (scan.open && scan.open.candidate.speakerLabel !== segment.speaker) scan.open = null;
+    const status = speakerStatus(segment.speaker, policy), quotes = quotedRanges(segment.text);
+    for (const sentence of sentences(segment.text)) sentenceIn(scan, { segment, index, status, sentence, quotes });
+  });
+  return scan.found;
+}

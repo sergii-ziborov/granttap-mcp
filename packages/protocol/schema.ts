@@ -17,6 +17,9 @@ import { TaskQueueReorder, TaskQueueReorderResult } from "./task-dispatch/reorde
 export * from "./task-dispatch/reorder";
 import { TaskQueueEdit, TaskQueueEditResult } from "./task-dispatch/edit";
 export * from "./task-dispatch/edit";
+import { VoiceInboxChanged, VoiceInboxDecide, VoiceInboxDetail, VoiceInboxEdit, VoiceInboxList, VoiceInboxResult,
+  VoiceSourceStatus } from "./voice-inbox";
+export * from "./voice-inbox";
 import { SessionImageQuery, SessionImageChunk } from './messages/session-images';
 import { SessionPulses, SessionPulsesSubscription } from './messages/live-map';
 export * from './messages/live-map';
@@ -175,6 +178,13 @@ export const Payload = z.union([
   TaskSchedulesResult,
   TaskAutomationsRequest,
   TaskAutomationsResult,
+  VoiceInboxList,
+  VoiceInboxDetail,
+  VoiceInboxDecide,
+  VoiceInboxEdit,
+  VoiceInboxResult,
+  VoiceInboxChanged,
+  VoiceSourceStatus,
   DeviceManagementRequest,
   DeviceManagementResult,
   ApprovalRequest,

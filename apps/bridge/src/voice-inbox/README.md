@@ -1,0 +1,59 @@
+# Voice Inbox
+
+`index.ts` is the public entry point. A recorded conversation becomes drafts for coding agents that
+the owner confirms on their devices; an agent receives only the text the owner approved. A recorder's
+summary may end with a task block between `GRANTTAP_TASKS_V1_BEGIN` and `GRANTTAP_TASKS_V1_END`
+(`template/plaud-v1.ts` is the text to paste into a PLAUD summary template). GrantTap checks every
+claim of that block against the transcript, works out the agent and the Project, and asks.
+
+## From a recording to a card
+
+`prepareRecording(material, settings)` is pure: it saves, sends and reads nothing.
+
+1. `reconcile/` reads the block (bounded: 128 KiB, 50 events, depth 6), anchors each quote in the
+   transcript and compares it with what `extraction/` heard: requests addressed to an assistant, changes
+   of recipient, withdrawals, constraints such as "do not edit", and dependencies. A recording is read
+   `full` (block and transcript), `transcript` only, `note` only (unverified), or not at all yet.
+2. `drafts/` folds requests and their corrections into drafts and groups dependent steps. Requests in
+   another voice, and requests to change policy, pairing or access, are excluded, never queued.
+3. `routing/` resolves the agent (an explicit choice, a Project alias, an alias, then Claude, Codex,
+   Cursor or Grok by name) and the Project. GPT is never guessed; Gemini and Qwen are never mapped to
+   another provider. What it cannot settle stays for the owner to choose.
+
+A draft is `ready`, `waiting` for an earlier step, `needs_selection`, `needs_review`, `blocked`,
+`cancelled`, a `suggestion` or `knowledge`. Only a ready card can run.
+
+## Store, decisions and sync
+
+`store/` keeps one sealed file per account and source (the key in the Keychain, `security` reads it from
+stdin, never from arguments). It holds drafts with short evidence quotes, decisions and an outbox,
+never meeting text. Re-reading a recording keeps card ids and revisions, keeps the owner's edits and
+never revives a decided card.
+
+`decide` and `editDraft` are compare-and-swap commands: each names the revision, epoch and digest the
+screen showed, and a repeated command gets the same answer. One Run reserves exactly one outbox
+operation; an operation that may have left before a restart becomes `unknown` and is never resent
+automatically. A claim only the summary made can run once the owner rewrote and confirmed it.
+
+`sync/` polls a `RecordingSource` (one pass at a time, on the leader only, with backoff up to 30
+minutes). Recordings that existed when the source was connected, or carry no date, are listed for
+review and never turned into tasks.
+
+## Not yet
+
+No source is wired into the monitor and no device can list cards yet: the PLAUD importer waits for a
+live check of its MCP tools (`source/plaud/shape.ts` describes answers by shape only, and
+`scripts/diagnostics/plaud-probe.ts` lists the tools after the owner signs in). The messages devices
+will use are in `packages/protocol/voice-inbox`.
+
+## Trying it offline
+
+```
+granttap internal voice-dry-run --transcript meeting.json --owner "My voice" [--note summary.txt]
+  [--settings settings.json] [--json]
+```
+
+The transcript is a list of `{speaker, start, text}` lines (start in seconds); settings may name
+`projects`, `aliases` and `available` agents. It prints the cards the recording would make.
+
+License: first-party code is under the GrantTap Commercial Source License in the repository LICENSE.
