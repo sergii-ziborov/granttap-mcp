@@ -3,6 +3,7 @@ import { CodingAgent } from '../../../../../packages/protocol/schema';
 import { composeText } from '../drafts';
 import { prepareRecording, type RoutedDraft, type Segment, type VoiceInboxSettings } from '..';
 import type { Reading } from '../reconcile';
+import { DEFAULT_START_PHRASES, openingVerdict, startPhraseProblem } from '../extraction/opening';
 
 /**
  * `granttap internal voice-dry-run`: one recording, read offline from files, shown as the cards Voice
@@ -21,6 +22,7 @@ const Settings = z.object({
     profile: z.string().optional(), model: z.string().optional(),
     effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional() })).default([]),
   available: z.array(CodingAgent).default(['claude', 'codex', 'cursor', 'grok']),
+  startPhrases: z.array(z.string().max(200)).max(20).optional(),
 });
 
 export type DryRunInput = { transcript: unknown; note: string | null; settings: unknown };
@@ -72,11 +74,22 @@ function card(draft: RoutedDraft, index: number, all: RoutedDraft[], names: Map<
   return lines;
 }
 
-/** Voice Inbox settings from a JSON file's value: owner voice names, Projects, aliases and available agents. */
+/** Voice Inbox settings from a JSON file's value: owner voice names, Projects, aliases, available agents and start phrases. */
 export function readSettings(value: unknown): VoiceInboxSettings & { projects: Array<{ id: string; name: string }> } {
   const settings = Settings.safeParse(value ?? {});
   if (!settings.success) throw new DryRunInputError('the settings must name ownerLabels, projects, aliases and available agents');
-  return { speakers: { ownerLabels: settings.data.ownerLabels }, routing: settings.data, projects: settings.data.projects };
+  const { startPhrases } = settings.data;
+  const problem = startPhrases?.map(startPhraseProblem).find(found => found !== null);
+  if (problem) throw new DryRunInputError(problem);
+  return { speakers: { ownerLabels: settings.data.ownerLabels }, routing: settings.data, projects: settings.data.projects,
+    ...(startPhrases ? { startPhrases } : {}) };
+}
+
+function opening(transcript: Segment[] | null, phrases: readonly string[]): string {
+  if (phrases.length === 0) return 'Start phrase: not required';
+  if (transcript === null) return 'Start phrase: no transcript to check yet';
+  return openingVerdict(transcript, true, phrases) === 'found' ? 'Start phrase: heard'
+    : 'Start phrase: not heard; a synced recording like this is not read';
 }
 
 export function dryRun(input: DryRunInput): DryRunReport {
@@ -93,6 +106,7 @@ export function dryRun(input: DryRunInput): DryRunReport {
   const refused = fold.excluded.length - foreign;
   if (foreign > 0) lines.push(`Not sent: ${foreign} request${foreign === 1 ? '' : 's'} in another voice.`);
   if (refused > 0) lines.push(`Refused: ${refused} request${refused === 1 ? '' : 's'} to change access.`);
+  lines.push(opening(transcript, settings.startPhrases ?? DEFAULT_START_PHRASES));
   const { findings: _findings, ...summary } = read;
   return { text: lines.join('\n').trimEnd(), json: { reading: summary,
     drafts: fold.drafts.map(draft => ({ ...draft, text: composeText(draft) })), excluded: fold.excluded } };

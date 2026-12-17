@@ -19,7 +19,17 @@ test('the dry run prints the acceptance group as the person would see it, and sa
   assert.match(report.text, /^ {3}Heard 02:00 «Клод, для Крабрикса подготовь план лаборатории по потокам, файлы не меняй\.»$/m);
   assert.match(report.text, /^ {3}Changed 05:00 «Нет, план всё-таки Кодексу\.»$/m);
   assert.match(report.text, /^Not sent: 1 request in another voice\.$/m);
+  assert.match(report.text, /^Start phrase: not heard; a synced recording like this is not read$/m);
   assert.equal(report.json.drafts.length, 2);
+});
+
+test('the dry run says whether the recording opens with the start phrase, and refuses one too short', () => {
+  const opened = [{ speaker: OWNER, start: 1, text: 'Задачи для агентов.' }, ...transcript];
+  assert.match(dryRun({ transcript: opened, note: null, settings }).text, /^Start phrase: heard$/m);
+  const own = dryRun({ transcript, note: null, settings: { ...settings, startPhrases: ['Давайте начнём'] } });
+  assert.match(own.text, /^Start phrase: heard$/m);
+  assert.match(dryRun({ transcript, note: null, settings: { ...settings, startPhrases: [] } }).text, /^Start phrase: not required$/m);
+  assert.throws(() => dryRun({ transcript, note: null, settings: { ...settings, startPhrases: ['Ок'] } }), /at least 6 letters/);
 });
 
 test('input that is not a transcript is refused with a reason, before anything is read', () => {
@@ -31,6 +41,7 @@ test('input that is not a transcript is refused with a reason, before anything i
   assert.match(noteOnly.text, /^1\. Blocked · Claude · no Project · new$/m);
   assert.match(noteOnly.text, /^ {3}Why: unverified_note, project_unresolved$/m);
   assert.match(noteOnly.text, /^ {3}Claimed ~ «Клод, проверь»$/m);
+  assert.match(noteOnly.text, /^Start phrase: no transcript to check yet$/m);
 });
 
 test('the internal command reads the files, prints the cards or JSON, and exits non-zero on bad input', t => {

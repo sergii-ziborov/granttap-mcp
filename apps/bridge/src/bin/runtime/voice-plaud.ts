@@ -14,9 +14,10 @@ import { keychainKeyStore, openVault, VaultError } from '../../voice-inbox/store
 import { createSync } from '../../voice-inbox/sync';
 
 const usage = `Usage: granttap internal voice-plaud <connect|sync|status|disconnect>
-       [--owner <voice profile name>]... [--settings <file.json>] [--show]
+       [--owner <voice profile name>]... [--start-phrase <words>]... [--settings <file.json>] [--show]
 connect     sign in to PLAUD in the browser; the sign-in is kept in the Keychain
-sync        one pass: the first records what already exists, later ones turn new recordings into cards
+sync        one pass: the first records what already exists, later ones turn new recordings that open with
+            a start phrase into cards (default phrases: "GrantTap, tasks", "Задачи для агентов" and the like)
 status      the source, recordings and cards; --show adds each card's text
 disconnect  forget the sign-in and stop reading; cards stay
 `;
@@ -28,13 +29,13 @@ function fail(message: string, code = 1): never {
 
 const args = process.argv.slice(2);
 const command = args[0];
-const owners: string[] = [];
+const owners: string[] = [], phrases: string[] = [];
 let settingsPath: string | undefined, show = false;
 for (let index = 1; index < args.length; index += 1) {
   const flag = args[index], value = args[index + 1];
   if (flag === '--show') { show = true; continue; }
-  if ((flag !== '--owner' && flag !== '--settings') || value === undefined) fail(usage, 2);
-  if (flag === '--owner') owners.push(value); else settingsPath = value;
+  if (!['--owner', '--start-phrase', '--settings'].includes(flag ?? '') || value === undefined) fail(usage, 2);
+  if (flag === '--owner') owners.push(value); else if (flag === '--start-phrase') phrases.push(value); else settingsPath = value;
   index += 1;
 }
 if (!['connect', 'sync', 'status', 'disconnect'].includes(command ?? '')) fail(usage, 2);
@@ -50,6 +51,7 @@ function settings() {
     try { value = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>; } catch { fail('The settings file could not be read.', 2); }
   }
   if (owners.length > 0) value.ownerLabels = owners;
+  if (phrases.length > 0) value.startPhrases = phrases;
   try { return readSettings(value); } catch (error) {
     if (error instanceof DryRunInputError) fail(`The settings were refused: ${error.message}.`, 2);
     throw error;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Segment } from '../../material';
 import { BEGIN_MARKER } from '../../reconcile';
-import { SourceError, type ListedRecording, type MaterialRead, type RecordingSource } from '../types';
+import { SourceError, type ListedRecording, type MaterialRead, type OpeningRead, type RecordingSource } from '../types';
 
 /**
  * PLAUD as a Voice Inbox source, over the MCP tools a live run showed (`README.md`): `list_files`,
@@ -24,6 +24,8 @@ export type PlaudSourceOptions = {
 };
 
 const PAGE_SIZE = 50;
+/** Lines read for the start phrase: well past half a minute of speech. */
+const OPENING_LIMIT = 30;
 const DAY = 86_400_000;
 const text = z.string().nullish();
 const ListAnswer = z.object({ data: z.array(z.object({ id: z.string().min(1).max(256), start_at: text, created_at: text })) });
@@ -82,14 +84,15 @@ function scale(unit: string | null | undefined, segments: Array<{ end_time?: num
   return segments.some(item => (item.end_time ?? 0) > 36_000) ? 1 : null;
 }
 
-async function transcript(call: ToolCall, id: string, options: PlaudSourceOptions, signal: AbortSignal)
+async function transcript(call: ToolCall, id: string, pages: { max: number; limit: number }, signal: AbortSignal)
   : Promise<{ segments: Segment[]; complete: boolean } | null> {
   const rows: z.infer<typeof TranscriptAnswer>['segments'] = [];
   let cursor: string | null | undefined, unit: string | null | undefined, complete = false;
-  for (let page = 0; page < (options.maxTranscriptPages ?? 200); page += 1) {
+  for (let page = 0; page < pages.max; page += 1) {
     let answer: z.infer<typeof TranscriptAnswer>;
     try {
-      answer = parse(TranscriptAnswer, await call('get_transcript', { file_id: id, limit: 500, ...(cursor ? { cursor } : {}) }, signal));
+      answer = parse(TranscriptAnswer, await call('get_transcript',
+        { file_id: id, limit: pages.limit, ...(cursor ? { cursor } : {}) }, signal));
     } catch (error) {
       if (error instanceof PlaudToolError) return null;
       throw error;
@@ -115,9 +118,14 @@ export function plaudSource(call: ToolCall, options: PlaudSourceOptions): Record
     async list(_cursor, signal) {
       return { items: await list(call, options, signal), next: null };
     },
+    async opening(id, signal): Promise<OpeningRead> {
+      const heard = await transcript(call, id, { max: 1, limit: OPENING_LIMIT }, signal);
+      if (!heard || heard.segments.length === 0) return { status: 'pending' };
+      return { status: 'ready', segments: heard.segments, complete: heard.complete };
+    },
     async material(id, signal): Promise<MaterialRead> {
       const summary = await note(call, id, signal);
-      const heard = await transcript(call, id, options, signal);
+      const heard = await transcript(call, id, { max: options.maxTranscriptPages ?? 200, limit: 500 }, signal);
       const segments = heard && heard.segments.length > 0 ? heard.segments : null;
       if (summary === null && segments === null) return { status: 'pending' };
       return { status: 'ready', material: { note: summary, transcript: segments, transcriptComplete: segments !== null && heard!.complete } };

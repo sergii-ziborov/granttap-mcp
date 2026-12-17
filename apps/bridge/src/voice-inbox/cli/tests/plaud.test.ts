@@ -34,12 +34,14 @@ test('the summary counts recordings and lists cards without their text unless as
   connectSource(state, { accountHash: 'acct-a', now: T, epoch: 'e1' });
   state.recordings.push({ fileId: 'rec-1', observedAt: T, createdAt: T, state: 'read', attempts: 0, retryAt: null, readAt: T,
     noteHash: null, transcriptHash: null, mode: 'transcript' }, { fileId: 'rec-0', observedAt: T, createdAt: T - 1, state: 'review_only',
-    attempts: 0, retryAt: null, readAt: null, noteHash: null, transcriptHash: null, mode: null, reason: 'before_connection' });
+    attempts: 0, retryAt: null, readAt: null, noteHash: null, transcriptHash: null, mode: null, reason: 'before_connection' },
+  { fileId: 'rec-2', observedAt: T, createdAt: T, state: 'skipped', attempts: 0, retryAt: T, readAt: T, noteHash: null,
+    transcriptHash: null, mode: null, reason: 'no_start_phrase' });
   ingestDrafts(state, { fileId: 'rec-1', fold: routed(acceptanceConversation()), now: T, newId: ids });
   const names = new Map([['p_crabrix', 'Crabrix']]);
   const quiet = summary(state, names, false).join('\n');
   assert.match(quiet, /PLAUD: ok/);
-  assert.match(quiet, /Recordings: 1 read, 1 review only/);
+  assert.match(quiet, /Recordings: 1 read, 1 without the start phrase, 1 review only/);
   assert.match(quiet, /ready · Codex · Crabrix · new/);
   assert.match(quiet, /waiting · Claude · Crabrix · new · after 1/);
   assert.doesNotMatch(quiet, /лаборатории/, 'no meeting words without --show');

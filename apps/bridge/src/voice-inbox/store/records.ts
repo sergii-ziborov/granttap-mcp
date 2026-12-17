@@ -26,7 +26,8 @@ export type Source = z.infer<typeof Source>;
 
 export const Recording = z.object({
   fileId: id, observedAt: time, createdAt: time.nullable(),
-  state: z.enum(['waiting', 'read', 'stalled', 'failed', 'review_only']),
+  /** `skipped`: the opening has no start phrase, so the rest is never read. */
+  state: z.enum(['waiting', 'read', 'skipped', 'stalled', 'failed', 'review_only']),
   attempts: z.number().int().nonnegative(), retryAt: time.nullable(), readAt: time.nullable(),
   noteHash: z.string().max(128).nullable(), transcriptHash: z.string().max(128).nullable(),
   mode: z.enum(['full', 'transcript', 'note', 'none']).nullable(), reason: z.string().max(80).optional(),

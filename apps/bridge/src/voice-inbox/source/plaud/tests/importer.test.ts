@@ -114,3 +114,16 @@ test('nothing ready yet is pending; a failed note read keeps the transcript; tra
   await assert.rejects(plaudSource(offline.call, { clock: () => NOW }).material('r', signal),
     (error: unknown) => error instanceof SourceError && error.kind === 'network');
 });
+
+test('the opening is one short transcript page without the note; nothing heard yet is pending', async () => {
+  const { call, calls } = fake({ get_transcript: transcriptPages([[segment('u1', 'Мой голос', 1_000, 'ГрантТап, задачи.')],
+    [segment('u2', 'Мой голос', 5_000, 'Кодекс, обнови README.')]], { unit: 'ms' }) });
+  const opening = await plaudSource(call, { clock: () => NOW }).opening('rec-1', signal);
+  assert.deepEqual(opening, { status: 'ready', complete: false,
+    segments: [{ id: 'u1', speaker: 'Мой голос', startMs: 1_000, endMs: 4_000, text: 'ГрантТап, задачи.' }] });
+  assert.deepEqual(calls, [['get_transcript', { file_id: 'rec-1', limit: 30 }]]);
+  const silent = fake({ get_transcript: transcriptPages([[]], { complete: false }) });
+  assert.deepEqual(await plaudSource(silent.call, { clock: () => NOW }).opening('r', signal), { status: 'pending' });
+  const refused = fake({ get_transcript: () => { throw new PlaudToolError(); } });
+  assert.deepEqual(await plaudSource(refused.call, { clock: () => NOW }).opening('r', signal), { status: 'pending' });
+});

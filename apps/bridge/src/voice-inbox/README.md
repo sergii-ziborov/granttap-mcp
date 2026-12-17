@@ -39,6 +39,15 @@ automatically. A claim only the summary made can run once the owner rewrote and 
 minutes). Recordings that existed when the source was connected, or carry no date, are listed for
 review and never turned into tasks.
 
+A new recording is read for tasks only when it opens with a start phrase (`extraction/opening.ts`):
+"ГрантТап, задачи", "Задачи для агентов", "GrantTap, tasks" or "Tasks for agents" by default, or the
+person's own (`startPhrases` in the settings; an empty list reads every recording). The first half
+minute after the first words is checked (the first five lines when the transcript has no times), with
+a slip of one letter in six forgiven, since speech recognition mangles names. Without the phrase only
+that opening was read: the recording is kept as `skipped`, its summary and the rest are never read.
+It is checked again for six hours, so a phrase misheard and corrected in the recorder still counts.
+The phrase is cut out before reading, so it never becomes a card or a quote.
+
 ## Not yet
 
 No source is wired into the monitor and no device can list cards yet. The PLAUD importer
@@ -53,11 +62,12 @@ granttap internal voice-dry-run --transcript meeting.json --owner "My voice" [--
 ```
 
 The transcript is a list of `{speaker, start, text}` lines (start in seconds); settings may name
-`projects`, `aliases` and `available` agents. It prints the cards the recording would make.
+`projects`, `aliases`, `available` agents and `startPhrases`. It prints the cards the recording would
+make and whether it opens with a start phrase.
 
 ```
 granttap internal voice-plaud connect | sync | status | disconnect
-  [--owner "My voice"]... [--settings settings.json] [--show]
+  [--owner "My voice"]... [--start-phrase "Задачи для агентов"]... [--settings settings.json] [--show]
 ```
 
 `connect` signs in to PLAUD in the browser; `sync` runs one pass into the sealed store (the first one

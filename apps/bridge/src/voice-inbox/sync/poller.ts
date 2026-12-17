@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { prepareRecording, type VoiceInboxSettings } from '..';
+import { DEFAULT_START_PHRASES, openingVerdict } from '../extraction/opening';
 import { fold } from '../extraction/text';
 import type { RecordingMaterial } from '../material';
-import type { ListedRecording, RecordingSource } from '../source/types';
+import type { ListedRecording, MaterialRead, RecordingSource } from '../source/types';
 import { ingestDrafts, VaultError, type Recording, type Source, type Vault, type VoiceInboxState } from '../store';
 import { failedHealth, MATERIAL_PATIENCE_MS, materialRetry } from './backoff';
 
@@ -17,7 +18,7 @@ export type SyncDeps = {
 export type SyncStatus = 'idle' | 'blocked' | 'baseline' | 'synced' | 'waiting';
 export type SyncResult = { status: SyncStatus; discovered: number; read: number };
 
-/** Recently read recordings are read again for edits for this long, at most this often. */
+/** Recently read or passed-over recordings are read again for edits for this long, at most this often. */
 const RECHECK_WINDOW_MS = 6 * 3_600_000, RECHECK_EVERY_MS = 30 * 60_000;
 
 function hash(source: Source, text: string | null): string | null {
@@ -50,8 +51,23 @@ function record(item: ListedRecording, baselineAt: number, now: number): Recordi
 
 function due(recording: Recording, now: number): boolean {
   if (recording.state === 'waiting') return (recording.retryAt ?? 0) <= now;
-  return recording.state === 'read' && recording.readAt !== null && now - recording.readAt < RECHECK_WINDOW_MS
-    && now - Math.max(recording.readAt, recording.retryAt ?? 0) >= RECHECK_EVERY_MS;
+  return (recording.state === 'read' || recording.state === 'skipped') && recording.readAt !== null
+    && now - recording.readAt < RECHECK_WINDOW_MS && now - Math.max(recording.readAt, recording.retryAt ?? 0) >= RECHECK_EVERY_MS;
+}
+
+/**
+ * The material of a recording that opens with a start phrase. A recording not read yet is first checked
+ * by its opening alone, so a meeting without the phrase is never read further.
+ */
+async function fetchMaterial(deps: SyncDeps, recording: Recording, signal: AbortSignal): Promise<MaterialRead | { status: 'skipped' }> {
+  const phrases = deps.settings().startPhrases ?? DEFAULT_START_PHRASES;
+  if (phrases.length > 0 && recording.state !== 'read') {
+    const opening = await deps.source.opening(recording.fileId, signal);
+    if (opening.status !== 'ready') return opening;
+    const verdict = openingVerdict(opening.segments, opening.complete, phrases);
+    if (verdict !== 'found') return { status: verdict === 'absent' ? 'skipped' : 'pending' };
+  }
+  return deps.source.material(recording.fileId, signal);
 }
 
 async function readMaterials(deps: SyncDeps, state: VoiceInboxState, signal: AbortSignal): Promise<number> {
@@ -59,13 +75,15 @@ async function readMaterials(deps: SyncDeps, state: VoiceInboxState, signal: Abo
   const queue = state.recordings.filter(recording => due(recording, now)).slice(0, deps.maxMaterials ?? 5);
   let read = 0;
   for (const listed of queue) {
-    const answer = await deps.source.material(listed.fileId, signal);
+    const answer = await fetchMaterial(deps, listed, signal);
     deps.vault.update(current => {
       const recording = current.recordings.find(item => item.fileId === listed.fileId)!, source = current.source!;
       if (answer.status === 'pending') {
         const stalled = now - recording.observedAt >= MATERIAL_PATIENCE_MS && recording.state === 'waiting';
         Object.assign(recording, { attempts: recording.attempts + 1, retryAt: now + materialRetry(recording.attempts + 1),
           ...(stalled ? { state: 'stalled', reason: 'material_late' } : {}) });
+      } else if (answer.status === 'skipped') {
+        Object.assign(recording, { state: 'skipped', reason: 'no_start_phrase', readAt: recording.readAt ?? now, retryAt: now });
       } else if (answer.status === 'unavailable') {
         Object.assign(recording, { state: 'failed', reason: answer.reason, retryAt: null });
       } else {
@@ -75,6 +93,7 @@ async function readMaterials(deps: SyncDeps, state: VoiceInboxState, signal: Abo
           const prepared = prepareRecording(answer.material, deps.settings());
           ingestDrafts(current, { fileId: recording.fileId, fold: prepared.fold, now });
           Object.assign(recording, { state: 'read', readAt: now, noteHash, transcriptHash, mode: prepared.reading.mode });
+          delete recording.reason;
           read += 1;
         }
         recording.retryAt = now;

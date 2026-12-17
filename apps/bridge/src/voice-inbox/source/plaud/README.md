@@ -11,6 +11,9 @@ catalog, condensed, and one answer of each tool, as field names and kinds only.
 - Listing reads every page of the last 15 days (`date_from`, at most 10 pages of 50) and sorts by
   recording time itself, so it does not depend on the order PLAUD returns pages in. Recordings made
   before the source was connected are only listed for review.
+- A new recording is first checked by its opening alone: one `get_transcript` page of 30 lines, without
+  the note. Only when it opens with a start phrase (`../../README.md`) are the note and the whole
+  transcript read; an ordinary meeting is never read further.
 - A recording's note is the newest one carrying the task block, else the newest with any text; the
   transcript is every page of the `transaction` block (at most 200), incomplete when PLAUD says so or
   the cap is hit. The labelled `speaker` wins over `original_speaker`.

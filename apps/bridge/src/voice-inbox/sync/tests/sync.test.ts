@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSync, MATERIAL_PATIENCE_MS } from '..';
 import { SourceError, type MaterialRead, type RecordingSource } from '../../source/types';
+import type { VoiceInboxSettings } from '../..';
 import { emptyState, VaultError, type Vault } from '../../store';
 import { OWNER, segment } from '../../extraction/tests/fixtures';
 import { settings } from '../../store/tests/fixture';
@@ -20,6 +21,14 @@ function fakeSource(world: World): RecordingSource {
       const items = world.files.slice(from, from + world.pageSize);
       return { items, next: from + world.pageSize < world.files.length ? String(from + world.pageSize) : null };
     },
+    async opening(id) {
+      world.calls.push(`opening:${id}`);
+      const read = world.materials.get(id) ?? { status: 'pending' };
+      if (read.status !== 'ready') return read;
+      const { transcript, transcriptComplete } = read.material;
+      return transcript ? { status: 'ready', segments: transcript.slice(0, 3), complete: transcriptComplete && transcript.length <= 3 }
+        : { status: 'pending' };
+    },
     async material(id) {
       world.calls.push(`material:${id}`);
       return world.materials.get(id) ?? { status: 'pending' };
@@ -36,19 +45,20 @@ function memoryVault(): Vault {
   } };
 }
 
-function harness(files: World['files'] = []) {
+/** Without start phrases every new recording is read; the start phrase tests pass their own. */
+function harness(files: World['files'] = [], chosen: VoiceInboxSettings = { ...settings, startPhrases: [] }) {
   const world: World = { files, materials: new Map(), calls: [], failNext: [], pageSize: 2 };
   const vault = memoryVault();
   vault.update(state => { state.source = { id: 'src', ownerAccount: 'acct', externalAccountHash: null, importer: 'mac',
     epoch: 'e1', enabled: true, baseline: null, cursor: null, lastSuccessAt: null, health: { status: 'ok', failures: 0 } };
   return { changed: true, value: 0 }; });
   let now = 1_765_000_000_000;
-  const sync = createSync({ source: fakeSource(world), vault, settings: () => settings, clock: () => now, random: () => 0.5 });
+  const sync = createSync({ source: fakeSource(world), vault, settings: () => chosen, clock: () => now, random: () => 0.5 });
   return { world, vault, sync, advance: (ms: number) => { now += ms; }, at: () => now };
 }
 
-const ready = (text: string): MaterialRead => ({ status: 'ready', material: { note: null, transcriptComplete: true,
-  transcript: [segment(text, OWNER, 30)] } });
+const ready = (text: string, ...more: string[]): MaterialRead => ({ status: 'ready', material: { note: null, transcriptComplete: true,
+  transcript: [text, ...more].map((line, index) => segment(line, OWNER, 30 + index * 5)) } });
 
 test('the first connection only records what already exists; old recordings never become tasks', async () => {
   const { world, vault, sync } = harness([{ id: 'old-3', createdAt: 3 }, { id: 'old-2', createdAt: 2 }, { id: 'old-1', createdAt: 1 }]);
@@ -134,4 +144,40 @@ test('Sync now during a pass shares it; an inbox that is off or unreadable makes
   const broken = createSync({ source: fakeSource(world), vault: unreadable, settings: () => settings, clock: () => 0 });
   const result = await broken.pass();
   assert.deepEqual([result.status, world.calls], ['blocked', []]);
+});
+
+test('only a recording that opens with the start phrase is read; a meeting is passed over after its opening', async () => {
+  const { world, vault, sync, advance, at } = harness([{ id: 'old', createdAt: 1 }], settings);
+  await sync.pass();
+  world.files.unshift({ id: 'meeting', createdAt: at() }, { id: 'tasks', createdAt: at() });
+  world.materials.set('meeting', ready('Кодекс, обнови README для Crabrix.'));
+  world.materials.set('tasks', ready('Грант тап, задачи.', 'Кодекс, обнови README для Crabrix.'));
+  world.calls.length = 0;
+  advance(MIN); await sync.pass();
+  assert.deepEqual(world.calls.filter(call => !call.startsWith('list:')), ['opening:meeting', 'opening:tasks', 'material:tasks']);
+  assert.deepEqual(vault.read().recordings.map(item => [item.fileId, item.state, item.reason ?? null]),
+    [['meeting', 'skipped', 'no_start_phrase'], ['tasks', 'read', null]]);
+  assert.deepEqual(vault.read().drafts.map(draft => [draft.fileId, draft.agentKey]), [['tasks', 'codex']]);
+});
+
+test('a phrase misheard and fixed in PLAUD within hours is picked up; an opening still being written waits', async () => {
+  const { world, vault, sync, advance, at } = harness([{ id: 'old', createdAt: 1 }], settings);
+  await sync.pass();
+  world.files.unshift({ id: 'fixed', createdAt: at() }, { id: 'long', createdAt: at() });
+  world.materials.set('fixed', ready('Гарантия, задачи.', 'Кодекс, обнови README для Crabrix.'));
+  world.materials.set('long', ready('Так.', 'Ага.', 'Ну.', 'Слышно?'));
+  advance(MIN); await sync.pass();
+  assert.deepEqual(vault.read().recordings.map(item => item.state), ['skipped', 'waiting']);
+  world.materials.set('fixed', ready('ГрантТап, задачи.', 'Кодекс, обнови README для Crabrix.'));
+  advance(10 * MIN); await sync.pass();
+  assert.equal(vault.read().recordings[0]!.state, 'skipped', 'not checked again sooner than half an hour');
+  advance(25 * MIN); await sync.pass();
+  assert.deepEqual([vault.read().recordings[0]!.state, vault.read().drafts.length], ['read', 1]);
+  world.materials.set('quiet', ready('Посмотрим цифры за неделю.'));
+  world.files.unshift({ id: 'quiet', createdAt: at() });
+  advance(MIN); await sync.pass();
+  advance(7 * 60 * MIN); await sync.pass();
+  world.calls.length = 0;
+  advance(30 * MIN); await sync.pass();
+  assert.ok(!world.calls.includes('opening:quiet'), 'after six hours a passed-over recording is not read again');
 });

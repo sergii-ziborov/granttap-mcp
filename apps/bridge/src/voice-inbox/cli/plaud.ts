@@ -26,8 +26,8 @@ export function disconnectSource(state: VoiceInboxState): boolean {
   return true;
 }
 
-const RECORDING_STATES = [['waiting', 'waiting'], ['read', 'read'], ['stalled', 'stalled'], ['failed', 'failed'],
-  ['review_only', 'review only']] as const;
+const RECORDING_STATES = [['waiting', 'waiting'], ['read', 'read'], ['skipped', 'without the start phrase'], ['stalled', 'stalled'],
+  ['failed', 'failed'], ['review_only', 'review only']] as const;
 const time = (at: number) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z');
 
 export function summary(state: VoiceInboxState, projects: Map<string, string>, show: boolean): string[] {

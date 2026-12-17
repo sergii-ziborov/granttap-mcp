@@ -1,4 +1,4 @@
-import type { RecordingMaterial } from '../material';
+import type { RecordingMaterial, Segment } from '../material';
 
 /**
  * What Voice Inbox needs from any recording source: a newest-first list and the material of one
@@ -8,11 +8,19 @@ import type { RecordingMaterial } from '../material';
 export type ListedRecording = { id: string; createdAt: number | null };
 export type RecordingPage = { items: ListedRecording[]; next: string | null };
 
+type Unavailable = { status: 'unavailable'; reason: 'no_minutes' | 'no_permission' | 'deleted' | 'unsupported' };
+
 export type MaterialRead =
   | { status: 'ready'; material: RecordingMaterial }
   /** Transcription or summary not finished yet. Never a reason to ask the source to generate again. */
   | { status: 'pending' }
-  | { status: 'unavailable'; reason: 'no_minutes' | 'no_permission' | 'deleted' | 'unsupported' };
+  | Unavailable;
+
+/** The first lines of a transcript, read to look for the start phrase; `complete` says nothing follows them. */
+export type OpeningRead =
+  | { status: 'ready'; segments: Segment[]; complete: boolean }
+  | { status: 'pending' }
+  | Unavailable;
 
 export type SourceErrorKind = 'auth' | 'forbidden' | 'rate_limited' | 'server' | 'network';
 
@@ -26,5 +34,7 @@ export class SourceError extends Error {
 export interface RecordingSource {
   /** One page, newest first; `cursor` is the previous page's `next`, null for the newest page. */
   list(cursor: string | null, signal: AbortSignal): Promise<RecordingPage>;
+  /** A cheap read of the transcript's beginning only: no summary, no further pages. */
+  opening(id: string, signal: AbortSignal): Promise<OpeningRead>;
   material(id: string, signal: AbortSignal): Promise<MaterialRead>;
 }

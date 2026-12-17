@@ -15,7 +15,7 @@ const words: Record<AgentKey, string[]> = {
   gpt: ['gpt', 'гпт', 'джипити', 'джипиті', 'chatgpt', 'чатгпт', 'сол', 'солу'],
   gemini: ['gemini', 'джемини', 'джеміні', 'гемини'],
   qwen: ['qwen', 'квен', 'квену'],
-  granttap: ['granttap', 'грантап', 'грантапу', 'грантапе', 'грантэп'],
+  granttap: ['granttap', 'грантап', 'грантапу', 'грантапе', 'грантэп', 'гранттап', 'гранттапу', 'гранттапе'],
   both: ['оба', 'обе', 'обоим', 'обидва', 'обидві', 'both'],
 };
 const phrases: Array<[string[], AgentKey]> = [
@@ -25,7 +25,7 @@ const phrases: Array<[string[], AgentKey]> = [
 const byWord = new Map(Object.entries(words).flatMap(([key, list]) => list.map(word => [word, key as AgentKey])));
 
 /** Dative forms: "to Codex", the recipient of a handed-over task rather than the one spoken to. */
-export const DATIVE = new Set(['клоду', 'кодексу', 'курсору', 'гроку', 'солу', 'квену', 'грантапу', 'обоим']);
+export const DATIVE = new Set(['клоду', 'кодексу', 'курсору', 'гроку', 'солу', 'квену', 'грантапу', 'гранттапу', 'обоим']);
 
 export function agentAt(list: readonly Token[], index: number): { key: AgentKey; length: number } | null {
   for (const [parts, key] of phrases) {
