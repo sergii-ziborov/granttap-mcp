@@ -28,6 +28,7 @@ import { teeStderrToFile } from "../../install/windows-service";
 import { startTaskDispatchMonitor } from "../../task-dispatch/worker/monitor";
 import { startTaskNetworkMonitor } from '../../task-network/runtime';
 import { startTaskAutomations } from '../../task-automations';
+import { startVoiceInboxService } from '../../voice-inbox/service';
 import { claimLinkRestart } from '../../monitor/relay-link';
 import { accountRefusalHint, startMonitorAccountRecovery } from '../../monitor/relay-link/account-phones';
 import { releaseInheritedAccountFolder } from '../../agent-accounts';
@@ -43,6 +44,7 @@ let stopEndpointPublisher = () => {};
 let stopTaskDispatch = () => {};
 let stopTaskNetwork = () => {};
 let stopTaskAutomations = () => {};
+let stopVoiceInbox = () => {};
 let stopEngineRecovery = () => {};
 let stopRuntimeUpdates = () => {};
 let stopUpdateReadiness = () => {};
@@ -84,6 +86,7 @@ try {
     isLeader: monitor.isLeader, peerAllowed: controllerPeerGate(cfg), publish: monitor.publish });
   stopTaskAutomations = startTaskAutomations({ client, isLeader: monitor.isLeader, publish: monitor.publish,
     held: () => updateDrain.holding(), track: monitor.track });
+  stopVoiceInbox = startVoiceInboxService({ client, isLeader: monitor.isLeader }).stop;
   stopEndpointPublisher = startEndpointPublisher(cfg);
   // Phones signing in with the account reach this computer while the monitor runs, whether or not a chat does.
   stopAccountRecovery = startMonitorAccountRecovery(client, () => monitor.publish());
@@ -109,6 +112,7 @@ const stop = (exitCode = 0): void => {
   stopTaskDispatch();
   stopTaskNetwork();
   stopTaskAutomations();
+  stopVoiceInbox();
   stopAccountRecovery();
   monitor.close();
   stopEndpointPublisher();

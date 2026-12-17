@@ -1,16 +1,13 @@
 #!/usr/bin/env -S npx tsx
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { configDir } from '../../config/runtime/paths';
 import { DryRunInputError, readSettings } from '../../voice-inbox/cli/dry-run';
-import { connectSource, disconnectSource, summary } from '../../voice-inbox/cli/plaud';
+import { disconnectSource, summary } from '../../voice-inbox/cli/plaud';
+import { finishConnect, localInbox, routingSettings } from '../../voice-inbox/service';
 import { plaudToolCall } from '../../voice-inbox/source/plaud/connection';
 import { plaudSource } from '../../voice-inbox/source/plaud/importer';
 import { signIn } from '../../voice-inbox/source/plaud/oauth';
-import { keychainSecretStore } from '../../voice-inbox/source/plaud/secrets';
-import { keychainKeyStore, openVault, VaultError } from '../../voice-inbox/store';
+import { VaultError } from '../../voice-inbox/store';
 import { createSync } from '../../voice-inbox/sync';
 
 const usage = `Usage: granttap internal voice-plaud <connect|sync|status|disconnect>
@@ -41,11 +38,12 @@ for (let index = 1; index < args.length; index += 1) {
 if (!['connect', 'sync', 'status', 'disconnect'].includes(command ?? '')) fail(usage, 2);
 if (process.platform !== 'darwin') fail('Voice Inbox keeps the PLAUD sign-in in the macOS Keychain; this computer has none.');
 
-const vault = openVault(join(configDir(), 'voice-inbox', 'plaud.json'), keychainKeyStore('voice-inbox-plaud'));
-const secrets = keychainSecretStore('plaud-default');
+const { vault, secrets } = localInbox();
 const signal = new AbortController().signal;
 
 function settings() {
+  // Without flags, what the owner's phone set up for this inbox.
+  if (!settingsPath && owners.length === 0 && phrases.length === 0) return routingSettings(vault.read().settings);
   let value: Record<string, unknown> = {};
   if (settingsPath) {
     try { value = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>; } catch { fail('The settings file could not be read.', 2); }
@@ -63,18 +61,8 @@ async function connect(): Promise<void> {
     process.stderr.write(`Sign in to PLAUD in the browser. If it did not open, visit:\n${url.href}\n`);
     spawn('open', [url.href], { stdio: 'ignore', detached: true }).unref();
   });
-  const tools = plaudToolCall(secrets);
-  const user = await tools.call('get_current_user', {}, signal).finally(() => tools.close()) as { id?: unknown } | undefined;
-  if (typeof user?.id !== 'string') fail('PLAUD did not say which account this is.');
-  const accountHash = createHash('sha256').update(`plaud:${user.id}`).digest('hex');
-  const outcome = vault.update(state => {
-    const result = connectSource(state, { accountHash, now: Date.now(), epoch: randomBytes(8).toString('hex') });
-    return { changed: result !== 'other_account', value: result };
-  });
-  if (outcome === 'other_account') {
-    secrets.remove();
-    fail('Another PLAUD account is connected to this inbox. Run disconnect first.');
-  }
+  const outcome = await finishConnect(localInbox(), Date.now(), signal);
+  if (outcome === 'other_account') fail('Another PLAUD account is connected to this inbox. Run disconnect first.');
   process.stdout.write(outcome === 'connected'
     ? 'PLAUD is connected. The first sync records the recordings that already exist; later ones become cards.\n'
     : 'PLAUD is connected again.\n');
@@ -97,7 +85,7 @@ try {
     process.stdout.write('PLAUD is disconnected here. Its access can also be revoked in PLAUD.\n');
   }
   if (command !== 'disconnect') {
-    const names = new Map(settingsPath ? settings().projects.map(project => [project.id, project.name]) : []);
+    const names = new Map(settings().routing.projects.map(project => [project.id, project.name] as const));
     process.stdout.write(`${summary(vault.read(), names, show).join('\n')}\n`);
   }
 } catch (error) {

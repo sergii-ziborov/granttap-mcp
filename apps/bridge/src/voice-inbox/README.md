@@ -20,7 +20,10 @@ claim of that block against the transcript, works out the agent and the Project,
    Cursor or Grok by name) and the Project. GPT is never guessed; Gemini and Qwen are never mapped to
    another provider. A Project name misheard by one letter ("Кабрикса" for "Крабрикс", names of six
    letters or more) is taken as a guess, `project_guessed`, which the owner checks; an exact name always
-   wins. What it cannot settle stays for the owner to choose.
+   wins. The computer is the one said after "на" by name, alias or kind ("на Студии", "на ноуте"), else
+   the only one with the Project's folder, else the default; a model ("в Опусе", "GPT 5.5") and an effort
+   ("с высоким effort", "на максималках") are taken only from what that computer advertises. What it
+   cannot settle stays for the owner to choose.
 
 A draft is `ready`, `waiting` for an earlier step, `needs_selection`, `needs_review`, `blocked`,
 `cancelled`, a `suggestion` or `knowledge`. Only a ready card can run.
@@ -59,11 +62,16 @@ person confirms the text before it can run. Without the phrase only "Agent, do t
 In either case a sentence made only of words said around a task ("Что нужно сделать?", "Ну что, давай.",
 "Спасибо!") is no part of it: it neither joins the request nor ends it.
 
-## Not yet
+## On the owner's devices
 
-No source is wired into the monitor and no device can list cards yet. The PLAUD importer
-(`source/plaud/README.md`) runs from the command below on a Mac. The messages devices
-will use are in `packages/protocol/voice-inbox`.
+`service/` runs in the persistent monitor, never in a session MCP server: a pass about every minute
+while PLAUD is connected on this computer, and the answers to the owner's paired devices
+(`voice.source.manage`, `voice.inbox.settings`, list, detail, decide, edit, delivery). Connect started
+on a device opens the PLAUD page there as a `signin.request`; its redirect comes back as a
+`signin.result` and is replayed to the loopback port waiting here, so tokens never leave the computer.
+The device sends the routing settings (computers, their models, Projects, voice names), runs a card
+by sending an ordinary task to the chosen computer, and reports the delivery back. With no voice set
+up, whoever said the start phrase counts as the owner and each card carries `owner_assumed`.
 
 ## Trying it offline
 

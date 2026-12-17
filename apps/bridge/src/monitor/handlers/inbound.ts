@@ -52,6 +52,7 @@ import { handleClaudeOpenQuestionReply, publishClaudeOpenQuestions, replayClaude
 import { publishedCatalog } from '../../session-catalog';
 import { handleLiveMapSubscription } from '../../live-map';
 import { handleCodeFileQuery } from '../../code-file-sections/relay';
+import { voiceInboxMessage } from '../../voice-inbox/service';
 
 export async function handleMonitorMessage(
   client: RelayClient,
@@ -193,6 +194,7 @@ function handlePeerConfiguration(client: RelayClient, payload: Payload, peerPubl
   if (payload.type === 'skill.share') return handleSkillShare(client, payload, peerPublicKey, publish);
   if (payload.type === 'mesh.chat.move') return handleMeshChatMove(client, payload, peerPublicKey, publish);
   if (payload.type === 'mesh.chat.folders') return handleMeshChatFolders(client, payload, peerPublicKey);
+  if (payload.type.startsWith('voice.') || payload.type === 'signin.result') return voiceInboxMessage(payload, peerPublicKey);
   return undefined;
 }
 

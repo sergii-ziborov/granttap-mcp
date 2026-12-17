@@ -5,7 +5,7 @@ import type { MeshStore } from "../store";
 import { computerId } from "../identity/computer";
 import { admitNewTask, ExecutionPolicyStoreError, loadExecutionPolicy } from "../runtime/execution-policy";
 import { localMeshStore } from "../local-remote/local";
-import { allowedModelIds, catalogFromEndpoint, catalogFromSessions } from "../catalog/models";
+import { allowedModelIds, catalogFromEndpoint } from "../catalog/models";
 import { scanSessionHistory, scanSessions } from "../../sessions";
 
 const DETAILS = {
@@ -112,7 +112,8 @@ export function evaluateCreateTask(input: {
     if (!resolved.ok) return resolved;
     const projectId = resolved.projectId;
     const policy = projectId ? loadExecutionPolicy(projectId) : undefined;
-    const catalog = input.agent === "antigravity" ? catalogFromEndpoint(endpoint, sessions) : catalogFromSessions(endpoint, sessions);
+    // The same models the phone was offered for this computer: its agents' own lists and the ones its chats used.
+    const catalog = catalogFromEndpoint(endpoint, sessions);
     const admitted = admitNewTask({
       policy,
       localEndpointId: endpoint,
