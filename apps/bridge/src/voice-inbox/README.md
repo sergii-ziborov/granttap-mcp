@@ -64,7 +64,12 @@ After the phrase the person said these are tasks, so free wording counts too (`e
 agent named anywhere ("для агента Клода", "Привет, Клауд!") takes the commands the same voice says next,
 and an imperative anywhere in a sentence, "давай ты …" or an infinitive is a command, unless it is a
 purpose ("чтобы проверить"), negated, after a past-tense verb or a withdrawal. A line that stops
-mid-sentence goes on in the next one. Such a card carries `loose_wording`, so it needs review: the
+mid-sentence goes on in the next one, and so does a next line that points back at the request with
+its own words ("…переотправить его"), unless it is said as the next step ("потом"). What the same voice
+said just before a request, in that line or the one before, without naming an agent or asking ("Смотри,
+у нас есть Крабрикс, и у него падает сборка"), goes into the card as its background, so the agent knows
+what it is about and the Project named there is found; it goes to that one request only. The quote
+stays the request itself. Such a card carries `loose_wording`, so it needs review: the
 person confirms the text before it can run. Without the phrase only "Agent, do this" counts, as before.
 In either case a sentence made only of words said around a task ("Что нужно сделать?", "Ну что, давай.",
 "Спасибо!") is no part of it: it neither joins the request nor ends it.

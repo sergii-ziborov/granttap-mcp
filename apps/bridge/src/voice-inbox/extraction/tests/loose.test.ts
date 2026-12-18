@@ -85,3 +85,28 @@ test('with no voice set up, whoever said the start phrase is taken as the owner,
     [['claude', 'needs_review', ['loose_wording', 'owner_assumed']]]);
   assert.deepEqual(fold.excluded.map(item => item.reason), ['not_owner'], 'another voice still never makes a card');
 });
+
+test('what the voice said just before a request goes with it, and a line that takes the request up again joins it', () => {
+  const transcript = [segment('Задача для Клода. Смотри, у нас есть Крабрикс, и у него падает сборка на втором запуске.', OWNER, 1),
+    segment('Я добавил логи, тебе нужно прочитать, почему она падает, и пересобрать проект.', OWNER, 12),
+    segment('Тесты или что там нужно, типа как бы пересобрать его, чтобы всё прошло.', OWNER, 25)];
+  const { fold } = prepareRecording({ note: null, transcriptComplete: true, transcript }, settings);
+  assert.deepEqual(fold.drafts.map(draft => [draft.agentKey, draft.route.projectId, draft.request]), [['claude', 'p_crabrix',
+    'Смотри, у нас есть Крабрикс, и у него падает сборка на втором запуске. Я добавил логи, тебе нужно прочитать, почему она '
+    + 'падает, и пересобрать проект. Тесты или что там нужно, типа как бы пересобрать его, чтобы всё прошло.']]);
+  assert.equal(fold.drafts[0]!.evidence[0]!.quote, 'Я добавил логи, тебе нужно прочитать, почему она падает, и пересобрать проект.',
+    'the quote is still the request itself');
+  for (const next of ['Проверь его сборку в SweepLoom.', 'Потом обнови его в SweepLoom.']) {
+    assert.deepEqual(loose(segment('Обнови README в Крабриксе.', OWNER, 1), segment(next, OWNER, 5)).map(item => item.request),
+      ['Обнови README в Крабриксе.', next], 'a command sharing no words with the open one, or said as the next step, is its own');
+  }
+  assert.deepEqual(loose(segment('У нас есть Крабрикс.', 'Speaker 2', 1), segment('Обнови README.', OWNER, 5))
+    .map(item => item.request), ['Обнови README.'], 'another voice gives no background');
+  assert.deepEqual(loose(segment('У нас есть Крабрикс.', OWNER, 1), segment('Ок, понял.', 'Speaker 2', 5),
+    segment('Обнови README.', OWNER, 9)).map(item => item.request), ['Обнови README.'], 'another voice in between ends it');
+  assert.deepEqual(loose(segment('У нас есть Крабрикс.', OWNER, 1), segment('Обнови README.', OWNER, 5),
+    segment('Проверь сборку.', OWNER, 9)).map(item => item.request), ['У нас есть Крабрикс. Обнови README.', 'Проверь сборку.'],
+    'background goes to one request only');
+  assert.deepEqual(loose(segment('Это для Клода. Что нужно сделать? Обнови README.', OWNER, 1)).map(item => item.request),
+    ['Обнови README.'], 'a question or the agent\'s name is no background');
+});

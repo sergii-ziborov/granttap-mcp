@@ -23,12 +23,20 @@ export type ScanCandidate = {
 };
 
 type Place = { segment: Segment; index: number; status: SpeakerStatus; sentence: Sentence; quotes: Array<[number, number]> };
-/** `loose`: the recording opened with the start phrase, so commands said freely count; `topic` is the agent last named. */
+/** What a voice said just before a request ("Смотри, у нас есть Крабрикс…"): the request's background. */
+type Background = { sentences: string[]; segmentIds: string[]; speaker: string | null; index: number };
+/**
+ * `loose`: the recording opened with the start phrase, so commands said freely count; `topic` is the agent
+ * last named; `background` what the voice said since its last request, given to the next one.
+ */
 type Scan = { found: ScanCandidate[]; open: { candidate: ScanCandidate; segmentIndex: number } | null; loose: boolean;
-  topic: { key: AgentKey; spoken: string; speaker: string | null } | null };
+  topic: { key: AgentKey; spoken: string; speaker: string | null } | null; background: Background | null };
 type Recipient = { key: AgentKey | null; spoken: string | null; next: number };
 
 const TASKS = new Set<ScanKind>(['new', 'continue', 'research', 'remember', 'suggest']);
+/** Words that point back at what was just asked: "переотправить его". */
+const BACK = new Set(['его', 'ее', 'их', 'него', 'нее', 'них', 'это', 'этого', 'його', 'її', 'їх', 'it', 'them']);
+const BACKGROUND_SENTENCES = 3;
 const STOP = new Set(['таки', 'всетаки', 'лучше', 'вместо', 'instead', 'rather', 'задачу', 'задача', 'задачи',
   'task', 'надо', 'нужно', 'пусть', 'потом', 'after', 'then', 'that', 'this', 'отмени', 'cancel', 'give']);
 
@@ -82,17 +90,40 @@ function reference(scan: Scan, place: Place, key: AgentKey | null): { ref: numbe
   return sharing.length === 1 ? { ref: sharing[0]!.ordinal, issues: [] } : { ref: null, issues: ['ambiguous_ref'] };
 }
 
+/** Background said in the same voice, in this line or the one before, and not yet given to a request. */
+function takeBackground(scan: Scan, place: Place): Background | null {
+  const background = scan.background;
+  scan.background = null;
+  return background && background.speaker === place.segment.speaker && background.index >= place.index - 1 ? background : null;
+}
+
+/** After the start phrase, a plain statement that names no agent and asks nothing is kept for the next request. */
+function keepBackground(scan: Scan, place: Place, folded: string, named: boolean): void {
+  const text = place.sentence.text.trim();
+  if (!scan.loose || named || isAside(folded) || /[?？]\s*$/u.test(text) || CANCEL.test(folded) || folded.length === 0) return;
+  const kept = scan.background?.speaker === place.segment.speaker && scan.background.index >= place.index - 1
+    ? scan.background : { sentences: [], segmentIds: [], speaker: place.segment.speaker, index: place.index };
+  kept.sentences = [...kept.sentences, text].slice(-BACKGROUND_SENTENCES);
+  if (!kept.segmentIds.includes(place.segment.id)) kept.segmentIds.push(place.segment.id);
+  kept.index = place.index;
+  scan.background = kept;
+}
+
 function request(scan: Scan, place: Place, list: Token[], address: Recipient, issues: string[] = []): void {
   const text = place.sentence.text, from = list[address.next]?.start ?? text.length;
-  const remainder = text.slice(from).replace(/^[\s,:;—–-]+/u, '');
+  const said = text.slice(from).replace(/^[\s,:;—–-]+/u, '');
+  const background = said.length > 0 ? takeBackground(scan, place) : null;
+  const remainder = background ? `${background.sentences.join(' ')} ${said}` : said;
   const folded = fold(remainder).text.split(' ').filter((word, index, all) =>
     !all.slice(0, index + 1).every(lead => LEAD_INS.has(lead))).join(' ');
   const kind = POLICY.test(fold(text).text) ? 'refused' : KINDS.find(([, pattern]) => pattern.test(folded))?.[0] ?? 'new';
   const prior = [...scan.found].reverse().find(item => ['new', 'continue', 'research'].includes(item.kind)
     && item.speakerLabel === place.segment.speaker);
   const after = prior && address.key !== 'both' && kind !== 'refused' && DEPENDENCY.test(folded) ? [prior.ordinal] : [];
-  const made = candidate(scan, place, { kind, agentKey: address.key, spokenAgent: address.spoken, request: remainder,
-    constraints: kind === 'refused' ? [] : constraintsIn(remainder), after, issues });
+  const made = candidate(scan, place, { kind, agentKey: address.key, spokenAgent: address.spoken,
+    request: kind === 'refused' ? said : remainder, constraints: kind === 'refused' ? [] : constraintsIn(said), after, issues,
+    ...(background && kind !== 'refused' ? { segmentIds: [...background.segmentIds.filter(id => id !== place.segment.id),
+      place.segment.id] } : {}) });
   scan.open = kind === 'refused' ? null : { candidate: made, segmentIndex: place.index };
 }
 
@@ -101,8 +132,12 @@ function followUp(scan: Scan, place: Place, folded: string): boolean {
   if (!open || open.candidate.speakerLabel !== place.segment.speaker || place.index > open.segmentIndex + 1) return false;
   const found = constraintsIn(place.sentence.text);
   const target = open.candidate;
-  // After the start phrase a line that stopped mid-sentence goes on here, restrictions and all.
-  const goesOn = scan.loose && unterminated(target.request) && !CANCEL.test(folded);
+  // After the start phrase a line that stopped mid-sentence goes on here, restrictions and all, and so does
+  // one that points back at the request with its own words ("переотправить его") without starting a next step.
+  const words = folded.split(' '), own = stems(target.request);
+  const takesUp = words.some(word => BACK.has(word)) && [...stems(place.sentence.text)].some(stem => own.has(stem))
+    && !DEPENDENCY.test(folded);
+  const goesOn = scan.loose && (unterminated(target.request) || takesUp) && !CANCEL.test(folded);
   if (found.length === 0 && !goesOn && CANCEL.test(folded)) {
     candidate(scan, place, { kind: 'cancel', ref: target.ordinal });
     scan.open = null;
@@ -137,7 +172,7 @@ function looseRequest(scan: Scan, place: Place, list: Token[], folded: string): 
 function sentenceIn(scan: Scan, place: Place): void {
   const list = tokens(place.sentence.text), folded = fold(place.sentence.text).text;
   const offset = place.sentence.start;
-  if (END_OF_TASK.test(folded)) { scan.open = null; return; }
+  if (END_OF_TASK.test(folded)) { scan.open = null; scan.background = null; return; }
   const mentioned = scan.loose ? namedAgent(list, place.quotes, offset) : null;
   if (mentioned && mentioned.key !== 'granttap' && mentioned.key !== 'both') {
     scan.topic = { key: mentioned.key, spoken: mentioned.spoken, speaker: place.segment.speaker };
@@ -157,7 +192,10 @@ function sentenceIn(scan: Scan, place: Place): void {
     const suggested = namedAgent(list, place.quotes, offset)!;
     candidate(scan, place, { kind: 'suggest', agentKey: suggested.key, spokenAgent: suggested.spoken });
     scan.open = null;
-  } else if (!followUp(scan, place, folded) && !looseRequest(scan, place, list, folded)) scan.open = null;
+  } else if (!followUp(scan, place, folded) && !looseRequest(scan, place, list, folded)) {
+    scan.open = null;
+    keepBackground(scan, place, folded, mentioned !== null || namedAgent(list, place.quotes, offset) !== null);
+  }
 }
 
 /**
@@ -166,7 +204,7 @@ function sentenceIn(scan: Scan, place: Place): void {
  */
 export function scanTranscript(segments: readonly Segment[], policy: SpeakerPolicy, options: { loose?: boolean } = {})
   : ScanCandidate[] {
-  const scan: Scan = { found: [], open: null, loose: options.loose ?? false, topic: null };
+  const scan: Scan = { found: [], open: null, loose: options.loose ?? false, topic: null, background: null };
   segments.forEach((segment, index) => {
     if (scan.open && scan.open.candidate.speakerLabel !== segment.speaker) scan.open = null;
     const status = speakerStatus(segment.speaker, policy), quotes = quotedRanges(segment.text);
