@@ -49,6 +49,12 @@ export const VoiceInboxList = z.object({
   type: z.literal('voice.inbox.list'), requestId: identifier, createdAt: time,
   /** Settled cards are listed only when asked for; pending ones always are. */
   includeSettled: z.boolean().optional(), cursor: z.string().max(512).optional(),
+  /**
+   * A device that already has the cards: only those changed after this `updatedAt` of the computer's, settled
+   * ones included, newest first and at most `limit`, with no further page. Asked only of a computer whose
+   * heartbeat carries `voiceInboxSince`.
+   */
+  since: time.optional(), limit: z.number().int().min(1).max(40).optional(),
 }).strict();
 export type VoiceInboxList = z.infer<typeof VoiceInboxList>;
 

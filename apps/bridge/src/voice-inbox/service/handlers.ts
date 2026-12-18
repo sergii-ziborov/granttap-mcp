@@ -126,7 +126,8 @@ async function answer(request: VoicePayload, peer: string, deps: VoiceInboxDeps,
   if (request.type === 'voice.inbox.list' || request.type === 'voice.inbox.detail') {
     const state = vault.read();
     const page = request.type === 'voice.inbox.list'
-      ? listCards(state, { ...(request.includeSettled ? { includeSettled: true } : {}), ...(request.cursor ? { cursor: request.cursor } : {}) }, now)
+      ? listCards(state, { ...(request.includeSettled ? { includeSettled: true } : {}), ...(request.cursor ? { cursor: request.cursor } : {}),
+        ...(request.since === undefined ? {} : { since: request.since }), ...(request.limit ? { limit: request.limit } : {}) }, now)
       : { cards: state.drafts.filter(item => item.id === request.draftId).map(toCard) };
     await send(result(request.requestId, now, { ...(state.source?.enabled ? { epoch: state.source.epoch } : {}), ...page,
       ...(state.source ? {} : { phase: 'unavailable', message: 'PLAUD is not connected on this computer.' }) }));

@@ -24,7 +24,8 @@ export async function publishHeartbeat(client: RelayClient): Promise<void> {
     { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
       taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
       taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
-      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter() },
+      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter(),
+      voiceInboxSince: process.platform === "darwin" },
     "phone",
     { ttlMs: HEARTBEAT_INTERVAL_MS * 3, reliable: false },
   );
@@ -45,7 +46,8 @@ export async function publishHeldHeartbeat(client: RelayClient): Promise<void> {
     { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
       taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
       taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
-      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter() },
+      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter(),
+      voiceInboxSince: process.platform === "darwin" },
     "phone",
     { ttlMs: HELD_HEARTBEAT_TTL_MS, reliable: true },
   );

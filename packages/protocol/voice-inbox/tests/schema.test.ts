@@ -14,6 +14,11 @@ test('requests are strict and every change names the revision, epoch and digest 
     'the messages parse on the wire, so an unanswered request is ignored like any other');
   assert.equal(VoiceInboxList.parse({ type: 'voice.inbox.list', requestId: 'r', createdAt: 1 }).type, 'voice.inbox.list');
   assert.equal(VoiceInboxList.safeParse({ type: 'voice.inbox.list', requestId: 'r', createdAt: 1, root: '/x' }).success, false);
+  assert.equal(VoiceInboxList.parse({ type: 'voice.inbox.list', requestId: 'r', createdAt: 1, since: 5, limit: 5 }).limit, 5,
+    'a device that has the cards asks for what changed since its marker');
+  for (const limit of [0, 41, 2.5]) {
+    assert.equal(VoiceInboxList.safeParse({ type: 'voice.inbox.list', requestId: 'r', createdAt: 1, since: 5, limit }).success, false);
+  }
   assert.equal(VoiceInboxDetail.safeParse({ type: 'voice.inbox.detail', requestId: 'r', draftId: 'vd_0123456789abcdef',
     createdAt: 1 }).success, true);
   const decide = { type: 'voice.inbox.decide', requestId: 'r', commandId: 'cmd-00000001', draftId: 'vd_0123456789abcdef',

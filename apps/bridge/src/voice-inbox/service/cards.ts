@@ -26,21 +26,25 @@ export function toCard(draft: StoredDraft): VoiceCard {
 }
 
 /** Cards waiting for the person, newest first; settled ones from the last week too when asked. */
-export function listCards(state: VoiceInboxState, input: { includeSettled?: boolean; cursor?: string }, now: number)
+export function listCards(state: VoiceInboxState,
+  input: { includeSettled?: boolean; cursor?: string; since?: number; limit?: number }, now: number)
   : { cards: VoiceCard[]; nextCursor?: string } {
-  const shown = state.drafts.filter(draft => !SETTLED.has(draft.state) && draft.state !== 'cancelled'
-    || (input.includeSettled === true && now - draft.updatedAt < SETTLED_KEPT_MS))
+  // Changed after a device's marker: settled ones too, so the device drops them from what waits.
+  const shown = state.drafts.filter(draft => input.since !== undefined ? draft.updatedAt > input.since
+    : !SETTLED.has(draft.state) && draft.state !== 'cancelled'
+      || (input.includeSettled === true && now - draft.updatedAt < SETTLED_KEPT_MS))
     .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
   const start = Math.max(0, Number.parseInt(input.cursor ?? '0', 10) || 0);
   const cards: VoiceCard[] = [];
   let bytes = 0, at = start;
-  for (; at < shown.length && cards.length < PAGE_CARDS; at += 1) {
+  const most = Math.min(PAGE_CARDS, input.limit ?? PAGE_CARDS);
+  for (; at < shown.length && cards.length < most; at += 1) {
     const card = toCard(shown[at]!), size = Buffer.byteLength(JSON.stringify(card));
     if (cards.length > 0 && bytes + size > PAGE_BYTES) break;
     cards.push(card);
     bytes += size;
   }
-  return { cards, ...(at < shown.length ? { nextCursor: String(at) } : {}) };
+  return { cards, ...(at < shown.length && input.limit === undefined ? { nextCursor: String(at) } : {}) };
 }
 
 /** How many cards wait for the person. */

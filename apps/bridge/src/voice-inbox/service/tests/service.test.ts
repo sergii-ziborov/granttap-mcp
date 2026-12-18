@@ -148,3 +148,23 @@ test('each pass routes open cards by the settings the device sent, and only once
     'a folder name the device sent is found from "Крабрикса"');
   assert.deepEqual(routeAgain(inbox, T + 4_000), [], 'a second pass changes nothing');
 });
+
+test('a device that has the cards asks only for those changed since its marker, newest first and a few at most', async t => {
+  const { ask, last, inbox } = harness(t);
+  const more = (index: number) => `vd_${String(index).padStart(16, '0')}`;
+  inbox.vault.update(state => {
+    const base = state.drafts[0]!;
+    for (let index = 1; index <= 7; index += 1) {
+      state.drafts.push({ ...structuredClone(base), id: more(index), updatedAt: T + index * 10 });
+    }
+    state.drafts[3]!.state = 'rejected';
+    return { changed: true, value: null };
+  });
+  const page = listCards(inbox.vault.read(), { since: T + 15, limit: 5 }, T + 1_000);
+  assert.deepEqual(page.cards.map(card => card.id), [7, 6, 5, 4, 3].map(more));
+  assert.equal(page.nextCursor, undefined, 'the older changes are left: the device takes the newest few only');
+  assert.equal(page.cards.at(-1)!.state, 'rejected', 'a card settled since the marker comes too, so the device drops it');
+  assert.deepEqual(listCards(inbox.vault.read(), { since: T + 70, limit: 5 }, T + 1_000).cards, [], 'nothing new, nothing sent');
+  assert.equal(await ask({ type: 'voice.inbox.list', requestId: 'since-1', since: T + 55, limit: 5 }), true);
+  assert.deepEqual(last('voice.inbox.result').cards.map(card => card.id), [7, 6].map(more));
+});

@@ -171,6 +171,8 @@ export const MachineHeartbeat = z.object({
   voiceInbox: z.boolean().optional(),
   /** A recording source is connected here: this computer is the owner's Voice Inbox. */
   voiceInboxImporter: z.boolean().optional(),
+  /** Answers `voice.inbox.list` with `since` and `limit`: only the cards changed after a device's marker. */
+  voiceInboxSince: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
