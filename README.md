@@ -96,7 +96,12 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.251:
+Available now, with GrantTap MCP 0.8.252:
+
+- **A Voice Inbox card keeps what you said around the request.** "We have Crabrix, and its
+  build fails" said just before the request goes into the card, so the agent knows what it
+  is about and the Project named there is found; a next line that takes the request up
+  again joins the same card.
 
 - **Voice Inbox opens on "Task for Claude".** A recording may also start with
   "Задача для Клода" or "Task for Codex" (Claude, Codex, Cursor or Grok), and its cards go
