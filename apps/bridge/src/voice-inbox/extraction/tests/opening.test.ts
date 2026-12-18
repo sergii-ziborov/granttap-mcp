@@ -60,3 +60,22 @@ test('the phrase is a switch, not a request: it is cut out of the opening before
   const named = prepareRecording(material(segment('ГрантТап, сделай план для Крабрикса.', OWNER, 1)), { ...settings, startPhrases: [] });
   assert.deepEqual(named.fold.drafts.map(draft => draft.agentKey), ['granttap'], 'GrantTap spelled with a double t is still GrantTap');
 });
+
+test('a start phrase may name the agent the tasks are for, and the card keeps that agent', () => {
+  const material = (...lines: ReturnType<typeof segment>[]) => ({ note: null, transcriptComplete: true, transcript: lines });
+  for (const said of ['Задача для Клода.', 'Задачи для Клода.', 'Задача для флора.', 'Задача для Кодекса.', 'Task for Claude.']) {
+    assert.equal(openingVerdict([segment(said, OWNER, 1), request()], true, PHRASES), 'found', said);
+  }
+  for (const said of ['Задача для команды такая.', 'Task for the client is late.']) {
+    assert.equal(openingVerdict([segment(said, OWNER, 1), request()], true, PHRASES), 'absent', said);
+  }
+  const misheard = withoutStartPhrase(material(segment('Задача для флора. Смотри, в Крабриксе нужно прочитать README.', OWNER, 1)), PHRASES);
+  assert.deepEqual(misheard.material.transcript!.map(line => line.text), ['Клод. Смотри, в Крабриксе нужно прочитать README.'],
+    'the misheard name is replaced by the agent the phrase stands for');
+  const said = (text: string) => prepareRecording(material(segment(text, OWNER, 1)), settings).fold.drafts;
+  assert.deepEqual(said('Задача для флора. Смотри, в Крабриксе нужно прочитать README.').map(draft => [draft.agentKey, draft.route.provider]),
+    [['claude', 'claude']]);
+  assert.deepEqual(said('Задача для Кодекса. Для Крабрикса обнови README.').map(draft => draft.agentKey), ['codex']);
+  assert.deepEqual(said('Задача для Клода. Кодекс, для Крабрикса обнови README.').map(draft => draft.agentKey), ['codex'],
+    'an agent named in the request itself wins over the one in the phrase');
+});

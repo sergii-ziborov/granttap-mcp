@@ -7,8 +7,16 @@ import { fold } from './text';
  * so a phrase is compared letters only, ignoring spaces and punctuation, with a few letters' slack.
  * The phrase is a switch, not a request: it is cut out before the recording is read for tasks.
  */
+/**
+ * Start phrases that also name the agent the tasks are for. The phrase is still cut out, but the agent's name
+ * takes its place, so the card goes to that agent even when the recorder misheard it ("Задача для флора").
+ */
+const AGENT_PHRASES: ReadonlyArray<readonly [phrase: string, address: string]> = [['Задача для Клода', 'Клод'],
+  ['Задача для Кодекса', 'Кодекс'], ['Задача для Курсора', 'Курсор'], ['Задача для Грока', 'Грок'],
+  ['Task for Claude', 'Claude'], ['Task for Codex', 'Codex'], ['Task for Cursor', 'Cursor'], ['Task for Grok', 'Grok']];
+
 export const DEFAULT_START_PHRASES: readonly string[] = ['ГрантТап, задачи', 'GrantTap, задачи', 'Задачи для агентов',
-  'GrantTap, tasks', 'Tasks for agents'];
+  'GrantTap, tasks', 'Tasks for agents', ...AGENT_PHRASES.map(([phrase]) => phrase)];
 
 /** The opening runs this long from the first words; without times, it is this many lines. */
 export const OPENING_WINDOW_MS = 30_000;
@@ -24,6 +32,7 @@ export type OpeningVerdict = 'found' | 'absent' | 'undecided';
 type Cut = Map<Segment, { start: number; end: number }>;
 
 const compact = (text: string) => fold(text).text.replaceAll(' ', '');
+const ADDRESS = new Map(AGENT_PHRASES.map(([phrase, address]) => [compact(phrase), address]));
 
 export function startPhraseProblem(phrase: string): string | null {
   return compact(phrase).length < MIN_LETTERS ? `a start phrase needs at least ${MIN_LETTERS} letters` : null;
@@ -57,7 +66,8 @@ function opening(segments: Segment[]): { lines: Segment[]; whole: boolean } {
 
 const isLetter = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
 
-function find(lines: Segment[], phrases: readonly string[]): Cut | null {
+/** The phrase heard closest in the opening, where it was heard, and the agent it names, if any. */
+function find(lines: Segment[], phrases: readonly string[]): { cut: Cut; address: string | null } | null {
   let heard = '';
   const origin: Array<[Segment, number]> = [];
   for (const line of lines) {
@@ -66,24 +76,29 @@ function find(lines: Segment[], phrases: readonly string[]): Cut | null {
       if (folded.text[at] !== ' ') { heard += folded.text[at]; origin.push([line, folded.origin[at]!]); }
     }
   }
+  let best: { wanted: string; match: ReturnType<typeof nearest> } | null = null;
   for (const phrase of phrases) {
     const wanted = compact(phrase);
     if (wanted.length < MIN_LETTERS) continue;
     const match = nearest(wanted, heard);
     if (match.cost > Math.floor(wanted.length / LETTERS_PER_SLIP) || match.end === match.start) continue;
-    const cut: Cut = new Map();
-    for (const [line, at] of origin.slice(match.start, match.end)) {
-      const span = cut.get(line);
-      cut.set(line, { start: Math.min(span?.start ?? at, at), end: Math.max(span?.end ?? at + 1, at + 1) });
-    }
-    for (const [line, span] of cut) {
-      const text = line.text;
-      while (isLetter(text[span.start - 1])) span.start -= 1;
-      while (isLetter(text[span.end])) span.end += 1;
-    }
-    return cut;
+    // A name heard only as the start of a longer word is another word: "для кома(нды)" is not "для Клода".
+    const [line, at] = origin[match.end - 1]!;
+    if (ADDRESS.has(wanted) && isLetter(line.text[at + 1])) continue;
+    if (!best || match.cost < best.match.cost) best = { wanted, match };
   }
-  return null;
+  if (!best) return null;
+  const cut: Cut = new Map();
+  for (const [line, at] of origin.slice(best.match.start, best.match.end)) {
+    const span = cut.get(line);
+    cut.set(line, { start: Math.min(span?.start ?? at, at), end: Math.max(span?.end ?? at + 1, at + 1) });
+  }
+  for (const [line, span] of cut) {
+    const text = line.text;
+    while (isLetter(text[span.start - 1])) span.start -= 1;
+    while (isLetter(text[span.end])) span.end += 1;
+  }
+  return { cut, address: ADDRESS.get(best.wanted) ?? null };
 }
 
 /**
@@ -105,13 +120,15 @@ export function openingVerdict(segments: Segment[], complete: boolean, phrases: 
 export function withoutStartPhrase(material: RecordingMaterial, phrases: readonly string[])
   : { material: RecordingMaterial; opened: boolean; opener: string | null } {
   if (!material.transcript || phrases.length === 0) return { material, opened: false, opener: null };
-  const cut = find(opening(material.transcript).lines, phrases);
-  if (!cut) return { material, opened: false, opener: null };
+  const found = find(opening(material.transcript).lines, phrases);
+  if (!found) return { material, opened: false, opener: null };
+  const { cut, address } = found, first = [...cut.keys()][0];
   const transcript = material.transcript.flatMap(line => {
     const span = cut.get(line);
     if (!span) return [line];
-    const text = `${line.text.slice(0, span.start)}${line.text.slice(span.end)}`.replace(/^[\s,.:;!?—–-]+/u, '');
+    const said = line === first && address ? address : '';
+    const text = `${line.text.slice(0, span.start)}${said}${line.text.slice(span.end)}`.replace(/^[\s,.:;!?—–-]+/u, '');
     return /[\p{L}\p{N}]/u.test(text) ? [{ ...line, text }] : [];
   });
-  return { material: { ...material, transcript }, opened: true, opener: [...cut.keys()][0]?.speaker ?? null };
+  return { material: { ...material, transcript }, opened: true, opener: first?.speaker ?? null };
 }

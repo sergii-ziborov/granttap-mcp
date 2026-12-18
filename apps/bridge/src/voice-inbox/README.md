@@ -54,7 +54,11 @@ minute after the first words is checked (the first five lines when the transcrip
 a slip of one letter in six forgiven, since speech recognition mangles names. Without the phrase only
 that opening was read: the recording is kept as `skipped`, its summary and the rest are never read.
 It is checked again for six hours, so a phrase misheard and corrected in the recorder still counts.
-The phrase is cut out before reading, so it never becomes a card or a quote.
+The phrase is cut out before reading, so it never becomes a card or a quote. A default phrase may also
+name the agent ("Задача для Клода", "Task for Codex"): then the agent's name takes the phrase's place, so
+the cards go to it even when the recorder misheard the name ("Задача для флора"). Such a phrase counts
+only when the name ends a word, so "Задача для команды" opens nothing. When several phrases fit, the
+closest one wins.
 
 After the phrase the person said these are tasks, so free wording counts too (`extraction/loose.ts`): an
 agent named anywhere ("для агента Клода", "Привет, Клауд!") takes the commands the same voice says next,
