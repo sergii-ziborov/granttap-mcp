@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { Payload, VoiceInboxResult, VoiceSourceStatus } from '../../../../../../packages/protocol/schema';
-import { deviceOpener, handleVoiceInbox, listCards, receiveSignIn, type Inbox, type VoiceInboxDeps } from '..';
+import { deviceOpener, handleVoiceInbox, listCards, receiveSignIn, routeAgain, type Inbox, type VoiceInboxDeps } from '..';
 import { memorySecretStore } from '../../source/plaud/secrets';
 import { ingestDrafts, memoryKeyStore, openVault } from '../../store';
 import { connected, ids, routed } from '../../store/tests/fixture';
@@ -66,6 +66,9 @@ test('the device sets up routing, then runs a card: decide reserves it, the devi
   assert.deepEqual([status.requestId, status.status, status.configured, status.pending], ['set-1', 'ok', true, 1]);
   assert.deepEqual(inbox.vault.read().settings, settings);
   const card = inbox.vault.read().drafts[0]!;
+  assert.deepEqual([card.route.computerId, card.route.computerVia, card.revision], ['mac-studio', 'default', 2],
+    'a card read before the settings is routed by them');
+  assert.deepEqual(changed, [[card.id]], 'and every device hears which card changed');
   await ask({ type: 'voice.inbox.decide', requestId: 'run-1', commandId: 'run-command-1', draftId: card.id,
     expectedRevision: card.revision, epoch: 'e1', payloadDigest: card.payloadDigest, action: 'run' });
   const decided = last('voice.inbox.result');
@@ -126,4 +129,22 @@ test('a state this computer cannot open is answered as a failure, not left witho
   assert.equal(await ask({ type: 'voice.inbox.list', requestId: 'list-lost' }), true);
   const answer = last('voice.inbox.result');
   assert.deepEqual([answer.requestId, answer.phase, answer.cards.length], ['list-lost', 'failed', 0]);
+});
+
+test('each pass routes open cards by the settings the device sent, and only once something changed', async t => {
+  const { inbox } = harness(t);
+  assert.deepEqual(routeAgain(inbox, T + 2_000), [], 'nothing is routed before a device sent its settings');
+  const card = inbox.vault.read().drafts[0]!;
+  inbox.vault.update(state => {
+    state.settings = { ownerLabels: [], projects: [{ id: 'p_crabrix', name: 'crabrix' }],
+      computers: [{ id: 'mac-studio', name: 'Mac Studio', providers: ['claude'] }] };
+    Object.assign(state.drafts[0]!, { route: { provider: 'claude', agentVia: 'builtin' }, reasons: ['project_unresolved'],
+      state: 'needs_selection' });
+    return { changed: true, value: null };
+  });
+  assert.deepEqual(routeAgain(inbox, T + 3_000), [card.id]);
+  const routed = inbox.vault.read().drafts[0]!;
+  assert.deepEqual([routed.state, routed.route.projectId, routed.route.computerId], ['ready', 'p_crabrix', 'mac-studio'],
+    'a folder name the device sent is found from "Крабрикса"');
+  assert.deepEqual(routeAgain(inbox, T + 4_000), [], 'a second pass changes nothing');
 });

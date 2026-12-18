@@ -61,3 +61,52 @@ export function nearWord(spoken: string, name: string): boolean {
   const stems = [spoken, ...[...ENDINGS].filter(ending => spoken.endsWith(ending)).map(ending => spoken.slice(0, -ending.length))];
   return stems.some(stem => oneEditApart(stem, name));
 }
+
+/**
+ * How a Latin Project name sounds in Russian letters, so "в Крабриксе" finds the folder `crabrix`. It is a
+ * reading by ear, not a spelling rule: the matcher already forgives case endings and one misheard letter.
+ */
+
+/** Letter groups read as one sound, longest first. */
+const GROUPS: ReadonlyArray<readonly [string, string]> = [
+  ['tion', 'шн'], ['sch', 'ш'], ['tch', 'ч'], ['sh', 'ш'], ['ch', 'ч'], ['zh', 'ж'], ['kh', 'х'], ['ph', 'ф'],
+  ['th', 'т'], ['ck', 'к'], ['qu', 'кв'], ['ee', 'и'], ['ea', 'и'], ['oo', 'у'], ['ou', 'ау'], ['ai', 'ей'],
+  ['ay', 'ей'], ['ey', 'ей'], ['oa', 'о'],
+];
+const LETTERS: Readonly<Record<string, string>> = {
+  a: 'а', b: 'б', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'дж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о',
+  p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'кс', z: 'з',
+};
+const VOWELS = new Set(['a', 'e', 'i', 'o', 'u', 'y']);
+/** Readings shorter than this would match ordinary words ("Do" → "до"). */
+const MIN_LETTERS = 5;
+
+function readWord(word: string): string {
+  let out = '';
+  for (let at = 0; at < word.length;) {
+    const rest = word.slice(at), char = word[at]!, next = word[at + 1];
+    const group = GROUPS.find(([latin]) => rest.startsWith(latin));
+    if (group) { out += group[1]; at += group[0].length; continue; }
+    if (rest === 'ge') { out += 'дж'; break; }
+    if (rest === 'e' && at > 1 && !VOWELS.has(word[at - 1]!)) break;
+    if (char === 'c') out += next !== undefined && 'eiy'.includes(next) ? 'с' : 'к';
+    else if (char === 'y') out += at === 0 ? 'й' : 'и';
+    else out += LETTERS[char] ?? char;
+    at += 1;
+  }
+  return out.replace(/([а-я])\1+/gu, '$1');
+}
+
+/** Words of a name: split at anything but letters and digits, and also at camel-case humps when `humps`. */
+function nameWords(name: string, humps: boolean): string[] {
+  const spaced = humps ? name.replace(/([a-z0-9])([A-Z])/gu, '$1 $2') : name;
+  return spaced.toLowerCase().split(/[^a-z0-9]+/u).filter(word => word.length > 0);
+}
+
+/** The Russian readings of a Latin name, joined and split at its camel-case humps; none for other names. */
+export function cyrillicReadings(name: string): string[] {
+  if (!/[A-Za-z]/u.test(name)) return [];
+  const readings = [false, true].map(humps => nameWords(name, humps).map(readWord).join(' '))
+    .filter(reading => reading.replace(/[^а-я]/gu, '').length >= MIN_LETTERS);
+  return [...new Set(readings)];
+}

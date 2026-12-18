@@ -2,6 +2,7 @@ import type { RelayClient } from '../../../../../packages/core/relay-client';
 import type { Payload } from '../../../../../packages/protocol/schema';
 import { plaudToolCall } from '../source/plaud/connection';
 import { plaudSource } from '../source/plaud/importer';
+import { rerouteDrafts } from '../store';
 import { createSync, startVoiceInbox, type SyncResult } from '../sync';
 import { handleVoiceInbox, type VoiceInboxDeps } from './handlers';
 import { localInbox, routingSettings, type Inbox } from './runtime';
@@ -35,6 +36,17 @@ export function voiceInboxMessage(payload: Payload, peer: string | undefined): P
 const fingerprint = (inbox: Inbox) => new Map(inbox.vault.read().drafts.map(draft => [draft.id, draft.updatedAt]));
 
 /**
+ * Open cards follow the routing settings the owner's device sent and this version's routing rules, so a card
+ * routed before either changed catches up. Nothing is routed before a device sent its settings.
+ */
+export function routeAgain(inbox: Inbox, now: number): string[] {
+  return inbox.vault.update(state => {
+    const ids = state.settings ? rerouteDrafts(state, routingSettings(state.settings).routing, now) : [];
+    return { changed: ids.length > 0, value: ids };
+  });
+}
+
+/**
  * One pass with a fresh PLAUD connection, shared by the timer and Sync now. Cards it changed are announced
  * to the owner's devices by id only.
  */
@@ -48,6 +60,7 @@ export function voiceInboxPass(inbox: () => Inbox, changed: (ids: string[]) => v
     const state = current.vault.read();
     if (!state.source?.enabled || current.secrets.read() === null) return IDLE;
     const before = fingerprint(current);
+    routeAgain(current, clock());
     const tools = plaudToolCall(current.secrets);
     try {
       const sync = createSync({ source: plaudSource(tools.call, { clock }), vault: current.vault, clock,

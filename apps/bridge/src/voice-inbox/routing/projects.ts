@@ -1,4 +1,4 @@
-import { findName, isName, nearWord, words } from './names';
+import { cyrillicReadings, findName, isName, nearWord, words } from './names';
 
 /** A Project the person allowed Voice Inbox to route to, with the names they say it by. */
 export type ProjectEntry = { id: string; name: string; aliases?: readonly string[];
@@ -12,7 +12,9 @@ export type ProjectResolution =
 const TARGET = new Set(['для', 'for', 'в', 'во', 'in', 'по', 'проект', 'проекта', 'проекте', 'проекту', 'project', 'у']);
 const COMPARISON = new Set(['как', 'like', 'як', 'типа', 'аналогично', 'similar']);
 
-const names = (project: ProjectEntry) => [project.name, ...(project.aliases ?? [])].map(words);
+/** A Project's name, its aliases and, for a Latin name, how it sounds in Russian ("crabrix" → "крабрикс"). */
+const names = (project: ProjectEntry) => [project.name, ...(project.aliases ?? []), ...cyrillicReadings(project.name)]
+  .map(words);
 
 function unresolved(candidates: Set<string>, projects: readonly ProjectEntry[]): ProjectResolution {
   const ordered = projects.map(project => project.id).filter(id => candidates.has(id));

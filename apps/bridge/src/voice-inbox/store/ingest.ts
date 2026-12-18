@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { composeText, redact } from '../drafts';
+import { composeText, redact, type DraftState, type VoiceDraft } from '../drafts';
+import type { AgentKey } from '../extraction/lexicon';
 import { fold } from '../extraction/text';
-import type { RoutedDraft, RoutedFold } from '../routing';
+import { routeFold, type RoutedDraft, type RoutedFold, type RoutingContext } from '../routing';
 import { SETTLED, type StoredDraft, type StoredRoute, type VoiceInboxState } from './records';
 
 export type IngestInput = { fileId: string; fold: RoutedFold; now: number; newId?: () => string };
@@ -109,4 +110,52 @@ export function ingestDrafts(state: VoiceInboxState, input: IngestInput): Ingest
     result.missing += 1;
   }
   return result;
+}
+
+/** Cards the owner has not decided or changed by hand: what a change of settings may route again. */
+const reroutable = (draft: StoredDraft) => !SETTLED.has(draft.state) && draft.state !== 'cancelled'
+  && draft.editedFields.length === 0;
+
+function asDraft(draft: StoredDraft): VoiceDraft {
+  return { key: draft.id, group: draft.group, revision: draft.revision, kind: draft.kind, speaker: 'owner',
+    spokenAgent: draft.spokenAgent, agentKey: draft.agentKey as AgentKey | null, spokenProject: draft.spokenProject,
+    request: draft.request, result: draft.result, due: draft.due, constraints: draft.constraints, after: draft.after,
+    evidence: draft.evidence.map(item => ({ finding: '', ...item })), withdrawn: false,
+    state: draft.state as DraftState, reasons: [...draft.reasons] };
+}
+
+/** What a card that may not change already goes to, so a later step routed again follows it. */
+function chosen(draft: StoredDraft): NonNullable<RoutingContext['choices']>[string] {
+  const { provider, profile, model, effort, projectId, computerId } = draft.route;
+  return { ...(provider ? { agent: { provider, ...(profile ? { profile } : {}), ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}) } } : {}), ...(projectId ? { projectId } : {}), ...(computerId ? { computerId } : {}) };
+}
+
+/**
+ * Routes again the cards still waiting on the owner after the routing settings changed, as a fresh read of
+ * the recording would: cards read before the owner's device sent its Projects and computers get them. A card
+ * the owner changed by hand or decided keeps what they chose, and a postponed card stays postponed. Returns the
+ * ids of the cards that changed.
+ */
+export function rerouteDrafts(state: VoiceInboxState, context: RoutingContext, now: number): string[] {
+  const files = new Map<string, StoredDraft[]>();
+  for (const draft of state.drafts) files.set(draft.fileId, [...files.get(draft.fileId) ?? [], draft]);
+  const changed: string[] = [];
+  for (const drafts of files.values()) {
+    if (!drafts.some(reroutable)) continue;
+    const choices = Object.fromEntries(drafts.filter(draft => !reroutable(draft)).map(draft => [draft.id, chosen(draft)]));
+    const routed = routeFold({ drafts: drafts.map(asDraft), excluded: [] }, { ...context, choices }).drafts;
+    drafts.forEach((old, index) => {
+      const fresh = routed[index]!;
+      if (!reroutable(old)) return;
+      const next = route(fresh);
+      const state = old.state === 'later' ? 'later' : fresh.state as StoredDraft['state'];
+      if (sha([old.route, old.reasons, old.state]) === sha([next, fresh.reasons, state])) return;
+      Object.assign(old, { route: next, reasons: fresh.reasons, state, revision: old.revision + 1, updatedAt: now });
+      old.payloadDigest = payloadDigest(old);
+      old.sourceDigest = sha({ digest: old.payloadDigest, state: fresh.state, reasons: old.reasons });
+      changed.push(old.id);
+    });
+  }
+  return changed;
 }

@@ -20,7 +20,8 @@ claim of that block against the transcript, works out the agent and the Project,
    Cursor or Grok by name) and the Project. GPT is never guessed; Gemini and Qwen are never mapped to
    another provider. A Project name misheard by one letter ("Кабрикса" for "Крабрикс", names of six
    letters or more) is taken as a guess, `project_guessed`, which the owner checks; an exact name always
-   wins. The computer is the one said after "на" by name, alias or kind ("на Студии", "на ноуте"), else
+   wins. A Latin name is also matched by how it sounds in Russian, so the folder `crabrix` is found from
+   "в Крабриксе" and `GopherForge` from "в гоферфордже". The computer is the one said after "на" by name, alias or kind ("на Студии", "на ноуте"), else
    the only one with the Project's folder, else the default; a model ("в Опусе", "GPT 5.5") and an effort
    ("с высоким effort", "на максималках") are taken only from what that computer advertises. What it
    cannot settle stays for the owner to choose.
@@ -33,7 +34,9 @@ A draft is `ready`, `waiting` for an earlier step, `needs_selection`, `needs_rev
 `store/` keeps one sealed file per account and source (the key in the Keychain, `security` reads it from
 stdin, never from arguments). It holds drafts with short evidence quotes, decisions and an outbox,
 never meeting text. Re-reading a recording keeps card ids and revisions, keeps the owner's edits and
-never revives a decided card.
+never revives a decided card. When the owner's device sends new routing settings, and on every pass, the
+cards still waiting on the owner are routed again by them (`rerouteDrafts`), so a card read before the
+device sent its Projects gets one; a card changed by hand or decided keeps what the owner chose.
 
 `decide` and `editDraft` are compare-and-swap commands: each names the revision, epoch and digest the
 screen showed, and a repeated command gets the same answer. One Run reserves exactly one outbox

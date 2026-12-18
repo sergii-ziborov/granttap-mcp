@@ -3,10 +3,10 @@ import type { Payload, SignInRequest, VoiceInboxResult, VoiceSourceManage, Voice
   from '../../../../../packages/protocol/schema';
 import { loadConfig, machineConfigPath } from '../../config';
 import { disconnectSource } from '../cli/plaud';
-import { claimDispatch, decide, editDraft, settleDispatch, type VoiceInboxState } from '../store';
+import { claimDispatch, decide, editDraft, rerouteDrafts, settleDispatch, type VoiceInboxState } from '../store';
 import { listCards, pendingCount, toCard } from './cards';
 import { connectFromDevice, receiveSignIn } from './connect';
-import type { Inbox } from './runtime';
+import { routingSettings, type Inbox } from './runtime';
 
 type VoicePayload = Extract<Payload, { type: `voice.${string}` }>;
 export type VoiceInboxDeps = { inbox: () => Inbox; clock: () => number; syncNow: () => Promise<unknown>;
@@ -114,8 +114,13 @@ export async function handleVoiceInbox(client: RelayClient, payload: Payload, pe
 async function answer(request: VoicePayload, peer: string, deps: VoiceInboxDeps, send: (value: Payload) => Promise<void>) {
   const { vault } = deps.inbox(), now = deps.clock();
   if (request.type === 'voice.inbox.settings') {
-    vault.update(state => { state.settings = request.settings; return { changed: true, value: null }; });
+    // Cards read before these settings arrived, as on the first pass after connecting, are routed by them now.
+    const rerouted = vault.update(state => {
+      state.settings = request.settings;
+      return { changed: true, value: rerouteDrafts(state, routingSettings(request.settings).routing, now) };
+    });
     await send(sourceStatus(vault.read(), now, { requestId: request.requestId }));
+    if (rerouted.length > 0) deps.changed(rerouted.slice(0, 200));
     return true;
   }
   if (request.type === 'voice.inbox.list' || request.type === 'voice.inbox.detail') {
