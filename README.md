@@ -96,7 +96,11 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.249:
+Available now, with GrantTap MCP 0.8.250:
+
+- **Voice Inbox finds Projects you name in Russian.** Say "в Крабриксе" and the card goes
+  to the `crabrix` folder, even though the phone knows it by its Latin name. Cards read
+  before the phone sent its Projects pick one up as soon as it does.
 
 - **Voice Inbox from PLAUD.** Start a PLAUD recording with a start phrase and ask for
   tasks out loud. The Mac reads only the transcript of that recording, never the audio,
