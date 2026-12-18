@@ -96,7 +96,13 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.248:
+Available now, with GrantTap MCP 0.8.249:
+
+- **Voice Inbox from PLAUD.** Start a PLAUD recording with a start phrase and ask for
+  tasks out loud. The Mac reads only the transcript of that recording, never the audio,
+  and turns each request into a card on the phone with the agent, Project, computer and
+  model it heard. Nothing reaches an agent until you tap Run. Connect PLAUD from the
+  phone in Settings, Agents & Mesh; the sign-in stays in the Mac's Keychain.
 
 - **Current Codex models.** The model picker and local Codex turns use the newer
   stable CLI already installed on the computer, including the desktop bundle.
