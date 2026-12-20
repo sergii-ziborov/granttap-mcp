@@ -1,9 +1,41 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import { generateKeyPair } from "../../packages/core/crypto";
 import { RelayClient } from "../../packages/core/relay-client";
+import { ManagedRelayLease } from "../../packages/core/socket-lifecycle";
+
+test("a temporary admission outage leaves time to retry before a five-minute lease expires", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  let expiresAt = Date.now() + 300_000;
+  let attempts = 0;
+  const frames: unknown[] = [];
+  const socket = Object.assign(new EventEmitter(), {
+    readyState: WebSocket.OPEN,
+    send(frame: string, done: () => void) { frames.push(JSON.parse(frame)); done(); },
+  }) as unknown as WebSocket;
+  const lease = new ManagedRelayLease();
+  t.after(() => lease.stop());
+  lease.start(socket, {
+    connectionLeaseExpiresAt: () => expiresAt,
+    upgradeHeaders: async () => {
+      attempts++;
+      if (attempts === 1) throw new Error("Account service temporarily unavailable");
+      expiresAt = Date.now() + 300_000;
+      return { "X-GrantTap-Admission": "fixture-renewal" };
+    },
+  });
+
+  t.mock.timers.tick(240_000);
+  await Promise.resolve();
+  assert.equal(attempts, 1);
+  assert.deepEqual(frames, []);
+  t.mock.timers.tick(10_000);
+  await Promise.resolve();
+  assert.deepEqual(frames, [{ type: "relay.admission", ticket: "fixture-renewal" }]);
+});
 
 test("a long-lived computer renews managed admission without dropping its socket or chat keys", { timeout: 2_000 }, async t => {
   const server = createServer();

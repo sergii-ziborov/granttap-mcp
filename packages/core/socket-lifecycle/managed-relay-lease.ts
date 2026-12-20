@@ -24,7 +24,9 @@ export class ManagedRelayLease {
     const expiry = options.connectionLeaseExpiresAt?.();
     if (!expiry || !Number.isFinite(expiry) || !options.upgradeHeaders) return;
     const remaining = expiry - Date.now();
-    const margin = Math.min(30_000, Math.max(10, remaining * 0.15));
+    // A lookup can time out after eight seconds. Start a minute early for
+    // ordinary five-minute leases so a transient outage can span several tries.
+    const margin = Math.min(60_000, Math.max(10, remaining * 0.25));
     const delay = retry ? 10_000 : Math.max(10, remaining - margin);
     this.timer = setTimeout(() => void this.renew(socket, options), delay);
     this.timer.unref();

@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.253:
+Available now, with GrantTap MCP 0.8.254:
 
 - **The phone keeps Voice Inbox up to date without listing it all again.** After a change,
   or when you come back to the app, it asks this Mac only for the cards changed since the
