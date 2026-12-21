@@ -96,7 +96,7 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.254:
+Available now, with GrantTap MCP 0.8.255:
 
 - **Kimi Code CLI (Beta).** Install, sign in and update Kimi Code from Coding agents on the
   phone, then start a task with it or continue one GrantTap started. Kimi Code runs every
