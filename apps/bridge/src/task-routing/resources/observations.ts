@@ -34,7 +34,9 @@ export async function measuredDiskCapacity(path: string): Promise<number | undef
 
 /** Installed entry points and policy only; native advertised models prove availability separately. */
 export function routingProviderEntryPoints(): RoutingCandidate['provider'][] {
-  return inspectAgentIntegrations().filter(row => row.installed && isProviderEnabled(row.agent)).map(row => row.agent);
+  // Kimi Code takes Tasks the person starts with it; automatic routing does not choose it yet.
+  return inspectAgentIntegrations().flatMap(row => row.installed && row.agent !== 'kimi' && isProviderEnabled(row.agent)
+    ? [row.agent] : []);
 }
 
 export function routingExecutableNames(env = process.env, platform = process.platform): string[] {

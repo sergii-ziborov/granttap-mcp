@@ -15,7 +15,7 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
   const previous = readConversation(input.sessionId, provider);
   if (previous && !sameConversationWorkspace(previous, input.cwd)) throw new Error("Conversation history belongs to another workspace");
   const now = Date.now(), turn = randomUUID(), base = input.session ?? previous?.session;
-  const lastSuccessfulTurnAt = previous?.lastSuccessfulTurnAt ?? (previous && provider === "antigravity"
+  const lastSuccessfulTurnAt = previous?.lastSuccessfulTurnAt ?? (previous && provider !== "cursor"
     ? lastArchivedFinal(provider, previous.session) : undefined);
   const record: ConversationRecord = { version: 1, turn, owner: process.pid, lastSuccessfulTurnAt, session: {
     sessionId: input.sessionId, agent: provider, cwd: input.cwd,
@@ -73,12 +73,12 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
         if (current.live) appendConversationEntry(input.sessionId, { ...current.live, kind: error ? 'message' : 'final' }, provider);
         if (error) appendConversationEntry(input.sessionId, { id: `${provider}-turn:${turn}:status`, kind: "status",
           text: error.slice(0, 4_000), createdAt: Date.now() }, provider);
-        if (!error && provider === "antigravity") current.lastSuccessfulTurnAt = Date.now();
+        if (!error && provider !== "cursor") current.lastSuccessfulTurnAt = Date.now();
         delete current.live; current.session.state = "idle";
         if (tokens != null) {
           current.session.tokensLastTurn = tokens;
           current.session.tokensSession += tokens;
-        } else if (provider === "antigravity") current.session.tokensLastTurn = 0;
+        } else if (provider !== "cursor") current.session.tokensLastTurn = 0;
       });
     },
   };

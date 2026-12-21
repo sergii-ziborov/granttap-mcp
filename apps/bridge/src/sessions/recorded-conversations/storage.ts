@@ -9,7 +9,7 @@ const recordSchema = z.object({ version: z.literal(1), session: SessionInfo,
   turn: z.string().min(1).max(128), owner: z.number().int().positive(),
   live: ActivityEntry.optional(), lastSuccessfulTurnAt: z.number().int().positive().optional() });
 export type ConversationRecord = z.infer<typeof recordSchema>;
-export type RecordedProvider = "cursor" | "antigravity";
+export type RecordedProvider = "cursor" | "antigravity" | "kimi";
 const directory = (provider: RecordedProvider) => join(configDir(), `${provider}-conversations`);
 const key = (sessionId: string) => createHash("sha256").update(sessionId).digest("hex");
 export const recordPath = (sessionId: string, provider: RecordedProvider = "cursor") => join(directory(provider), key(sessionId) + ".json");

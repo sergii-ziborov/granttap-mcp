@@ -6,6 +6,7 @@ import { scanClaude, scanClaudeCooperatively } from '../scan/claude';
 import { scanCodex, scanCodexCooperatively } from '../scan/codex';
 import { scanCursor } from '../cursor';
 import { scanAntigravity } from "../../providers/antigravity";
+import { scanKimi } from "../../providers/kimi";
 import { scanGrok } from '../scan/grok';
 import { MAX_FILES } from '../support/common';
 
@@ -26,6 +27,7 @@ function explicitRoots() {
     cursor: Boolean(process.env.GRANTTAP_CURSOR_TRANSCRIPTS_DIR || process.env.GRANTTAP_CURSOR_STATE_DB),
     grok: Boolean(process.env.GRANTTAP_GROK_SESSIONS_DIR || process.env.GROK_HOME),
     antigravity: Boolean(process.env.GRANTTAP_ANTIGRAVITY_ROOT),
+    kimi: Boolean(process.env.KIMI_CODE_HOME),
   };
 }
 
@@ -41,8 +43,9 @@ function providerReaders(maxFiles: number) {
   const explicit = explicitRoots();
   const cooperative = { claude: scanClaudeCooperatively, codex: scanCodexCooperatively,
     cursor: async (limit: number) => scanCursor(limit), grok: async (limit: number) => scanGrok(limit),
-    antigravity: async (limit: number) => scanAntigravity(limit) };
-  return Object.entries({ claude: scanClaude, codex: scanCodex, cursor: scanCursor, grok: scanGrok, antigravity: scanAntigravity })
+    antigravity: async (limit: number) => scanAntigravity(limit), kimi: async (limit: number) => scanKimi(limit) };
+  return Object.entries({ claude: scanClaude, codex: scanCodex, cursor: scanCursor, grok: scanGrok, antigravity: scanAntigravity,
+    kimi: scanKimi })
     .map(([agent, read]) => {
       const key = agent as keyof typeof cooperative;
       return { agent, read: () => read(maxFiles), cooperative: () => cooperative[key](maxFiles),

@@ -14,6 +14,7 @@ import { checkForRuntimeUpdate } from '../runtime-updates';
 import { holdSentence, readHoldState } from '../runtime-updates/drain/state';
 import { binaryVersion } from '../tools/version';
 import { antigravityStatus } from '../providers/antigravity/status';
+import { lastSuccessfulRecordedTurn } from '../sessions/recorded-conversations';
 import { providerCommand, providerAuthentication, installedProvider, providerEnvironment } from './provider-command';
 import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
@@ -30,7 +31,9 @@ import { workstationSnapshot } from '../workstation';
 
 export const runtimeRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const runtimeEpoch = randomUUID();
-const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity'];
+const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity', 'kimi'];
+/** Agents a phone before build 395 accepts in `providers`; the rest go in `moreProviders`. */
+const FIRST_PROVIDERS: readonly CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity'];
 
 /** Installed from npm, not a checkout: `node_modules` in its path, with either separator (Windows: `\`). */
 export function installedRuntime(root = runtimeRoot): boolean {
@@ -78,26 +81,29 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     const command = providerCommand(agent), installed = installedProvider(command);
     const status = agent === 'antigravity' && command && installed
       ? await antigravityStatus(command, providerEnvironment())
-      : { version: command ? binaryVersion(command) : undefined };
+      : { version: command ? binaryVersion(command) : undefined,
+        ...(agent === 'kimi' ? { lastSuccessfulTurnAt: lastSuccessfulRecordedTurn('kimi') } : {}) };
     return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
       loginSupported: installed, restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,
       installSupported: installSupported(agent, installed),
       activeRequests: ownedProviderProcesses(command).length };
   }));
-  const [providers, available, cache, workstation, accounts] = await Promise.all([
+  const [allProviders, available, cache, workstation, accounts] = await Promise.all([
     pendingProviders, availableRuntimeVersion(), computerCacheStatus(runtimeRoot, configDir(), options.refreshCache), readWorkstation(),
     agentAccountStates({ activeRuns: ownedAccountProcesses }),
   ]);
   const hold = readHoldState(directory);
   const podEngines = podEngineChoices();
+  const providers = allProviders.filter(item => FIRST_PROVIDERS.includes(item.agent));
+  const moreProviders = allProviders.filter(item => !FIRST_PROVIDERS.includes(item.agent));
   return { computerId: observedComputerId(), computerName: hostname(), observedAt,
     runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
     availableRuntimeVersion: available,
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
     runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported(),
-    ...cache, providers, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
+    ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
 }

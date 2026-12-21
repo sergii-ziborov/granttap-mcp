@@ -5,6 +5,8 @@ import type { CodingAgent } from '../../../../packages/protocol/schema';
 import { executableOnPath, resolveClaudeBinary } from '../providers/claude-bin';
 import { resolveCodexBinary } from '../providers/codex-bin';
 import { antigravityBinary } from "../providers/antigravity/binary";
+import { kimiBinary } from "../providers/kimi/binary";
+import { kimiAuthentication } from "../providers/kimi/account";
 import { resolveGrokBinary } from '../providers/grok-bin';
 import { resolveCursorAgentBin } from '../reply/process/cursor-agent-bin';
 import { providerSignIns } from '../reply/process/auth-failure';
@@ -17,6 +19,7 @@ export function providerCommand(agent: CodingAgent): string | undefined {
     case 'grok': return resolveGrokBinary();
     case 'cursor': return resolveCursorAgentBin();
     case 'antigravity': return antigravityBinary();
+    case 'kimi': return kimiBinary();
   }
 }
 
@@ -30,6 +33,8 @@ export function loginArguments(agent: CodingAgent): string[] {
   if (agent === 'grok' || agent === 'codex') return ['login', '--device-auth'];
   // agy prints Google's sign-in page and reads back the code Google shows after it.
   if (agent === 'antigravity') return ['login', '--no-browser'];
+  // Kimi Code's device login prints its page and code, then finishes once the person approves it there.
+  if (agent === 'kimi') return ['login'];
   return agent === 'claude' ? ['auth', 'login'] : ['login'];
 }
 
@@ -42,6 +47,7 @@ export function allowedLoginURL(agent: CodingAgent, value: string): string | und
     const domains: Record<CodingAgent, string[]> = {
       antigravity: ['accounts.google.com'], grok: ['grok.com', 'x.ai'], codex: ['openai.com', 'chatgpt.com'],
       claude: ['claude.ai', 'claude.com', 'anthropic.com'], cursor: ['cursor.com', 'cursor.sh'],
+      kimi: ['kimi.com', 'kimi.ai', 'moonshot.cn'],
     };
     if (domains[agent].some(domain => u.hostname === domain || u.hostname.endsWith('.' + domain))) return u.href;
     if (agent === 'grok' && process.env.GROK_OIDC_ISSUER
@@ -69,6 +75,7 @@ export async function providerAuthentication(agent: CodingAgent, command = provi
 export async function reportedAuthentication(agent: CodingAgent, command: string | undefined,
   env: NodeJS.ProcessEnv = providerEnvironment()): Promise<Authentication> {
   if (!command || !installedProvider(command)) return 'not-installed';
+  if (agent === 'kimi') return kimiAuthentication(env);
   if (agent === 'grok') {
     try {
       const file = join(process.env.GRANTTAP_GROK_DIR ?? process.env.GROK_HOME ?? join(homedir(), '.grok'), 'auth.json');

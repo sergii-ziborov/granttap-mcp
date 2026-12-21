@@ -10,6 +10,7 @@ import { recordedToolDetails } from "./tool-details";
 import { completedTurnChanges } from "./turn-changes";
 import { claudeRecordedChanges, withCodexAgentChanges } from "./recorded-edits";
 import { antigravityHistory } from "../providers/antigravity";
+import { kimiHistory } from "../providers/kimi";
 import { cursorActivity, cursorConversationHistory } from "../sessions/cursor";
 export { nativeImageLines } from "./images";
 export { nativeTranscriptImage } from './images/native';
@@ -36,8 +37,8 @@ export function readTranscriptHistory(input: SessionInfo, cursor?: string): Sess
   const session = localTaskTransfers().nativeSession(input);
   if (session.sessionId === input.sessionId && session.sessionId.startsWith('transfer-')
     || cursor?.startsWith('transfer-context:')) return transferHistory(input, cursor);
-  if (session.agent === "antigravity") {
-    const page = antigravityHistory(session, cursor);
+  if (session.agent === "antigravity" || session.agent === "kimi") {
+    const page = session.agent === "kimi" ? kimiHistory(session, cursor) : antigravityHistory(session, cursor);
     return page ? { ...page, sessionId: input.sessionId } : undefined;
   }
   if (session.agent === "cursor") {

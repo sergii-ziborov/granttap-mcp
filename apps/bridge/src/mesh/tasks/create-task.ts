@@ -103,7 +103,7 @@ export function evaluateCreateTask(input: {
         || (repository.worktree !== undefined && binding.localPathHint === repository.root)));
     const sessions = scanSessions().sessions;
     const known = boundCheckout || [...sessions, ...scanSessionHistory()].some((session) =>
-      (session.agent === input.agent || input.agent === "antigravity") && session.cwd === input.cwd);
+      (session.agent === input.agent || input.agent === "antigravity" || input.agent === "kimi") && session.cwd === input.cwd);
     if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
     const resolved = resolveCreateTaskProject({
       requestedProjectId, endpointBinding: binding,

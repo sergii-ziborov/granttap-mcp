@@ -32,7 +32,7 @@ import type { CatalogInspection } from "./monitor-inspection";
 export type { CatalogInspection } from "./monitor-inspection";
 
 function provider(value: string): MeshProvider | undefined {
-  return ["claude", "codex", "cursor", "grok", "antigravity"].includes(value)
+  return ["claude", "codex", "cursor", "grok", "antigravity", "kimi"].includes(value)
     ? value as MeshProvider
     : undefined;
 }

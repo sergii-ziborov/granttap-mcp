@@ -251,6 +251,7 @@ test("agent integration inspection is read-only and reports binaries and hooks s
     { agent: "cursor", installed: false, hookConfigured: false },
     { agent: "grok", installed: false, hookConfigured: false },
     { agent: "antigravity", installed: true, hookConfigured: false, updateCommand: "agy update" },
+    { agent: "kimi", installed: false, hookConfigured: false },
   ]);
 
   await Promise.all([
@@ -274,5 +275,6 @@ test("agent integration inspection is read-only and reports binaries and hooks s
     { agent: "cursor", installed: false, hookConfigured: false },
     { agent: "grok", installed: false, hookConfigured: false },
     { agent: "antigravity", installed: true, hookConfigured: false, updateCommand: "agy update" },
+    { agent: "kimi", installed: false, hookConfigured: false },
   ], "partial matchers and flat TOML commands are not complete hook installations");
 });

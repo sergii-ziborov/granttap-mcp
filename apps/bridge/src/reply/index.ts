@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { SessionInfo, UserAttachment } from "../../../../packages/protocol/schema";
 import type { CodingAgent } from "../../../../packages/protocol/schema";
 import { runAntigravity } from "../providers/antigravity";
+import { runKimi } from "../providers/kimi";
 import { resolveClaudeBinary } from "../providers/claude-bin";
 import { parseClaudeResult } from "./payload/claude-result";
 import { runCodex, runCodexNew } from "./process/codex-headless";
@@ -109,8 +110,9 @@ export function deliverToSession(
         start: request => {
           const prompt = projectGuidancePrompt(session.projectId, request.text);
           const { provider, cwd, attachments, model, operationKey, effort, onNativeSession } = request;
-          if (provider === "grok" || provider === "codex" || provider === "antigravity") {
-            const create = { grok: createGrokSession, codex: createCodexSession, antigravity: createAntigravitySession }[provider];
+          if (provider === "grok" || provider === "codex" || provider === "antigravity" || provider === "kimi") {
+            const create = { grok: createGrokSession, codex: createCodexSession, antigravity: createAntigravitySession,
+              kimi: createKimiSession }[provider];
             return create(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, nativeId => {
               onNativeSession(nativeId);
               options.onAgentActivity?.(nativeId);
@@ -220,6 +222,17 @@ export function createAntigravitySession(
     onNativeSession: firstRunOfChat(key, onNativeSession) }), timeoutMs));
 }
 
+export function createKimiSession(
+  text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
+  model?: string, operationKey?: string, _effort?: string, onNativeSession?: (id: string) => void, _permissionMode?: string,
+): Promise<ReplyResult> {
+  const workspace = resolveAgentWorkspace(cwd, "kimi");
+  const key = newTaskDeliveryKey("kimi", operationKey);
+  return queued(key, () => withAttachments(attachments, text, (prepared) => runKimi({
+    text: prepared.claudePrompt, historyText: text, attachments: prepared.staged,
+    cwd: workspace, timeoutMs, model, key, onNativeSession: firstRunOfChat(key, onNativeSession) }), timeoutMs));
+}
+
 function runDelivery(
   chat: SessionInfo,
   historyText: string,
@@ -245,6 +258,12 @@ function runDelivery(
       historyText: prepared.staged ? historyText : undefined, attachments: prepared.staged,
       timeoutMs, model: options.model ?? session.model, effort: options.effort, permissionMode: options.permissionMode,
       onAgentActivity: options.onAgentActivity });
+  }
+  if (session.agent === "kimi") {
+    if (!session.cwd) return Promise.resolve({ ok: false, error: "This Kimi Code conversation has no folder on this computer." });
+    return runKimi({ session, text: routed, cwd: session.cwd,
+      historyText: prepared.staged ? historyText : undefined, attachments: prepared.staged,
+      timeoutMs, model: options.model ?? session.model, onAgentActivity: options.onAgentActivity });
   }
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });
 }

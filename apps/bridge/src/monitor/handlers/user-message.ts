@@ -9,6 +9,7 @@ import { deliveryRoutingError } from "../../capabilities";
 import {
   createClaudeSession,
   createAntigravitySession,
+  createKimiSession,
   createCodexSession,
   createCursorSession,
   createGrokSession,
@@ -45,6 +46,7 @@ function resourceWaitNotice(messageId: string | undefined, say: (text: string) =
 
 const providerNames = {
   claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
+  kimi: "Kimi Code",
 };
 
 const ACCOUNT_GONE = "This Claude Code account is no longer on this computer. Choose another one in New Task.";
@@ -76,7 +78,7 @@ function launchProviderTask(prompt: string, cwd: string | undefined, attachments
       message.messageId, message.effort, started);
   }
   // The mode New Task chose holds from the chat's first turn, not only from its second.
-  return { grok: createGrokSession, antigravity: createAntigravitySession }[agent](prompt, cwd,
+  return { grok: createGrokSession, antigravity: createAntigravitySession, kimi: createKimiSession }[agent](prompt, cwd,
     PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId, message.effort, started, message.permissionMode);
 }
 
@@ -149,6 +151,7 @@ async function startNewAgentTask(input: {
     linkStartedFromPhone(agent, sessionId, message.startedBy);
     if (agent === 'codex') void say('Codex started working.', sessionId, false, 'status').catch(() => {});
     if (agent === 'antigravity') void say('Google Antigravity opened the conversation.', sessionId, false, 'status').catch(() => {});
+    if (agent === 'kimi') void say('Kimi Code opened the conversation.', sessionId, false, 'status').catch(() => {});
   };
   // Follow-ups written before this chat existed reach it after its first turn.
   const prompt = projectGuidancePrompt(admittedProjectId, withQueueNote(message.text, input.queuedBehind?.()));

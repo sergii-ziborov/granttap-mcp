@@ -13,7 +13,9 @@ export function automaticTransferAdmissionReason(operation: PeerTaskTransfer, re
   const needs = operation.routing, capsule = operation.event.payload.capsule!;
   const revision = capsule.latestCommit ?? capsule.baseSha;
   if (!revision || capsule.workspaceMode) return "repository_revision";
-  if (!operation.automatic || !needs || !capsule.targetModel || capsule.targetProvider === 'grok_bot') return 'routing_scope';
+  // Automatic routing does not choose Kimi Code yet.
+  if (!operation.automatic || !needs || !capsule.targetModel || capsule.targetProvider === 'grok_bot'
+    || capsule.targetProvider === 'kimi') return 'routing_scope';
   if (configuration.projectId !== operation.projectId || configuration.revision !== operation.policyRevision
     || report.projectId !== operation.projectId || report.endpointId !== configuration.targetEndpointId
     || capsule.targetComputer !== report.endpointId) return 'project_scope';

@@ -239,6 +239,8 @@ export function inspectAgentIntegrations(): AgentIntegrationStatus[] {
     // claim an approval hook exists when none has been installed.
     { agent: "grok", installed: executableAvailable(grok), hookConfigured: false, ...tool("grok") },
     { agent: "antigravity", installed: !!tools.get("antigravity")?.path, hookConfigured: false, ...tool("antigravity") },
+    // Kimi Code runs print mode only; GrantTap installs no hook into it.
+    { agent: "kimi", installed: !!tools.get("kimi")?.path, hookConfigured: false, ...tool("kimi") },
   ];
 }
 

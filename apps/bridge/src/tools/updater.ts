@@ -18,13 +18,15 @@ import { resolveCodexBinary } from "../providers/codex-bin";
 import { resolveCursorAgentBin } from "../reply/process/cursor-agent-bin";
 import { askVersion, binaryVersion, forgetVersion, stripAnsi } from "./version";
 import { antigravityBinary } from '../providers/antigravity/binary';
+import { kimiBinary } from '../providers/kimi/binary';
 import { resolveGrokBinary } from '../providers/grok-bin';
 import { hasDirectory, launchedTarget, npmGlobalBin, slashed, spawnTool } from './launch';
 
 export const TOOL_NAMES: Record<CodingAgent, string> = {
   claude: "Claude Code", codex: "Codex CLI", cursor: "Cursor CLI", grok: "Grok CLI", antigravity: "Antigravity CLI",
+  kimi: "Kimi Code CLI",
 };
-export const AGENTS: CodingAgent[] = ["claude", "codex", "cursor", "grok", "antigravity"];
+export const AGENTS: CodingAgent[] = ["claude", "codex", "cursor", "grok", "antigravity", "kimi"];
 
 export type ToolMethod = "native" | "npm" | "brew" | "desktop" | "unknown";
 export type ToolInstall = { method: ToolMethod; npmPrefix?: string; npmPackage?: string };
@@ -123,6 +125,14 @@ export function updateArgv(
       if (install.method === "brew") return brewArgv("codex", env);
       if (path?.includes('.app/Contents/')) return ['/bin/sh', '-c', CODEX_INSTALL];
       return path ? [path, "update"] : undefined;
+    case "kimi":
+      if (install.method === "npm") return npmArgv(install, "@moonshot-ai/kimi-code", env);
+      if (install.method === "brew") {
+        const brew = executableOnPath("brew", env);
+        return brew ? [brew, "upgrade", "kimi-code"] : undefined;
+      }
+      // Its own updater, told not to ask.
+      return path ? [path, "upgrade", "-y"] : undefined;
     case "cursor":
     case "grok":
     case "antigravity":
@@ -146,6 +156,7 @@ function locate(agent: CodingAgent, env: NodeJS.ProcessEnv, home: string): strin
       return hasDirectory(bin) ? (executable(bin) ? bin : undefined) : executableOnPath(bin, env);
     }
     case "antigravity": return antigravityBinary(env, home);
+    case "kimi": return kimiBinary(env, home);
     case "grok": {
       const path = resolveGrokBinary(env, home);
       return hasDirectory(path) ? (executable(path) ? path : undefined) : executableOnPath(path, env);

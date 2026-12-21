@@ -35,7 +35,7 @@ export type RuntimeConfig = {
   sessionShellDisabled: string[];
   /** Chats held from the phone: every tool call is refused until resumed. */
   pausedSessions: string[];
-  providerSettings: ProviderRuntimeSettings & { antigravity?: boolean };
+  providerSettings: ProviderRuntimeSettings & { antigravity?: boolean; kimi?: boolean };
   meshEnabled: boolean;
   /** Off by default: compile a bounded Mesh packet for the calling Task. */
   contextCompilerEnabled: boolean;
@@ -78,6 +78,7 @@ function parseProviderSettings(raw: unknown): RuntimeConfig["providerSettings"] 
     cursor: value.cursor !== false,
     grok: value.grok !== false,
     ...(typeof value.antigravity === "boolean" ? { antigravity: value.antigravity } : {}),
+    ...(typeof value.kimi === "boolean" ? { kimi: value.kimi } : {}),
   };
 }
 

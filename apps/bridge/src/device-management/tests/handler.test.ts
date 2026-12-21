@@ -80,6 +80,9 @@ test('a disconnected phone recovers the original provider update result privatel
     await handleDeviceManagement(client, request, 'owner'); await wait(request.requestId);
     assert.equal(sent.at(-1).value.phase, 'completed');
     assert.equal(sent.at(-1).value.snapshot.providers.find((p: any) => p.agent === 'grok').version, '1.0.1');
+    // A phone before build 395 refuses a snapshot whose providers name a sixth agent: Kimi Code travels apart.
+    assert.ok(!sent.at(-1).value.snapshot.providers.some((p: any) => p.agent === 'kimi'));
+    assert.deepEqual(sent.at(-1).value.snapshot.moreProviders.map((p: any) => p.agent), ['kimi']);
     await handleDeviceManagement(client, request, 'owner');
     sent.length = 0;
     const status: DeviceManagementRequest = { ...request, requestId: 'recover-status', action: 'status', agent: undefined, operationId: request.requestId };

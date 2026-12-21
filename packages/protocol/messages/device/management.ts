@@ -148,7 +148,10 @@ export const DeviceManagementSnapshot = z.object({
   runtimeUpdateHold: RuntimeUpdateHold.optional(),
   automaticUpdatesEnabled: z.boolean(), runtimeUpdateSupported: z.boolean(), runtimeRestartSupported: z.boolean(),
   cache: z.array(DeviceCacheCategory).max(12), cacheMeasured: z.boolean().optional(),
-  providers: z.array(DeviceProviderState).max(CodingAgent.options.length),
+  /** The first five agents. Phones before build 395 refuse the whole snapshot when this names any other. */
+  providers: z.array(DeviceProviderState).max(5),
+  /** Agents past the first five, such as Kimi Code (0.8.255+); older phones ignore the field. */
+  moreProviders: z.array(DeviceProviderState).max(CodingAgent.options.length).optional(),
   /** Absent from a computer whose MCP predates phone management (0.8.187 and older). */
   phones: z.array(PairedPhoneEntry).max(32).optional(),
   /** Load, where the space went and when it is measured; absent before 0.8.209. */

@@ -8,7 +8,7 @@
  * tool where `inspectTool` already looks, so the next status shows it without
  * a new PATH: `~/.local/bin`, `~/.grok/bin`, or on Windows
  * `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, `%LOCALAPPDATA%\cursor-agent`,
- * `%LOCALAPPDATA%\agy\bin` and `%USERPROFILE%\.local\bin`.
+ * `%LOCALAPPDATA%\agy\bin`, `%USERPROFILE%\.local\bin` and `%USERPROFILE%\.kimi-code\bin`.
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -28,6 +28,9 @@ export const INSTALLERS: Record<CodingAgent, { script: string; shell: "bash" | "
   grok: { script: "https://x.ai/cli/install.sh", shell: "bash", powershell: "https://x.ai/cli/install.ps1" },
   antigravity: { script: "https://antigravity.google/cli/install.sh", shell: "bash",
     powershell: "https://antigravity.google/cli/install.ps1" },
+  // Kimi Code CLI (MoonshotAI/kimi-code), into `~/.kimi-code/bin`; checked 2026-12-21.
+  kimi: { script: "https://code.kimi.com/kimi-code/install.sh", shell: "bash",
+    powershell: "https://code.kimi.com/kimi-code/install.ps1" },
 };
 
 export type InstallerHost = { platform: NodeJS.Platform; env: NodeJS.ProcessEnv; exists: (path: string) => boolean;

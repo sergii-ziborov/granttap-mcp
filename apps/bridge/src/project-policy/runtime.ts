@@ -41,10 +41,10 @@ export function projectPolicyRuntimeDependencies(): ProjectPolicyRuntimeDependen
     endpointId: computerId,
     providers: () => {
       const configured = loadRuntimeConfig().providerSettings;
-      return inspectAgentIntegrations()
-        .filter((item) => item.installed && configured[item.agent])
-        .map((item) => ({ provider: item.agent,
-          hookConfigured: item.hookConfigured && (item.agent !== "codex" || codexPolicyReady(item.hooks)) }));
+      // Kimi Code takes no GrantTap hook, so Project rules never count it as covered.
+      return inspectAgentIntegrations().flatMap((item) => item.installed && item.agent !== "kimi" && configured[item.agent]
+        ? [{ provider: item.agent, hookConfigured: item.hookConfigured && (item.agent !== "codex" || codexPolicyReady(item.hooks)) }]
+        : []);
     },
     now: Date.now,
     send: async (relay, payload) => {

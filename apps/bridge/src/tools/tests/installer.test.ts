@@ -9,8 +9,8 @@ const mac = { platform: 'darwin' as const, env: {}, exists: (path: string) => ['
 
 test('each agent installs from its vendor\'s own address, fetched whole before it runs', () => {
   for (const [agent, installer] of Object.entries(INSTALLERS)) {
-    assert.match(installer.script, /^https:\/\/(claude\.ai|chatgpt\.com|cursor\.com|x\.ai|antigravity\.google)\//, agent);
-    assert.match(installer.powershell, /^https:\/\/(claude\.ai|chatgpt\.com|cursor\.com|x\.ai|antigravity\.google)\//, agent);
+    assert.match(installer.script, /^https:\/\/(claude\.ai|chatgpt\.com|cursor\.com|x\.ai|antigravity\.google|code\.kimi\.com)\//, agent);
+    assert.match(installer.powershell, /^https:\/\/(claude\.ai|chatgpt\.com|cursor\.com|x\.ai|antigravity\.google|code\.kimi\.com)\//, agent);
   }
   assert.deepEqual(installerArgv('antigravity', mac), ['/bin/sh', '-c',
     `set -e; s="$(curl -fsSL 'https://antigravity.google/cli/install.sh')"; printf '%s\\n' "$s" | /bin/bash`]);

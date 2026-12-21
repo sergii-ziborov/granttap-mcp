@@ -8,9 +8,9 @@
  * chat's id, so the variable alone does not say a chat started them.
  */
 
-export type LineageAgent = "claude" | "codex" | "grok" | "cursor" | "antigravity";
+export type LineageAgent = "claude" | "codex" | "grok" | "cursor" | "antigravity" | "kimi";
 
-const AGENTS: readonly LineageAgent[] = ["claude", "codex", "grok", "cursor", "antigravity"];
+const AGENTS: readonly LineageAgent[] = ["claude", "codex", "grok", "cursor", "antigravity", "kimi"];
 export const SESSION_ID = /^[A-Za-z0-9._-]{8,128}$/;
 
 export function lineageAgent(value: unknown): value is LineageAgent {

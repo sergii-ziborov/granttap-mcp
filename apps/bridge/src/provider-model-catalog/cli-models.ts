@@ -7,6 +7,8 @@ import { resolveCursorAgentBin } from "../reply/process/cursor-agent-bin";
 import { grokHome, resolveGrokBinary } from "../providers/grok-bin";
 import { antigravityBinary } from "../providers/antigravity/binary";
 import { antigravityModels } from "./antigravity-models";
+import { kimiBinary } from "../providers/kimi/binary";
+import { kimiModels } from "./kimi-models";
 import { enrichGrokModels, readGrokModelDetails } from "./grok-cache";
 
 const SIGNED_OUT = /not authenticated|please log in|login required/i;
@@ -56,7 +58,7 @@ function read(binary: string, args: string[], includeDiagnostics = false): Promi
 /** Only native listing commands; no prompt, session, login or auto-approval flags. */
 export function cachedCLIModels(endpointId: string, env = process.env): AdvertisedModel[] {
   const currentScope = [homedir(), endpointId, env.GRANTTAP_CURSOR_AGENT_BIN,
-    env.GRANTTAP_GROK_BIN, env.GRANTTAP_GROK_DIR, env.GRANTTAP_ANTIGRAVITY_BIN].join("\u001f");
+    env.GRANTTAP_GROK_BIN, env.GRANTTAP_GROK_DIR, env.GRANTTAP_ANTIGRAVITY_BIN, env.GRANTTAP_KIMI_BIN].join("\u001f");
   if (scope !== currentScope) { scope = currentScope; report = []; checkedAt = 0; }
   if (!pending && Date.now() - checkedAt > 120_000) {
     checkedAt = Date.now();
@@ -65,16 +67,18 @@ export function cachedCLIModels(endpointId: string, env = process.env): Advertis
     const grokRoot = grokHome(env);
     const grok = resolveGrokBinary(env);
     const agy = antigravityBinary(env);
+    const kimi = kimiBinary(env);
     // Only an installed, signed-in Grok Build may stand in its cached catalog.
     const usable = existsSync(join(grokRoot, "auth.json")) && existsSync(grok);
     void Promise.all([
       existsSync(cursor) ? read(cursor, ["models"]) : "",
       usable ? read(grok, ["models"]) : "unavailable",
       agy ? read(agy, ["models"], true) : "",
-    ]).then(([a, b, c]) => {
+      kimi ? read(kimi, ["provider", "list", "--json"]) : "",
+    ]).then(([a, b, c, d]) => {
       const now = Date.now();
       if (scope === currentScope) report = [...cliModelRows(a, b, grokRoot, endpointId, now),
-        ...parseCLIModels(c, "antigravity", endpointId, now)];
+        ...parseCLIModels(c, "antigravity", endpointId, now), ...kimiModels(d, endpointId, now)];
     }).finally(() => { pending = false; });
   }
   return report.filter(row => Date.now() - row.observedAt <= (row.provider === "grok" ? 24 * 60 : 5) * 60_000);

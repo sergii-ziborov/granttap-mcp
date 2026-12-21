@@ -229,12 +229,8 @@ export const ToolUpdateResult = z.object({
 });
 export type ToolUpdateResult = z.infer<typeof ToolUpdateResult>;
 
-export const ProviderRuntimeSettings = z.object({
-  claude: z.boolean(),
-  codex: z.boolean(),
-  cursor: z.boolean(),
-  grok: z.boolean(),
-}).strict();
+export const ProviderRuntimeSettings = z.object({ claude: z.boolean(), codex: z.boolean(), cursor: z.boolean(), grok: z.boolean() })
+  .strict();
 export type ProviderRuntimeSettings = z.infer<typeof ProviderRuntimeSettings>;
 
 export const SessionsStatus = z.object({
@@ -253,6 +249,8 @@ export const SessionsStatus = z.object({
   autoAcceptPaused: z.boolean().optional(),
   providerSettings: ProviderRuntimeSettings.optional(),
   antigravityAvailable: z.boolean().optional(),
+  /** Kimi Code CLI is installed and on here (0.8.255+). */
+  kimiAvailable: z.boolean().optional(),
   meshEnabled: z.boolean().optional(),
   contextCompilerEnabled: z.boolean().optional(),
   configRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),

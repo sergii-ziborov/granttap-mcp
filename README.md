@@ -98,6 +98,13 @@ service need a durable path, not npm's temporary `npx` cache.
 
 Available now, with GrantTap MCP 0.8.254:
 
+- **Kimi Code CLI (Beta).** Install, sign in and update Kimi Code from Coding agents on the
+  phone, then start a task with it or continue one GrantTap started. Kimi Code runs every
+  action without asking in this mode, so a Task or Project with GrantTap rules refuses it.
+
+- **Voice Inbox knows Antigravity and Kimi.** "Задача для Антигравити" or "Task for Kimi"
+  sends the card to that agent.
+
 - **The phone keeps Voice Inbox up to date without listing it all again.** After a change,
   or when you come back to the app, it asks this Mac only for the cards changed since the
   last one it has, the newest five.

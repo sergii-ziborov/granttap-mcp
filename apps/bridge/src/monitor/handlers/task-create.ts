@@ -6,6 +6,7 @@ import { loadConfigCommandState } from "../../config/commands";
 import {
   createClaudeSession,
   createAntigravitySession,
+  createKimiSession,
   createCodexSession,
   createCursorSession,
   createGrokSession,
@@ -57,6 +58,7 @@ export async function handleTaskCreate(
   const agent = message.agent ?? "codex";
   const displayName = {
     claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build", antigravity: "Google Antigravity",
+    kimi: "Kimi Code",
   }[agent];
   if (loadRuntimeConfig().providerSettings[agent] === false) {
     const error = `${displayName} is disabled in GrantTap Settings.`;
@@ -97,6 +99,7 @@ export async function handleTaskCreate(
     cursor: createCursorSession,
     grok: createGrokSession,
     antigravity: createAntigravitySession,
+    kimi: createKimiSession,
   }[agent];
   const run = create(
     message.text, message.cwd, PHONE_RUN_LIMIT_MS, resolved.attachments, message.model,
