@@ -20,7 +20,8 @@ export type AgentResolution = { status: 'resolved'; choice: AgentChoice } | { st
 export type AgentInput = { spoken: string | null; key: AgentKey | null; projectId: string | null; explicit?: AgentSettings };
 export type AgentCatalog = { aliases: readonly AgentAlias[]; available: readonly CodingAgent[] };
 
-const BUILTIN: Partial<Record<AgentKey, CodingAgent>> = { claude: 'claude', codex: 'codex', cursor: 'cursor', grok: 'grok' };
+const BUILTIN: Partial<Record<AgentKey, CodingAgent>> = { claude: 'claude', codex: 'codex', cursor: 'cursor', grok: 'grok',
+  antigravity: 'antigravity', kimi: 'kimi' };
 const UNRESOLVED: Partial<Record<AgentKey, AgentReason>> = { gpt: 'agent_unresolved', gemini: 'agent_unsupported',
   qwen: 'agent_unsupported', granttap: 'dispatcher_needs_agent', both: 'agents_unspecified' };
 

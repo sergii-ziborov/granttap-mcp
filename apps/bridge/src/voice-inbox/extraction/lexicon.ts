@@ -5,13 +5,16 @@ import type { Token } from './text';
  * entries are folded (see `text.ts`). A key names what was said, not a provider: `gpt`, `gemini` and
  * `qwen` stay unresolved until the person maps them, and `granttap` addresses GrantTap itself.
  */
-export type AgentKey = 'claude' | 'codex' | 'cursor' | 'grok' | 'gpt' | 'gemini' | 'qwen' | 'granttap' | 'both';
+export type AgentKey = 'claude' | 'codex' | 'cursor' | 'grok' | 'antigravity' | 'kimi' | 'gpt' | 'gemini' | 'qwen'
+  | 'granttap' | 'both';
 
 const words: Record<AgentKey, string[]> = {
   claude: ['claude', 'клод', 'клода', 'клоду', 'клодом', 'клоде', 'клауд', 'клауде', 'клоуд'],
   codex: ['codex', 'кодекс', 'кодекса', 'кодексу', 'кодексом', 'кодексе', 'кодэкс'],
   cursor: ['cursor', 'курсор', 'курсора', 'курсору', 'курсором'],
   grok: ['grok', 'грок', 'грока', 'гроку', 'гроком'],
+  antigravity: ['antigravity', 'антигравити', 'антигравіті', 'антигравитация'],
+  kimi: ['kimi', 'кими', 'киме', 'кіми', 'кімі'],
   gpt: ['gpt', 'гпт', 'джипити', 'джипиті', 'chatgpt', 'чатгпт', 'сол', 'солу'],
   gemini: ['gemini', 'джемини', 'джеміні', 'гемини'],
   qwen: ['qwen', 'квен', 'квену'],

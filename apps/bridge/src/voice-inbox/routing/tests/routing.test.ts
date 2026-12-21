@@ -20,6 +20,10 @@ test('spoken names resolve to the providers they name, and only to those', () =>
   assert.deepEqual(agent('GPT'), { status: 'unresolved', reason: 'agent_unresolved' }, 'GPT is no CLI of its own');
   assert.deepEqual(agent('Джемини'), { status: 'unresolved', reason: 'agent_unsupported' }, 'never Antigravity in disguise');
   assert.deepEqual(agent('Квен'), { status: 'unresolved', reason: 'agent_unsupported' });
+  assert.deepEqual(agent('Антигравити'), { status: 'resolved', choice: { provider: 'antigravity', via: 'builtin' } });
+  assert.deepEqual(agent('Кими'), { status: 'unresolved', reason: 'agent_unavailable' }, 'Kimi Code is not on this computer');
+  assert.deepEqual(resolveAgent({ spoken: 'Kimi', key: agentOf('Kimi'), projectId: null }, { aliases: [], available: ['kimi'] }),
+    { status: 'resolved', choice: { provider: 'kimi', via: 'builtin' } });
   assert.deepEqual(agent('Грантап'), { status: 'unresolved', reason: 'dispatcher_needs_agent' });
   assert.deepEqual(agent('оба'), { status: 'unresolved', reason: 'agents_unspecified' });
   assert.deepEqual(agent('Грок'), { status: 'unresolved', reason: 'agent_unavailable' }, 'Grok is not on this computer');
