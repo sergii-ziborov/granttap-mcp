@@ -10,7 +10,7 @@ import { validRoomAccess, type RoomAccess } from "./room-gate";
 import { localEndpointStatusPath, writeLocalEndpointRecord } from "./status";
 
 export type LocalEndpointDeps = {
-  relay?: { start(port: number): Promise<void> };
+  relay?: { installed(): boolean; install(): Promise<void>; start(port: number): Promise<void> };
   identity?: () => EndpointIdentity;
   front?: (options: TlsFrontOptions) => Promise<TlsFront>;
   interfaces?: () => InterfaceTable;
@@ -73,7 +73,10 @@ export function startLocalEndpoint(settings: NetworkSettings, access: Partial<Ro
       if (!validRoomAccess(access)) throw new Error("This pairing has no room credential; pair this computer again");
       const identity = (deps.identity ?? (() => loadEndpointIdentity()))();
       tlsSha256 = identity.tlsSha256;
-      await (deps.relay ?? new OwnRelay()).start(relayPort);
+      const relay = deps.relay ?? new OwnRelay();
+      // First use installs the pinned relay; a computer on an earlier pin is upgraded in place.
+      if (!relay.installed()) await relay.install();
+      await relay.start(relayPort);
       const started = await listenEverywhere(deps.front ?? startTlsFront, { key: identity.key, cert: identity.cert,
         port: settings.port, targetPort: relayPort, access: { room: access.room, credential: access.credential } });
       if (stopped) { await started.close(); return; }

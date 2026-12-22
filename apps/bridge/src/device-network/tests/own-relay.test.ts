@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
@@ -79,4 +79,30 @@ test("own relay starts a real private server, survives controller restart and st
     await new OwnRelay(root).stop();
     assert.equal((await relay.status()).running, false);
   } finally { await relay.stop(); }
+});
+
+test("own relay upgrades an earlier revision it installed itself and keeps foreign files", async () => {
+  const root = mkdtempSync(join(tmpdir(), "granttap-own-relay-upgrade-"));
+  mkdirSync(join(root, "source/src/node"), { recursive: true });
+  writeFileSync(join(root, "source/src/node/server.js"), "old source");
+  writeFileSync(join(root, "installation.json"), JSON.stringify({ commit: "b".repeat(40),
+    repository: "https://github.com/sergii-ziborov/granttap-relay.git" }));
+  const relay = new OwnRelay(root, async (file, args) => {
+    if (file === "git" && args[0] === "clone") {
+      mkdirSync(join(args.at(-1)!, "src/node"), { recursive: true });
+      writeFileSync(join(args.at(-1)!, "src/node/server.js"), "new source");
+    }
+    return args[0] === "rev-parse" ? RELAY_SOURCE_COMMIT : "";
+  });
+  assert.equal(relay.installed(), false);
+  await relay.install();
+  assert.equal(relay.installed(), true);
+  assert.equal(readFileSync(join(root, "source/src/node/server.js"), "utf8"), "new source");
+  assert.equal(JSON.parse(readFileSync(join(root, "installation.json"), "utf8")).commit, RELAY_SOURCE_COMMIT);
+  assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("retired-") || name.startsWith("install-")), []);
+
+  const foreign = mkdtempSync(join(tmpdir(), "granttap-own-relay-foreign-"));
+  mkdirSync(join(foreign, "source"), { recursive: true });
+  writeFileSync(join(foreign, "installation.json"), JSON.stringify({ commit: "b".repeat(40), repository: "elsewhere" }));
+  await assert.rejects(new OwnRelay(foreign, async () => "").install(), /retained/);
 });

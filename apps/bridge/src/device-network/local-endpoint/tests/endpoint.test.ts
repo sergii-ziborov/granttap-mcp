@@ -13,18 +13,20 @@ const settings = { mode: "directLocal" as const, endpoint: "", port: 3201 };
 const access = { room: "a1".repeat(16), credential: "c3".repeat(32) };
 const lan: InterfaceTable = { en0: [{ address: "192.168.1.20", family: "IPv4", internal: false }] };
 
-function harness(overrides: { relayFails?: boolean; hosts?: string[]; credential?: string } = {}) {
+function harness(overrides: { relayFails?: boolean; hosts?: string[]; credential?: string; installed?: boolean } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "granttap-local-endpoint-"));
   const statusPath = join(directory, "local-endpoint.json");
   const identity = loadEndpointIdentity(directory);
   const relayPorts: number[] = [];
+  let installs = 0, installed = overrides.installed ?? true;
   const fronts: TlsFrontOptions[] = [];
   let closed = 0, tailscaleCalls = 0, clock = 1_000;
   let table: InterfaceTable = lan;
   const logs: string[] = [];
   const endpoint = startLocalEndpoint(settings, { room: access.room, credential: overrides.credential ?? access.credential }, {
     statusPath, identity: () => identity, log: (line) => logs.push(line), now: () => clock,
-    relay: { start: async (port) => { relayPorts.push(port); if (overrides.relayFails) throw new Error("Install the own relay first"); } },
+    relay: { installed: () => installed, install: async () => { installs += 1; installed = true; },
+      start: async (port) => { relayPorts.push(port); if (overrides.relayFails) throw new Error("Install the own relay first"); } },
     front: async (options) => {
       fronts.push(options);
       if (overrides.hosts && !overrides.hosts.includes(options.host)) {
@@ -35,7 +37,7 @@ function harness(overrides: { relayFails?: boolean; hosts?: string[]; credential
     interfaces: () => table,
     tailscale: async () => { tailscaleCalls += 1; return "mac.tail1.ts.net"; },
   });
-  return { endpoint, identity, statusPath, relayPorts, fronts, logs, closed: () => closed,
+  return { endpoint, identity, statusPath, relayPorts, installs: () => installs, fronts, logs, closed: () => closed,
     tailscaleCalls: () => tailscaleCalls, setTable: (next: InterfaceTable) => { table = next; },
     advance: (ms: number) => { clock += ms; } };
 }
@@ -114,5 +116,13 @@ test("status reads not listening for another mode, another port or a monitor tha
   const empty = join(mkdtempSync(join(tmpdir(), "granttap-local-endpoint-none-")), "local-endpoint.json");
   assert.deepEqual(readLocalEndpointStatus(settings, empty), { enabled: true, listening: false, port: 3201,
     relayPort: 3202, tlsSha256: null, candidates: [] });
+  await run.endpoint.stop();
+});
+
+test("the local endpoint installs the pinned relay on first use and only then starts it", async () => {
+  const run = harness({ installed: false });
+  await run.endpoint.ready;
+  assert.equal(run.installs(), 1);
+  assert.deepEqual(run.relayPorts, [3202]);
   await run.endpoint.stop();
 });

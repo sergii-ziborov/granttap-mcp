@@ -30,11 +30,23 @@ export class OwnRelay {
     } catch { return false; }
   }
 
+  /** An earlier revision this installer itself verified and recorded; anything else is left alone. */
+  private earlierInstallation(): boolean {
+    try {
+      const receipt = JSON.parse(readFileSync(this.receipt, "utf8"));
+      return receipt.repository === RELAY_REPOSITORY && typeof receipt.commit === "string"
+        && /^[0-9a-f]{40}$/.test(receipt.commit) && receipt.commit !== RELAY_SOURCE_COMMIT;
+    } catch { return false; }
+  }
+
   async install(): Promise<void> {
     if (this.installed()) return;
-    if (existsSync(this.source) || existsSync(this.receipt)) {
+    const upgrade = this.earlierInstallation();
+    if (!upgrade && (existsSync(this.source) || existsSync(this.receipt))) {
       throw new Error("Existing relay files require an explicit upgrade; they were retained");
     }
+    // The running relay serves the earlier revision; it is replaced only after the new one is verified.
+    if (upgrade) await this.stop();
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     const staging = join(this.root, `install-${process.pid}`);
     if (existsSync(staging)) throw new Error("An earlier relay installation was retained");
@@ -44,7 +56,15 @@ export class OwnRelay {
       const commit = await this.run("git", ["rev-parse", "HEAD"], staging);
       if (commit !== RELAY_SOURCE_COMMIT) throw new Error("Relay revision could not be verified");
       await this.run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], staging);
-      renameSync(staging, this.source);
+      if (upgrade) {
+        const retired = join(this.root, `retired-${process.pid}`);
+        rmSync(retired, { recursive: true, force: true });
+        if (existsSync(this.source)) renameSync(this.source, retired);
+        renameSync(staging, this.source);
+        rmSync(retired, { recursive: true, force: true });
+      } else {
+        renameSync(staging, this.source);
+      }
       writePrivateFile(this.receipt, JSON.stringify({ commit, repository: RELAY_REPOSITORY }));
     } finally {
       if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
