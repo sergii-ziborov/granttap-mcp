@@ -53,6 +53,9 @@ test("with no relay given, a computer on a direct or self-hosted network makes n
   writeNetworkSettings({ mode: "direct", endpoint: "wss://own.example", port: 3201 });
   assert.equal((await ensureComputerAccount({ origin: ORIGIN, request })).state, "skipped",
     "machine.json still names GrantTap's relay; the route replaces it");
+  writeNetworkSettings({ mode: "directLocal", endpoint: "", port: 3201 });
+  assert.equal((await ensureComputerAccount({ origin: ORIGIN, request })).state, "skipped",
+    "this computer's own endpoint is not GrantTap's relay");
   assert.equal(calls.length, 0);
   writeNetworkSettings({ mode: "managed", endpoint: "", port: 3201 });
   assert.equal((await ensureComputerAccount({ origin: ORIGIN, request })).state, "created");

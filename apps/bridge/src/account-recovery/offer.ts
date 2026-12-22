@@ -56,7 +56,8 @@ export function prepareRecoveryOffer(request: RecoveryRequest, machineId: string
     }
   }
   const network = readNetworkSettings();
-  const relayUrl = network.mode === "managed" ? DEFAULT_RELAY_URL : network.endpoint;
+  // A computer serving its own endpoint keeps GrantTap's directory as its pairing base; routing adds the rest.
+  const relayUrl = network.mode === "managed" || network.mode === "directLocal" ? DEFAULT_RELAY_URL : network.endpoint;
   let { machineCfg, phoneCfg } = existing ?? createPairing(relayUrl);
   if (existing) {
     machineCfg = prunePendingControllers(machineCfg);

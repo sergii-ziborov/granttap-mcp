@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { generateKeyPair, open } from "../../../../../packages/core/crypto";
-import { applyNetworkRoute, readNetworkSettings, writeNetworkSettings } from "../settings";
+import { applyNetworkRoute, localRelayPort, readNetworkSettings, writeNetworkSettings } from "../settings";
 import { saveConfig } from "../../config/access/pairing";
 import { machineConfigPath } from "../../config/runtime/paths";
 import { rememberPendingController } from "../../pairing/controllers";
@@ -77,4 +77,32 @@ test("directory announcements encrypt each controller's endpoint and bound its l
     assert.equal(request.body.expiresAt, 1_600_000);
   }
   await assert.rejects(publishEndpoint(config, async () => new Response("{}", { status: 401 })), /refused/);
+});
+
+test("this computer's own endpoint needs no supplied address and keeps the monitor on loopback", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "granttap-network-local-")), "network.json");
+  const machine = { relayUrl: "wss://relay.granttap.com", room: "aa".repeat(16), role: "machine" as const,
+    deviceName: "test", senderId: "id", myPublicKey: "pub", mySecretKey: "secret", peerPublicKey: "peer",
+    pushAuth: "bb".repeat(32) };
+  const phone = { ...machine, role: "phone" as const };
+  assert.deepEqual(writeNetworkSettings({ mode: "directLocal", endpoint: "", port: 3201 }, path),
+    { mode: "directLocal", endpoint: "", port: 3201 });
+  assert.equal(localRelayPort(readNetworkSettings(path)), 3202);
+  const routed = applyNetworkRoute(machine, path);
+  assert.equal(routed.relayUrl, "ws://127.0.0.1:3202");
+  assert.equal(routed.directoryUrl, "wss://relay.granttap.com");
+  assert.equal(routed.mySecretKey, "secret");
+  const routedPhone = applyNetworkRoute(phone, path, { en0: [{ address: "192.168.7.9", family: "IPv4", internal: false }] });
+  assert.equal(routedPhone.relayUrl, "wss://192.168.7.9:3201");
+  assert.equal(routedPhone.directoryUrl, "wss://relay.granttap.com");
+  assert.match(applyNetworkRoute(phone, path, {}).relayUrl, /^wss:\/\/localhost:3201$/);
+  writeNetworkSettings({ mode: "directLocal", endpoint: "wss://mac.example:8443/", port: 443 }, path);
+  assert.equal(applyNetworkRoute(phone, path).relayUrl, "wss://mac.example:8443");
+  assert.equal(applyNetworkRoute(machine, path).relayUrl, "ws://127.0.0.1:444");
+  assert.throws(() => writeNetworkSettings({ mode: "directLocal", endpoint: "", port: 65_535 }, path));
+  assert.throws(() => writeNetworkSettings({ mode: "directLocal", endpoint: "http://mac.example", port: 3201 }, path));
+  assert.throws(() => writeNetworkSettings({ mode: "direct", endpoint: "", port: 3201 }, path));
+  assert.throws(() => writeNetworkSettings({ mode: "relayless", endpoint: "", port: 3201 }, path));
+  assert.equal(readNetworkSettings(path).port, 443);
+  assert.equal(localRelayPort({ mode: "direct", endpoint: "wss://mac.example", port: 3201 }), 3201);
 });

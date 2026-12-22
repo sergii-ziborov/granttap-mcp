@@ -19,7 +19,7 @@ import { startSessionMonitor } from "../../monitor";
 import { isPrimaryRuntimeMonitor } from "../../monitor/support/leadership";
 import { controllerPeerGate, controllerRelayOptions } from "../../pairing/controllers";
 import { applyNetworkRoute } from "../../device-network/settings";
-import { startEndpointPublisher } from "../../device-network/directory";
+import { startDeviceNetwork } from "../../device-network/local-endpoint";
 import { managedAdmissionOptions } from "../../managed-admission";
 import { publishStableNode } from "../../install/stable-node/index";
 import { startRuntimeWatchdog } from "../../runtime-watchdog";
@@ -87,7 +87,9 @@ try {
   stopTaskAutomations = startTaskAutomations({ client, isLeader: monitor.isLeader, publish: monitor.publish,
     held: () => updateDrain.holding(), track: monitor.track });
   stopVoiceInbox = startVoiceInboxService({ client, isLeader: monitor.isLeader }).stop;
-  stopEndpointPublisher = startEndpointPublisher(cfg);
+  // In directLocal this monitor also serves this computer's TLS endpoint; its own link stays on loopback.
+  stopEndpointPublisher = startDeviceNetwork(cfg, isPrimaryRuntimeMonitor(),
+    line => process.stderr.write(`[monitor] ${line}\n`));
   // Phones signing in with the account reach this computer while the monitor runs, whether or not a chat does.
   stopAccountRecovery = startMonitorAccountRecovery(client, () => monitor.publish());
   stopRuntimeUpdates = startRuntimeUpdates(monitor.canUpdate, updateDrain);

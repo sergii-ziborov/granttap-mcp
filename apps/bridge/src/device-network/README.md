@@ -1,18 +1,65 @@
 # Device network
 
 Public entry points: `settings.ts` validates and persists the explicit managed,
-direct, or self-hosted mode; `directory.ts` publishes short-lived authenticated
-encrypted endpoint announcements for each approved controller.
+direct, self-hosted or `directLocal` mode; `directory.ts` publishes short-lived
+authenticated encrypted endpoint announcements for each approved controller;
+`own-relay.ts` installs and runs one pinned `granttap-relay` revision on
+loopback; `local-endpoint/` lets this computer serve that relay to phones
+itself (TLS listener that admits only room-authenticated upgrades, certificate,
+address candidates, status).
 
 Direct routing overlays the pairing address without replacing its room, keys,
 Task IDs, or delivery IDs. The managed directory receives opaque ciphertext,
 expiry and room/recipient routing identifiers. It does not proxy direct traffic.
-The user must provide a reachable TLS endpoint; this does not create NAT
-forwarding or promise background iPhone delivery. Self-hosted mode has no
-managed directory announcement. Settings never contain pairing secret keys.
 
-Behavior tests live in `tests/network.test.ts`. This machine runtime module is
-covered by the repository GrantTap Commercial Source License; the separately installed relay follows
-its own license and customer terms.
+## Modes
 
-This runtime module is covered by the repository GrantTap Commercial Source License.
+| `mode` | Monitor connects to | Phones learn the address from | `endpoint` |
+| --- | --- | --- | --- |
+| `managed` (default) | GrantTap's relay | the pairing | ignored |
+| `direct` | `endpoint` | sealed v1 record | required, a reachable TLS endpoint the person provides |
+| `selfHosted` | `endpoint` | the pairing (no directory) | required |
+| `directLocal` | the own relay on `ws://127.0.0.1:<port + 1>` | sealed v2 record (v1 for older phones) | optional, added as the `explicit` candidate |
+
+`directLocal` needs no supplied address. The installed (primary) monitor starts
+the own relay on loopback at `port + 1` and a TLS listener on every interface at
+`port` (default 3201), and announces the addresses it finds. It is enabled
+through the desktop surface (`desktop.network_configure` with
+`{ mode: "directLocal", port, endpoint? }`, which needs the own relay installed)
+and read through `desktop.network_status` (`localEndpoint`). The managed default
+is unchanged. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
+
+`direct` still does not create NAT forwarding; `directLocal` gathers LAN, global
+IPv6 and Tailscale addresses but maps no router port yet (phase 2). Neither
+promises background iPhone delivery. Self-hosted mode has no managed directory
+announcement. Settings never contain pairing secret keys.
+
+## Directory records
+
+Each record is sealed (NaCl box, machine secret key to the controller's public
+key) and `PUT` to `<directory>/endpoint?room=<room>&recipient=<id>` with the
+room credential, a 10-minute expiry, and a body of at most 12 000 bytes.
+
+- `granttap.direct-endpoint.v1 { relayUrl, room, expiresAt }` at
+  `recipient = sha256hex("<controller key>:<machine key>")`. In `directLocal`
+  its `relayUrl` is the explicit candidate, else the first candidate; it is
+  left out when there is no candidate. Older phones verify it with the system
+  trust store, so in practice only an explicit endpoint with a publicly trusted
+  certificate works for them.
+- `granttap.direct-endpoint.v2 { room, expiresAt, candidates: [{ url, kind }],
+  tlsSha256 }` at `recipient = sha256hex("<controller key>:<machine key>:v2")`,
+  only in `directLocal`. It sits beside v1 because the directory keeps one
+  record per room and recipient. At most 8 `wss://` candidates of at most 512
+  characters, in race order `lan`, `ipv6`, `tailscale`, `explicit`.
+  `tlsSha256` is the lowercase hex SHA-256 of the certificate's DER bytes.
+
+A process without its own announcement never publishes a loopback route. With
+a local endpoint the publisher checks every 10 s and announces when the
+candidates or certificate change, and at least every minute; without one it
+announces every minute as before. Two records per controller count against the
+directory's 32 records per room.
+
+Behavior tests live in `tests/` and `local-endpoint/tests/`. The separately
+installed relay follows its own license and customer terms.
+
+This runtime module is covered by the [GrantTap Commercial Source License](../../../../LICENSE).

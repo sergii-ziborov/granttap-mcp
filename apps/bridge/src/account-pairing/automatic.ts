@@ -3,7 +3,7 @@ import { accountLinkStatus, recordAccountCheck } from "../account-link-state";
 import { loadAccountLink, saveAccountLink, type AccountLink } from "../account-recovery/link";
 import type { PeerConfig } from "../../../../packages/core/relay-client";
 import { DEFAULT_RELAY_URL, loadConfig, machineConfigPath } from "../config";
-import { applyNetworkRoute, readNetworkSettings } from "../device-network/settings";
+import { applyNetworkRoute, localRelayUrl, readNetworkSettings } from "../device-network/settings";
 import { usesManagedRelay } from "../managed-admission";
 import { jsonObject, requestSignal, say, secure, serviceOrigin, unanswered, type AccountServiceOptions } from "./service";
 
@@ -35,6 +35,7 @@ function pairedRelay(): string {
   try { saved = loadConfig(machineConfigPath()); } catch { /* not paired yet */ }
   const settings = readNetworkSettings();
   if (saved) return applyNetworkRoute(saved).relayUrl;
+  if (settings.mode === "directLocal") return localRelayUrl(settings);
   return settings.mode === "managed" ? DEFAULT_RELAY_URL : settings.endpoint;
 }
 

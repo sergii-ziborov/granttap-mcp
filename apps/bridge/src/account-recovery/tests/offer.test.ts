@@ -7,6 +7,7 @@ import { generateKeyPair, open, seal } from "../../../../../packages/core/crypto
 import { createPairing, loadConfig, machineConfigPath, phonePairingPath, saveConfig } from "../../config";
 import { createRecoveryOffer, prepareRecoveryOffer } from "../offer";
 import { phoneRoster } from "../../paired-phones";
+import { writeNetworkSettings } from "../../device-network/settings";
 import { confirmPendingController, rememberPendingController } from "../../pairing/controllers";
 
 test("passkey recovery seals a usable phone half and authorizes its key locally", async t => {
@@ -103,4 +104,21 @@ test("recovering with a still authorized controller key refreshes its route with
   assert.equal(opened.refresh?.room, machineCfg.room);
   assert.equal(opened.refresh?.peerPublicKey === machineCfg.myPublicKey, true);
   assert.equal(phoneRoster(loadConfig(machineConfigPath())).length, 17);
+});
+
+test("a computer serving its own endpoint offers GrantTap's directory and a TLS address, never loopback", async t => {
+  const root = await mkdtemp(join(tmpdir(), "granttap-recovery-local-"));
+  process.env.GRANTTAP_CONFIG_DIR = root;
+  t.after(async () => { delete process.env.GRANTTAP_CONFIG_DIR;
+    await rm(root, { recursive: true, force: true }); });
+  writeNetworkSettings({ mode: "directLocal", endpoint: "wss://mac.example:8443", port: 3201 });
+  const ephemeral = generateKeyPair();
+  const offer = JSON.parse(createRecoveryOffer({ id: "44444444-4444-4444-8444-444444444444",
+    phonePublicKey: Buffer.from(ephemeral.publicKey, "base64").toString("base64url"),
+    expiresAt: Date.now() + 120_000 }, "55555555-5555-4555-8555-555555555555")) as { senderPublicKey: string; nonce: string; box: string };
+  const payload = open(offer.nonce, offer.box, offer.senderPublicKey, ephemeral.secretKey) as {
+    pairing: { relayUrl: string; directoryUrl?: string } };
+  assert.equal(payload.pairing.relayUrl, "wss://mac.example:8443");
+  assert.equal(payload.pairing.directoryUrl, "wss://relay.granttap.com");
+  assert.equal(loadConfig(machineConfigPath()).relayUrl, "wss://relay.granttap.com");
 });
