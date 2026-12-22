@@ -21,6 +21,15 @@ Google's page at `accounts.google.com`, the only sign-in host relayed for it. Go
 the person pastes on the phone; the code goes only to agy's stdin. Update runs `agy update`. Until
 0.8.242 the row offered only Restart.
 
+An Antigravity account runs `agy` in a pod (`../../agent-pods`), its folder `~/.gemini-<id>` mounted at the
+pod's `/root/.gemini`, where agy keeps its sign-in and conversations. New Task's `account` picks it for a new
+chat, and the recorded conversation names it (`account`, `accountLabel`), so every follow-up continues the same
+conversation in that pod, and is refused, not moved to the computer's own agy, once the account is gone. Its
+sign-in status is `agy login --status` in the ready pod (unknown before), and its sign-in `agy login --no-browser`
+there. A pod's refusal (not ready, or a folder it does not see) is passed on as it is, not as agy's stop. With a
+pod, Antigravity counts as available even where the computer has no `agy` of its own. GrantTap reads nothing of
+the pod's `~/.gemini`: its catalog of pod chats is the recorded one.
+
 The connection opts into terminal sandboxing and uses Antigravity's native
 review setting. Actions requiring interactive confirmation can be refused by
 the provider. A turn's `permissionMode` picks the native mode: `acceptEdits`,

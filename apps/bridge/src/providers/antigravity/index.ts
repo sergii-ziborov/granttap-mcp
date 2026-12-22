@@ -5,6 +5,8 @@ import { beginRecordedTurn, conversationSessions, recordedConversationHistory, r
 import { runProcess } from "../../reply/process";
 import type { StagedAttachments } from "../../reply/payload/attachments";
 import type { ReplyResult } from "../../reply";
+import type { AgentAccount } from "../../agent-accounts/registry";
+import { podAccountForChat, podRecipe } from "../../agent-pods";
 import { antigravityBinary } from "./binary";
 import { antigravityRefusal } from "./admission";
 import { nativeAntigravityCatalog, nativeAntigravitySession } from "./native-catalog";
@@ -34,6 +36,8 @@ export function scanAntigravity(limit: number) {
 type TurnInput = { text: string; cwd: string; timeoutMs: number; session?: SessionInfo;
   historyText?: string; attachments?: StagedAttachments;
   model?: string; effort?: string; permissionMode?: string; key?: string; onNativeSession?: (id: string) => void;
+  /** A new chat's Antigravity pod account, chosen in New Task; a follow-up runs where its chat was recorded. */
+  account?: AgentAccount;
   onAgentActivity?: (id: string) => void };
 
 const STOPPED = "Google Antigravity stopped before completing this turn. Check the original conversation before retrying.";
@@ -55,7 +59,10 @@ function antigravityArgs(input: TurnInput): string[] {
     ...(input.effort && EFFORTS.includes(input.effort) ? ["--effort", input.effort] : [])];
 }
 
-/** Use Google's local CLI and keep only visible evidence for GrantTap-managed conversations. */
+/**
+ * Use Google's local CLI, or an Antigravity pod's (`../../agent-pods`), and keep only visible evidence for
+ * GrantTap-managed conversations, with the pod account each belongs to.
+ */
 export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
   if (input.session && !conversationId.safeParse(input.session.sessionId).success) {
     return { ok: false, error: "This Google Antigravity conversation has no valid native ID." };
@@ -64,7 +71,9 @@ export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
     && nativeAntigravitySession(input.session.sessionId)) {
     return { ok: false, error: "Open this conversation in Antigravity. GrantTap follows its activity without taking it over." };
   }
-  const command = antigravityBinary();
+  const { account, refused: gone } = podAccountForChat("antigravity", input.account, input.session);
+  if (gone) return { ok: false, error: gone };
+  const command = account ? podRecipe("antigravity").binary : antigravityBinary();
   if (!command) return { ok: false, error: "Install Google Antigravity CLI on this computer before starting this task." };
   let refusal;
   try { refusal = antigravityRefusal(input.cwd, input.session?.sessionId); }
@@ -86,7 +95,7 @@ export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
       id = native.conversation_id;
       turn = beginRecordedTurn("antigravity", { sessionId: id, cwd: input.cwd,
         text: input.historyText ?? input.text, attachments: input.attachments?.names,
-        session: input.session, model: input.model });
+        session: input.session, model: input.model, account });
       input.onNativeSession?.(id);
     }
     let confirmsActivity = false;
@@ -120,9 +129,10 @@ export async function runAntigravity(input: TurnInput): Promise<ReplyResult> {
     () => final?.status === "SUCCESS" && id && answer.trim()
       ? { ok: true, text: answer.trim().slice(-4_000), sessionId: id }
       : { ok: false, error: approvalDenied ? APPROVAL_REQUIRED : STOPPED },
-    stdin, input.key ?? id, { onOutput, captureOutput: false, confirmed: () => active });
-  const outcome = execution.ok || execution.error.startsWith("Sign-in required") || execution.error.startsWith("Stopped:")
-    ? execution : { ...execution, error: approvalDenied ? APPROVAL_REQUIRED : STOPPED };
+    stdin, input.key ?? id, { onOutput, captureOutput: false, confirmed: () => active }, undefined, account);
+  // A pod's refusal, a sign-in or a stop says why itself; any other failure of the run reads as agy's stop.
+  const outcome = execution.ok || execution.refused || execution.error.startsWith("Sign-in required")
+    || execution.error.startsWith("Stopped:") ? execution : { ...execution, error: approvalDenied ? APPROVAL_REQUIRED : STOPPED };
   if (turn) {
     try {
       if (outcome.ok) turn.update(answer);

@@ -1,15 +1,17 @@
 # Agent accounts
 
-`index.ts` is the public entry point. This module owns extra Claude Code accounts on one computer, chosen
-from the phone: a "Work" and a "Home" sign-in side by side. The computer's default Claude Code config
+`index.ts` is the public entry point. This module owns extra agent accounts on one computer, chosen from the
+phone: a "Work" and a "Home" sign-in side by side. Most of what follows is about Claude Code accounts; Kimi Code
+and Google Antigravity accounts exist only in a pod (`agent: "kimi"` or `"antigravity"` with `accountPod`, folder
+`~/.kimi-code-<id>` or `~/.gemini-<id>`), and `../agent-pods/README.md` describes them. The computer's default Claude Code config
 (`~/.claude`, or whatever the computer already uses) is not one of them and works as before. An account can also
 run in a pod, a Podman or Docker container that sees only its folder and chosen project folders; see
 `../agent-pods/README.md`. Everything below holds for it too, except that its Claude Code runs in the pod and its
 folder gets no GrantTap hooks or MCP server.
 
 An account is an extra Claude Code sign-in kept in its own config folder, `~/.claude-<id>` (on Windows
-`%USERPROFILE%\.claude-<id>`). Claude Code is pointed at it with `CLAUDE_CONFIG_DIR=<folder>`. Only Claude
-Code has accounts for now; the wire shapes leave room for other agents. A computer has at most 8.
+`%USERPROFILE%\.claude-<id>`). Claude Code is pointed at it with `CLAUDE_CONFIG_DIR=<folder>`. A computer has
+at most 8 accounts of all agents together.
 
 ## Registry
 
@@ -21,7 +23,8 @@ missing or unreadable registry has no accounts; rows that are not accounts are s
 
 ## Adding and removing (`device.manage`)
 
-`device-actions.ts` carries out the phone's requests. Both need `agent: "claude"` and `computerId`.
+`device-actions.ts` carries out the phone's requests. Each needs `computerId` and `agent`: `claude`, `kimi` or
+`antigravity`, the new account's agent for `account-add`; removal and a pod's retry act on the account by its id.
 
 | Request | Fields | What happens |
 | --- | --- | --- |

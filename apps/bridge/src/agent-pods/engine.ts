@@ -10,13 +10,20 @@ export class PodRefused extends Error {}
 /** Where Homebrew, Podman Desktop and Docker Desktop put their command, beside PATH. */
 const EXTRA_PATHS = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/podman/bin", "/Applications/Docker.app/Contents/Resources/bin"];
 
-export type EngineResult = { ok: boolean; stdout: string; stderr: string };
+/** `code`: the exit code, which `podman exec` passes on from the command it ran; absent when it was killed. */
+export type EngineResult = { ok: boolean; stdout: string; stderr: string; code?: number };
 export type EngineRunner = (command: string, args: string[], timeoutMs: number) => Promise<EngineResult>;
 
 /** Runs an engine command with no shell; its output stays on this computer. */
 export const runCommand: EngineRunner = (command, args, timeoutMs) => new Promise(resolve => execFileTool(command, args,
   { timeout: timeoutMs, maxBuffer: 4_000_000, windowsHide: true, env: { ...process.env, PATH: pathWithExtras() } },
-  (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") })));
+  (error, stdout, stderr) => resolve({ ok: !error, stdout: String(stdout ?? ""), stderr: String(stderr ?? ""),
+    ...exitCode(error) })));
+
+function exitCode(error: Error | null): { code?: number } {
+  const code = (error as { code?: unknown } | null)?.code;
+  return !error ? { code: 0 } : typeof code === "number" ? { code } : {};
+}
 
 function pathWithExtras(env = process.env): string {
   return [...(env.PATH ?? "").split(":").filter(Boolean), ...EXTRA_PATHS].join(":");

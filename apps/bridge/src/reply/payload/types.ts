@@ -4,7 +4,12 @@
  */
 export type ReplyResult =
   | { ok: true; text: string; sessionId?: string; delivery?: 'native' | 'handed-over' }
-  | { ok: false; error: string; delivery?: 'native' };
+  | { ok: false; error: string; delivery?: 'native';
+    /**
+     * Refused before any process started (an account's pod not ready, or not seeing the chat's folder): `error`
+     * is the reason, and a provider passes it on as is.
+     */
+    refused?: true };
 
 export type DeliveryOptions = {
   /** Called only after provider output confirms this operation has started. */

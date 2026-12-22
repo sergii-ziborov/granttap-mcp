@@ -63,8 +63,8 @@ export const UserMessage = z.object({
   /** Project this new chat belongs to. Omitted on home compose and follow-ups. */
   projectId: z.string().trim().min(1).max(180).optional(),
   /**
-   * A new Claude Code chat starts in this extra account (one `sessions.status` listed in `agentAccounts`).
-   * Ignored on a follow-up: a chat stays in the account whose folder holds its transcript.
+   * A new chat starts in this extra account (one `sessions.status` listed in `agentAccounts`), of the message's
+   * `agent`: Claude Code, or a Kimi Code or Antigravity pod. Ignored on a follow-up: a chat stays in its account.
    */
   account: AgentAccountId.optional(),
   /**

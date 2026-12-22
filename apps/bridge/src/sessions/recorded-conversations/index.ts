@@ -9,9 +9,13 @@ export { conversationSessions } from "./storage";
 
 type ToolFactory = (prefix: string, write: (entry: ActivityEntry) => void) => { update: (raw: unknown) => void };
 
-/** Preserve the visible part of a provider execution independently of its native conversation store. */
+/**
+ * Preserve the visible part of a provider execution independently of its native conversation store. `account`:
+ * the pod account the turn ran in (`../../agent-pods`); the chat names it, and its follow-ups run there again.
+ */
 export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId: string; cwd: string; text: string;
-  session?: SessionInfo; model?: string; attachments?: string[] }, buildTools?: ToolFactory) {
+  session?: SessionInfo; model?: string; attachments?: string[]; account?: { id: string; label: string } },
+  buildTools?: ToolFactory) {
   const previous = readConversation(input.sessionId, provider);
   if (previous && !sameConversationWorkspace(previous, input.cwd)) throw new Error("Conversation history belongs to another workspace");
   const now = Date.now(), turn = randomUUID(), base = input.session ?? previous?.session;
@@ -19,6 +23,7 @@ export function beginRecordedTurn(provider: RecordedProvider, input: { sessionId
     ? lastArchivedFinal(provider, previous.session) : undefined);
   const record: ConversationRecord = { version: 1, turn, owner: process.pid, lastSuccessfulTurnAt, session: {
     sessionId: input.sessionId, agent: provider, cwd: input.cwd,
+    ...(input.account ? { account: input.account.id, accountLabel: input.account.label } : {}),
     title: base?.title ?? childTitle(input.text)?.slice(0, 120), model: input.model ?? base?.model,
     state: "working", startedAt: base?.startedAt ?? now, lastActivityAt: now, lastMessageAt: now,
     tokensSession: base?.tokensSession ?? 0, tokensLastTurn: base?.tokensLastTurn ?? 0,

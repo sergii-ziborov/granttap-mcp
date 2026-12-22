@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { CodingAgent } from '../primitives';
 import { WorkstationSettings, WorkstationSnapshot } from './workstation';
 import {
-  AgentAccountId, AgentAccountLabel, AgentAccountState, AgentPodEngineChoice, AgentPodProvider, AgentPodRequest, MAX_AGENT_ACCOUNTS,
+  AgentAccountAgent, AgentAccountId, AgentAccountLabel, AgentAccountState, AgentPodEngineChoice, AgentPodProvider, AgentPodRequest,
+  MAX_AGENT_ACCOUNTS,
 } from './agent-accounts';
 export * from './agent-accounts';
 
@@ -10,7 +11,7 @@ const identifier = z.string().trim().min(1).max(160);
 /** sha256 of the phone's public key, hex: names a phone without sending its key. */
 export const PairedPhoneId = z.string().regex(/^[a-f0-9]{64}$/);
 export const PHONE_ACTIONS = ['phones-remove', 'phones-remove-stale', 'phones-unpair-self'] as const;
-/** Add or remove an extra Claude Code account (`./agent-accounts.ts`). */
+/** Add or remove an extra agent account, or set its pod up again (`./agent-accounts.ts`). */
 export const ACCOUNT_ACTIONS = ['account-add', 'account-remove', 'account-pod-retry'] as const;
 /** The actions that may name an account: sign in, code and cancel for that account, its removal and a pod's retry. */
 const ACCOUNT_SCOPED = new Set(['provider-login', 'provider-login-code', 'provider-login-cancel', 'account-remove',
@@ -40,11 +41,14 @@ export const DeviceManagementRequest = z.object({
   notSeenForDays: z.number().int().min(1).max(3_650).optional(),
   /** `workstation-settings`: the new settings. */
   workstation: WorkstationSettings.optional(),
-  /** The Claude Code account a sign-in is for, or the account `account-remove` removes. */
+  /** The account a sign-in is for (with that account's `agent`), or the account `account-remove` removes. */
   account: AgentAccountId.optional(),
   /** `account-add`: the new account's name. */
   accountLabel: AgentAccountLabel.optional(),
-  /** `account-add`: run the new account in a pod that sees these folders (granttap-mcp 0.8.245+). */
+  /**
+   * `account-add`: run the new account in a pod that sees these folders (granttap-mcp 0.8.245+). `agent` says
+   * which agent: `claude`, or `kimi` and `antigravity`, which have accounts only in a pod.
+   */
   accountPod: AgentPodRequest.optional(),
   createdAt: z.number().finite(),
 }).strict().superRefine((value, ctx) => {
@@ -89,8 +93,8 @@ function refineAccountFields(value: { action: string; agent?: string; account?: 
   if ((value.action === 'account-add') !== (value.accountLabel != null)) {
     ctx.addIssue({ code: 'custom', path: ['accountLabel'], message: 'account-add names its account, and only it does' });
   }
-  if ((value.action.startsWith('account-') || value.account != null) && value.agent !== 'claude') {
-    ctx.addIssue({ code: 'custom', path: ['agent'], message: 'Accounts are for Claude Code' });
+  if ((value.action.startsWith('account-') || value.account != null) && !AgentAccountAgent.safeParse(value.agent).success) {
+    ctx.addIssue({ code: 'custom', path: ['agent'], message: 'Accounts are for Claude Code, Kimi Code and Google Antigravity' });
   }
 }
 
@@ -156,11 +160,11 @@ export const DeviceManagementSnapshot = z.object({
   phones: z.array(PairedPhoneEntry).max(32).optional(),
   /** Load, where the space went and when it is measured; absent before 0.8.209. */
   workstation: WorkstationSnapshot.optional(),
-  /** Extra Claude Code accounts, possibly none; sent by every computer that supports them, absent from older ones. */
+  /** Extra agent accounts, possibly none; sent by every computer that supports them, absent from older ones. */
   accounts: z.array(AgentAccountState).max(MAX_AGENT_ACCOUNTS).optional(),
   /** The engines pods can run with here, possibly none; absent from a computer without pods (before 0.8.245). */
   podEngines: z.array(AgentPodEngineChoice).max(2).optional(),
-  /** Providers with an actual installer, sign-in and run adapter for their pod. */
+  /** Providers with an actual installer, sign-in and run adapter for their pod: `claude`, `kimi` and `antigravity`. */
   podAgents: z.array(AgentPodProvider).max(AgentPodProvider.options.length).optional(),
 });
 export type DeviceManagementSnapshot = z.infer<typeof DeviceManagementSnapshot>;
@@ -172,7 +176,7 @@ export const ProviderLoginProgress = z.object({
   userCode: z.string().max(128).optional(),
   expiresAt: z.number().finite(),
   message: z.string().max(512),
-  /** Set when the sign-in is for an extra Claude Code account rather than the computer's default one. */
+  /** Set when the sign-in is for an extra account (of `agent`) rather than the computer's default sign-in. */
   account: AgentAccountId.optional(),
 });
 export type ProviderLoginProgress = z.infer<typeof ProviderLoginProgress>;

@@ -210,26 +210,30 @@ export function createGrokSession(
   ));
 }
 
+/** `account`: the Antigravity pod New Task chose (`../agent-pods`); the computer's own agy when absent. */
 export function createAntigravitySession(
   text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
   model?: string, operationKey?: string, effort?: string, onNativeSession?: (id: string) => void, permissionMode?: string,
+  account?: AgentAccount,
 ): Promise<ReplyResult> {
   const workspace = resolveAgentWorkspace(cwd, "antigravity");
   const key = newTaskDeliveryKey("antigravity", operationKey);
   return queued(key, () => withAttachments(attachments, text, (prepared) => runAntigravity({
     text: prepared.claudePrompt, historyText: text, attachments: prepared.staged,
-    cwd: workspace, timeoutMs, model, effort, key, permissionMode,
+    cwd: workspace, timeoutMs, model, effort, key, permissionMode, account,
     onNativeSession: firstRunOfChat(key, onNativeSession) }), timeoutMs));
 }
 
+/** `account`: the Kimi Code pod New Task chose (`../agent-pods`); the computer's own `kimi` when absent. */
 export function createKimiSession(
   text: string, cwd?: string, timeoutMs = 240_000, attachments: UserAttachment[] = [],
   model?: string, operationKey?: string, _effort?: string, onNativeSession?: (id: string) => void, _permissionMode?: string,
+  account?: AgentAccount,
 ): Promise<ReplyResult> {
   const workspace = resolveAgentWorkspace(cwd, "kimi");
   const key = newTaskDeliveryKey("kimi", operationKey);
   return queued(key, () => withAttachments(attachments, text, (prepared) => runKimi({
-    text: prepared.claudePrompt, historyText: text, attachments: prepared.staged,
+    text: prepared.claudePrompt, historyText: text, attachments: prepared.staged, account,
     cwd: workspace, timeoutMs, model, key, onNativeSession: firstRunOfChat(key, onNativeSession) }), timeoutMs));
 }
 

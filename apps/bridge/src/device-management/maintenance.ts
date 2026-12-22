@@ -20,7 +20,7 @@ import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
 import { ownedAccountProcesses, ownedProviderProcesses } from '../reply/process';
 import { agentAccountStates } from '../agent-accounts';
-import { podEngineChoices } from '../agent-pods';
+import { POD_AGENTS, podEngineChoices } from '../agent-pods';
 import { prepareRuntimeRestart, stopOwnedChildren } from './runtime-restart';
 import { approvalsStatus } from '../approvals/state';
 import { inspectTool, updateTool } from '../tools/updater';
@@ -103,7 +103,8 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
     runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported(),
-    ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
+    // Every agent with a pod recipe (`../agent-pods/recipes`): Claude Code, Kimi Code and Google Antigravity.
+    ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? [...POD_AGENTS] : [],
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
 }

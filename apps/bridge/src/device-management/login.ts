@@ -6,12 +6,12 @@ import { stripAnsi } from '../tools/version';
 import { spawnTool } from '../tools/launch';
 import { allowedLoginURL, installedProvider, loginArguments, providerCommand, providerEnvironment } from './provider-command';
 import { providerSignIns } from '../reply/process/auth-failure';
-import { claudeAccountEnvironment, forgetAccountAuthentication, type AgentAccount } from '../agent-accounts';
+import { AGENT_NAMES, claudeAccountEnvironment, forgetAccountAuthentication, type AgentAccount } from '../agent-accounts';
 import { engineBinary, podInvocation } from '../agent-pods';
 
 type Flow = { scope: string; child: ChildProcess; progress: ProviderLoginProgress; output: string;
   timer: NodeJS.Timeout; emit: (value: ProviderLoginProgress) => void };
-/** One sign-in per provider and Claude Code account: the default one and each extra account sign in apart. */
+/** One sign-in per provider and account: the default one and each extra account sign in apart. */
 const flowKey = (agent: CodingAgent, account?: string) => account ? `${agent}:${account}` : agent;
 const terminal = new Set(['signed-in', 'failed', 'cancelled', 'expired']);
 
@@ -32,8 +32,12 @@ export class ProviderLogins {
     for (const flow of latest.values()) flow.emit(flow.progress);
   }
 
-  /** `account`: an extra Claude Code account signs in in its own folder (`CLAUDE_CONFIG_DIR`). */
+  /**
+   * `account`: an extra account signs in in its own folder: a Claude Code one with `CLAUDE_CONFIG_DIR`, a pod's
+   * inside its pod with the folder its recipe sets (`../agent-pods`). Only as the account's own agent.
+   */
   start(scope: string, agent: CodingAgent, emit: Flow['emit'], account?: AgentAccount): ProviderLoginProgress {
+    if (account && account.agent !== agent) throw Error(`${account.label} is a ${AGENT_NAMES[account.agent]} account.`);
     const key = flowKey(agent, account?.id);
     const existing = [...this.flows.values()].find(f => f.scope === scope && this.keyOf(f) === key
       && !terminal.has(f.progress.phase));
@@ -80,8 +84,10 @@ export class ProviderLogins {
     return [...this.flows.values()].some(f => this.keyOf(f) === key && !terminal.has(f.progress.phase));
   }
 
-  /** A sign-in to this extra Claude Code account is open. */
-  activeForAccount(account: string): boolean { return this.activeFor('claude', account); }
+  /** A sign-in to this extra account, of any agent, is open. */
+  activeForAccount(account: string): boolean {
+    return [...this.flows.values()].some(f => f.progress.account === account && !terminal.has(f.progress.phase));
+  }
 
   private output(flow: Flow, value: string): void {
     if (terminal.has(flow.progress.phase)) return;

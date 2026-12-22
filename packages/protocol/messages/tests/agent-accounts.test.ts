@@ -76,3 +76,27 @@ test("the catalog tags account chats and lists the accounts; a new chat can name
   assert.deepEqual(UserMessage.parse(message), message);
   assert.equal(UserMessage.safeParse({ ...message, account: "../work" }).success, false);
 });
+
+test("2026-12-21: Kimi Code and Antigravity accounts travel as pods; the snapshot names them and their pod agents", () => {
+  const add = { ...base, action: "account-add", accountLabel: "Work", accountPod: { folders: ["/Users/me/app"] } };
+  for (const agent of ["claude", "kimi", "antigravity"]) {
+    assert.equal(accepted({ ...add, agent }), true, agent);
+    assert.equal(accepted({ ...base, action: "provider-login", agent, account: "work" }), true, agent);
+    assert.equal(accepted({ ...base, action: "account-pod-retry", agent, account: "work" }), true, agent);
+  }
+  for (const agent of ["codex", "grok", "cursor"]) assert.equal(accepted({ ...add, agent }), false, agent);
+  const pod = { engine: "podman", folders: ["/Users/me/app"], phase: "ready" };
+  const snapshot = { computerId: "mac", computerName: "Mac", observedAt: 1, runtimeVersion: "0.8.256", runtimeEpoch: "e",
+    automaticUpdatesEnabled: true, runtimeUpdateSupported: false, runtimeRestartSupported: false, cache: [], providers: [],
+    podEngines: [{ engine: "podman", installed: true }], podAgents: ["claude", "kimi", "antigravity"],
+    accounts: [{ id: "moon", agent: "kimi", label: "Moon", authentication: "signed-out", activeRequests: 0, createdAt: 1, pod },
+      { id: "sky", agent: "antigravity", label: "Sky", authentication: "unknown", activeRequests: 0, createdAt: 2, pod }] };
+  const result = { type: "device.manage.result", requestId: "r", computerId: "mac", action: "account-add", agent: "kimi",
+    phase: "completed", message: "Added.", createdAt: 1, snapshot };
+  assert.deepEqual(DeviceManagementResult.parse(result), result);
+  const status = { type: "sessions.status", machine: "Mac", generatedAt: 1, sessions: [{ sessionId: "s", agent: "kimi",
+    account: "moon", accountLabel: "Moon", state: "idle", startedAt: 1, lastActivityAt: 1, tokensSession: 0, tokensLastTurn: 0 }],
+    agentAccounts: [{ id: "moon", agent: "kimi", label: "Moon", authentication: "signed-in", pod }] };
+  assert.deepEqual(SessionsStatus.parse(status), status);
+  assert.deepEqual(UserMessage.parse({ type: "user.message", text: "hi", agent: "kimi", account: "moon", createdAt: 1 }).account, "moon");
+});

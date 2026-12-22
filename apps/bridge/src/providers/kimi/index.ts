@@ -7,6 +7,8 @@ import { unenforceableRulesRefusal } from "../../project-policy/headless-admissi
 import { runProcess } from "../../reply/process";
 import type { StagedAttachments } from "../../reply/payload/attachments";
 import type { ReplyResult } from "../../reply";
+import { listAgentAccounts, type AgentAccount } from "../../agent-accounts/registry";
+import { podAccountFolder, podAccountForChat, podRecipe } from "../../agent-pods";
 import { kimiBinary } from "./binary";
 import { kimiEvents, kimiSessionId } from "./events";
 import { newKimiSessionWatcher } from "./session-index";
@@ -26,13 +28,18 @@ export function scanKimi(limit: number) {
   return { sessions, tokensRecent: 0 };
 }
 
-/** Kept apart from the strict legacy preference object, as Antigravity's flag is. */
+/**
+ * Kept apart from the strict legacy preference object, as Antigravity's flag is. A Kimi Code pod counts: its
+ * chats run in the pod, so New Task offers Kimi Code even where this computer has no `kimi` of its own.
+ */
 export function kimiAvailable(settings: RuntimeConfig["providerSettings"]): boolean {
-  return settings.kimi !== false && !!kimiBinary();
+  return settings.kimi !== false && (!!kimiBinary() || listAgentAccounts().some(account => account.agent === "kimi"));
 }
 
 type TurnInput = { text: string; cwd: string; timeoutMs: number; session?: SessionInfo;
   historyText?: string; attachments?: StagedAttachments; model?: string; key?: string;
+  /** A new chat's Kimi Code pod account, chosen in New Task; a follow-up runs where its chat was recorded. */
+  account?: AgentAccount;
   onNativeSession?: (id: string) => void; onAgentActivity?: (id: string) => void };
 
 const STOPPED = "Kimi Code stopped before completing this turn. Check the conversation before retrying.";
@@ -58,9 +65,14 @@ function refusal(input: TurnInput): string | undefined {
   catch { return "GrantTap could not verify the workspace rules for Kimi Code."; }
 }
 
-/** One turn of the user's own `kimi` in print mode; GrantTap keeps the visible part of chats it started. */
+/**
+ * One turn of the user's own `kimi` in print mode, or of a Kimi Code pod's (`../../agent-pods`); GrantTap keeps
+ * the visible part of chats it started, with the pod account each belongs to.
+ */
 export async function runKimi(input: TurnInput): Promise<ReplyResult> {
-  const command = kimiBinary();
+  const { account, refused: gone } = podAccountForChat("kimi", input.account, input.session);
+  if (gone) return { ok: false, error: gone };
+  const command = account ? podRecipe("kimi").binary : kimiBinary();
   if (!command) return { ok: false, error: "Install Kimi Code CLI on this computer before starting this task." };
   const refused = refusal(input);
   if (refused) return { ok: false, error: refused };
@@ -75,13 +87,15 @@ export async function runKimi(input: TurnInput): Promise<ReplyResult> {
     if (turn) return;
     id = native;
     turn = beginRecordedTurn("kimi", { sessionId: native, cwd: input.cwd, text: input.historyText ?? input.text,
-      attachments: input.attachments?.names, session: input.session, model: input.model });
+      attachments: input.attachments?.names, session: input.session, model: input.model, account });
     input.onNativeSession?.(native);
     for (const name of pendingTools.splice(0)) toolEntry(name);
     if (answer) turn.update(answer);
     if (active) input.onAgentActivity?.(native);
   };
-  const watcher = input.session ? undefined : newKimiSessionWatcher(input.cwd);
+  // A pod's Kimi Code writes its index in the account's folder, mounted at the same path on this computer.
+  const watcher = input.session ? undefined
+    : newKimiSessionWatcher(input.cwd, account ? { KIMI_CODE_HOME: podAccountFolder(account) } : process.env);
   const look = () => { const found = !turn && watcher?.(); if (found) adopt(found); };
   const poll = watcher ? setInterval(look, 500) : undefined;
   const onOutput = kimiEvents(event => {
@@ -105,9 +119,10 @@ export async function runKimi(input: TurnInput): Promise<ReplyResult> {
     const execution = await runProcess(command, kimiArgs(input), input.cwd, input.timeoutMs,
       () => ended && id && answer.trim() ? { ok: true, text: answer.trim().slice(-4_000), sessionId: id }
         : { ok: false, error: occupied ? OCCUPIED : STOPPED },
-      input.text, input.key ?? id, { onOutput, captureOutput: false, confirmed: () => active || !!turn });
-    const outcome = execution.ok || execution.error.startsWith("Sign-in required") || execution.error.startsWith("Stopped:")
-      ? execution : { ...execution, error: occupied ? OCCUPIED : STOPPED };
+      input.text, input.key ?? id, { onOutput, captureOutput: false, confirmed: () => active || !!turn }, undefined, account);
+    // A pod's refusal, a sign-in or a stop says why itself; any other failure of the run reads as Kimi Code's stop.
+    const outcome = execution.ok || execution.refused || execution.error.startsWith("Sign-in required")
+      || execution.error.startsWith("Stopped:") ? execution : { ...execution, error: occupied ? OCCUPIED : STOPPED };
     if (turn) {
       try { if (outcome.ok) turn.update(answer); turn.finish(outcome.ok ? undefined : outcome.error); }
       catch { /* A provider turn already admitted must not be sent again because its mirror failed. */ }
