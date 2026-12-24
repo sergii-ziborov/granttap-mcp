@@ -7,7 +7,7 @@ import { configDir } from "../config/runtime/paths";
 import { writePrivateFile } from "../config/access/write-private";
 
 // Updated only after the exact relay revision passes its release checks.
-export const RELAY_SOURCE_COMMIT = "bbd738cfc620e7b361eb623c106b8f2a9a1d1b1a";
+export const RELAY_SOURCE_COMMIT = "b573d3d86a79558bcf05a688269ea27cb7de3dfb";
 const RELAY_REPOSITORY = "https://github.com/sergii-ziborov/granttap-relay.git";
 const runFile = promisify(execFile);
 type Runner = (file: string, args: string[], cwd: string) => Promise<string>;

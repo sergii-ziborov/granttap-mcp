@@ -96,7 +96,17 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.256:
+Available now, with GrantTap MCP 0.8.257:
+
+- **The phone hears that a message arrived.** A message waiting for a busy chat no longer
+  shows "Computer receipt not confirmed": the notice cannot be dropped for other traffic, and
+  it is sent again when it was lost. This computer also stops resending Project maps that did
+  not change.
+
+- **Your own relay.** `granttap relay set wss://your-relay` connects this computer through a
+  relay you run yourself, and `granttap relay default` goes back. The relay's
+  [self-hosting guide](https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost)
+  has a ready image with automatic HTTPS.
 
 - **Kimi Code CLI (Beta).** Install, sign in and update Kimi Code from Coding agents on the
   phone, then start a task with it or continue one GrantTap started. Kimi Code runs every
