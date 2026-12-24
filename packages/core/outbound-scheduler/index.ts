@@ -131,7 +131,7 @@ const PHONE_ANSWERS = new Set<Payload["type"]>(["session.image.chunk", "session.
 
 export const priorityControlPayload = (type: Payload["type"]) => type === "hello" || PHONE_ANSWERS.has(type)
   || type.startsWith("approval.") || type.startsWith("config.") || type.startsWith("pairing.") || type === "session.key.grant"
-  || type === "delivery.receipt" || type === "sessions.status" || type === "machine.heartbeat" || type === "approvals.status";
+  || type === "delivery.receipt" || type === "delivery.arrival" || type === "sessions.status" || type === "machine.heartbeat" || type === "approvals.status";
 
 /**
  * A control sealed for the one phone that asked (a `device.manage` status, its key grant, a chat's changes) is

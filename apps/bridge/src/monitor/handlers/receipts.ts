@@ -31,14 +31,17 @@ export async function sendDeliveryReceipt(
     : client.send(payload, "phone", options)).catch(() => {});
 }
 
-/** The message reached this computer. The relay repeats offers, so the caller sends this once. */
+/** The message reached this computer. False when the notice did not leave, so the caller can send it again. */
 export async function sendDeliveryArrival(client: RelayClient, messageId: string, sessionId: string | undefined,
-  peerPublicKey: string | undefined, receivedAt = Date.now()): Promise<void> {
+  peerPublicKey: string | undefined, receivedAt = Date.now()): Promise<boolean> {
   const payload = { type: "delivery.arrival" as const, messageId, sessionId: sessionId?.trim() || undefined, receivedAt };
   const options = { ttlMs: 24 * 60 * 60_000, peerPublicKey };
-  await (sessionId && !peerPublicKey
-    ? sendSessionPayload(client, payload, sessionId, "phone", options)
-    : client.send(payload, "phone", options)).catch(() => {});
+  try {
+    await (sessionId && !peerPublicKey
+      ? sendSessionPayload(client, payload, sessionId, "phone", options)
+      : client.send(payload, "phone", options));
+    return true;
+  } catch { return false; }
 }
 
 export function agentEventForUserMessage(

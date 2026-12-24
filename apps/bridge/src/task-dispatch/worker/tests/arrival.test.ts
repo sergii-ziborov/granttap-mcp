@@ -6,7 +6,9 @@ import test from 'node:test';
 import { generateKeyPair } from '../../../../../../packages/core/crypto';
 import { Payload, type TaskDispatch } from '../../../../../../packages/protocol/schema';
 import { startTaskDispatchMonitor } from '../monitor';
+import { TaskDispatchInbox } from '../../index';
 import { queueWaitNotices } from '../wait-notices';
+import { arrivalNotices } from '../wait-notices/arrival';
 import { relayTaskJobRemote } from '../remote';
 
 test('a queued message reports its arrival once, while its chat keeps it waiting', async t => {
@@ -48,6 +50,37 @@ test('a queued message reports its arrival once, while its chat keeps it waiting
   assert.equal(claims, 0, 'arriving is not starting');
 });
 
+
+test('a lost arrival notice is sent again on the next offer, and after a restart, with the time the message came', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-arrival-again-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const peer = generateKeyPair().publicKey, now = Date.now();
+  const inbox = new TaskDispatchInbox(root, 'arrival-fixture');
+  const job: TaskDispatch = { type: 'task.dispatch', jobId: 'arrival-job-02', token: 'a'.repeat(64), sessionId: 'arrival-chat',
+    notBefore: now + 60_000, expiresAt: now + 120_000, createdAt: now,
+    operation: { type: 'user.message', messageId: 'arrival-message-02', sessionId: 'arrival-chat', text: 'Synthetic task', createdAt: now } };
+  assert.equal(inbox.stage(job, peer), 'staged');
+  const { stagedAt } = inbox.get(job.jobId);
+  let online = false;
+  const sent: number[] = [];
+  const client = { send: async (payload: { receivedAt: number }) => {
+    if (!online) throw new Error('relay not connected');
+    sent.push(payload.receivedAt);
+  } } as never;
+  const settle = () => new Promise(next => setImmediate(next));
+  const announce = arrivalNotices(client, inbox, 'computer');
+  announce(job, peer); await settle();
+  assert.deepEqual(sent, []);
+  online = true;
+  announce(job, peer); await settle();
+  announce(job, peer); await settle();
+  assert.deepEqual(sent, [stagedAt], 'sent once it can leave, then never again');
+  arrivalNotices(client, new TaskDispatchInbox(root, 'arrival-fixture'), 'computer')(job, peer); await settle();
+  assert.deepEqual(sent, [stagedAt, stagedAt], 'a restarted monitor does not know whether the notice left');
+  inbox.transition(job.jobId, 'claimed');
+  arrivalNotices(client, inbox, 'computer')(job, peer); await settle();
+  assert.equal(sent.length, 2, 'a started message has its delivery receipt');
+});
 
 test('a desktop writer wait is a scoped status for the original message', async () => {
   const sent: Array<{ payload: unknown; peer?: string }> = [];

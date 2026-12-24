@@ -69,3 +69,19 @@ test('a Mesh snapshot that only changed when it was looked at is not sent again'
     { list: [3, 1], at: { keep: true } }, 'only model lists are reordered');
   assert.deepEqual(comparableMeshState({ accountUsage: [{ observedAt: 1, used: 2 }] }, true), { accountUsage: [{ used: 2 }] });
 });
+
+test('a Cortex check that found the same is not sent again, and never makes the plain copy look new', () => {
+  const ledger = new RetainedStateLedger(() => 0);
+  const snapshot = (generatedAt: number, cortex?: object): Payload => ({ type: 'mesh.snapshot', sessionId: 'project-session',
+    projectId: 'project-1', generatedAt, project: { projectId: 'project-1', name: 'Shop' },
+    ...(cortex ? { cortex: [cortex] } : {}) } as unknown as Payload);
+  const check = (checkedAt: number, state = 'succeeded') => ({ projectId: 'project-1', state, checkedAt });
+  ledger.remember(snapshot(1), 'phone');
+  ledger.remember(snapshot(1, check(1)), 'phone');
+  assert.equal(ledger.unchanged(snapshot(2, check(2)), 'phone'), true, 'only the time of the check is new');
+  assert.equal(ledger.unchanged(snapshot(2, check(2, 'degraded')), 'phone'), false, 'another result is news');
+  for (let cycle = 3; cycle < 10; cycle += 1) {
+    assert.equal(ledger.unchanged(snapshot(cycle), 'phone'), true, `the plain copy is still held in cycle ${cycle}`);
+    ledger.remember(snapshot(cycle, check(cycle, `state-${cycle}`)), 'phone');
+  }
+});

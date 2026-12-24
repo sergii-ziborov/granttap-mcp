@@ -6,8 +6,14 @@ import { retainedPayloadOptions } from './index';
 export const RETAINED_REFRESH_MS = 5 * 60_000;
 /** A Mesh snapshot is published plain and then enriched; both are recognised as already sent. */
 const RECENT_COPIES = 3;
-/** Fields that say when something was looked at, not what it is. */
-const OBSERVATION_KEYS = new Set(['generatedAt', 'observedAt']);
+/**
+ * Fields that say when something was looked at, not what it is. `checkedAt` is Cortex's: it alone made every
+ * enriched snapshot look new, and three such copies pushed the plain one out of the recent copies as well.
+ */
+const OBSERVATION_KEYS = new Set(['generatedAt', 'observedAt', 'checkedAt']);
+
+const recent = (list: string[] | undefined, digest: string) =>
+  [digest, ...(list ?? []).filter((item) => item !== digest)].slice(0, RECENT_COPIES);
 
 type Model = { provider: string; modelId: string; source?: string };
 const isModel = (value: unknown): value is Model => !!value && typeof value === 'object'
@@ -73,6 +79,8 @@ export class RetainedStateLedger {
     const slot = this.slot(payload, recipient);
     const entry = slot ? this.sent.get(slot.key) : undefined;
     if (!slot || !entry || !entry.same.includes(slot.same)) return false;
+    // A copy still being published stays recent, however often the other one changes.
+    entry.same = recent(entry.same, slot.same);
     return this.now() - entry.at < RETAINED_REFRESH_MS || entry.usage.includes(slot.usage);
   }
 
@@ -81,9 +89,7 @@ export class RetainedStateLedger {
     const slot = this.slot(payload, recipient);
     if (!slot) return;
     const entry = this.sent.get(slot.key);
-    const keep = (list: string[] | undefined, digest: string) => [digest, ...(list ?? []).filter((item) => item !== digest)]
-      .slice(0, RECENT_COPIES);
-    this.sent.set(slot.key, { same: keep(entry?.same, slot.same), usage: keep(entry?.usage, slot.usage), at: this.now() });
+    this.sent.set(slot.key, { same: recent(entry?.same, slot.same), usage: recent(entry?.usage, slot.usage), at: this.now() });
   }
 
   /** A new connection or a new phone starts with nothing handed over. */

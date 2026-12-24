@@ -25,3 +25,7 @@ test('every answer a phone waits on travels ahead of replaceable snapshots, as t
     assert.equal(priorityControlPayload(type as never), false, type);
   }
 });
+
+test('a message\'s arrival is never dropped for a newer Mesh snapshot, as "Computer receipt not confirmed" was', () => {
+  for (const type of ['delivery.arrival', 'delivery.receipt'] as const) assert.equal(priorityControlPayload(type), true, type);
+});

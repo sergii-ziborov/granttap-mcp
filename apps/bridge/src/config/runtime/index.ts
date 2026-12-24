@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isAbsolute, join, win32 } from "node:path";
+import { isAbsolute, win32 } from "node:path";
 import { writePrivateFile } from "../access/write-private";
 import type {
   AgentAccess,
@@ -13,14 +13,16 @@ import {
   shouldAutoAllow,
   type AutoAcceptLevel,
 } from "../../policy";
-import { readStoreState } from "../../mesh/store/state";
+import { projectIdForSession } from "./session-project";
 import {
   parseCortexByProject,
   type CortexProjectConfig,
 } from "../../cortex/config";
-import { configDir, runtimeConfigPath } from "./paths";
+import { runtimeConfigPath } from "./paths";
 import { taskAutomationLevel, taskAutomationProject } from "../../task-automation";
 import { governedRevision } from "../../policy/governed-projects";
+
+export { projectIdForSession };
 
 export type RuntimeConfig = {
   enabled: boolean;
@@ -229,28 +231,6 @@ export function saveRuntimeConfig(cfg: Partial<RuntimeConfig>): void {
   }
   const merged: RuntimeConfig = { ...current, ...cfg };
   writePrivateFile(runtimeConfigPath(), JSON.stringify(merged, null, 2) + "\n");
-}
-
-export function projectIdForSession(sessionId: string | null | undefined): string | null | undefined {
-  if (!sessionId) return undefined;
-  try {
-    const loaded = readStoreState(join(configDir(), "project-mesh.json"));
-    if (loaded.status !== "ok" && loaded.status !== "missing") return null;
-    const state = loaded.state;
-    const executions = state.executions.filter((item) => item.sessionId === sessionId);
-    if (executions.length === 0) return undefined;
-    const routes = executions.map((execution) => {
-      const matches = state.tasks.filter((item) => item.taskId === execution.taskId);
-      const projectId = matches.length === 1 ? matches[0]!.projectId : undefined;
-      return projectId ? JSON.stringify([
-        projectId, execution.provider, execution.computerId, execution.workspace, execution.sessionId,
-      ]) : null;
-    });
-    if (routes.some((route) => route == null) || new Set(routes).size !== 1) return null;
-    return state.tasks.find((item) => item.taskId === executions[0]!.taskId)?.projectId ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export function autoAcceptLevelFor(sessionId: string | null | undefined,

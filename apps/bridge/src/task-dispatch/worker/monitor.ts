@@ -7,7 +7,7 @@ import { publishedCatalog } from '../../session-catalog';
 import { handleUserMessage } from '../../monitor/handlers/user-message';
 import type { TaskAdmissionRefusalCode } from '../../mesh/tasks/create-task';
 import { handleTaskCreate } from '../../monitor/handlers/task-create';
-import { sendDeliveryArrival, sendDeliveryReceipt } from '../../monitor/handlers/receipts';
+import { sendDeliveryReceipt } from '../../monitor/handlers/receipts';
 import { TaskDispatchInbox } from '../index';
 import { TaskDispatchWorker, type TaskJobRemote, type WorkerOptions } from './index';
 import { relayTaskJobRemote } from './remote';
@@ -28,6 +28,7 @@ import { editQueuedJob } from '../order/edit';
 import { codexChatHeldElsewhere } from '../../codex-desktop/writer-lock';
 import { registerTaskQueueEdit, registerTaskQueueReorder } from '../order/relay';
 import { queueWaitNotices } from './wait-notices';
+import { arrivalNotices } from './wait-notices/arrival';
 
 /** The chat as this monitor last published it, from its live list or its history. */
 function listedSession(client: RelayClient, sessionId: string | undefined) {
@@ -125,6 +126,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   let stopped = false, maintainedAt = 0, refreshedAt = 0;
   const waitingSince = new Map<string, number>();
   const reportWait = queueWaitNotices(input.client, input.config.myPublicKey);
+  const announceArrival = arrivalNotices(input.client, inbox, input.config.myPublicKey);
   const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: input.config });
   const peerAllowed = (peer: string) => peer === input.config.myPublicKey || input.peerAllowed(peer);
   registerLimitContinuationQueue({ submit: (scope, message, notBefore, createdAt) => sender.submit(scope, message, notBefore, createdAt),
@@ -194,13 +196,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
     try {
       const staged = inbox.stage(job, peer);
       if (staged === 'conflict') return;
-      // The relay repeats its offer until a claim. Only the first one is news. A follow-up written
-      // before its chat existed arrives too: up to 0.8.209 the phone never heard that it was here.
-      const operation = job.operation;
-      if (staged !== 'existing' && operation.type !== 'project.task.create' && operation.messageId) {
-        void sendDeliveryArrival(input.client, operation.messageId, job.sessionId,
-          peer === input.config.myPublicKey ? undefined : peer);
-      }
+      announceArrival(job, peer);
       tick();
     }
     catch (error) { reportFailure(error); }
