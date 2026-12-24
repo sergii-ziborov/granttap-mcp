@@ -200,7 +200,8 @@ test("retrying a task from a stale folder binding repairs the verified Git check
   const agent = join(repo.root, "fixture-claude");
   writeFileSync(agent, [
     "#!/usr/bin/env node",
-    `require("node:fs").writeFileSync(${JSON.stringify(log)}, process.cwd());`,
+    // A provider probe runs the same file from another folder, so every launch adds a line of its own.
+    `require("node:fs").appendFileSync(${JSON.stringify(log)}, process.cwd() + "\\n");`,
     'console.log(JSON.stringify({ result: "Started", session_id: "claude-in-checkout" }));',
     "",
   ].join("\n"), { mode: 0o755 });
@@ -219,6 +220,6 @@ test("retrying a task from a stale folder binding repairs the verified Git check
     agent: "claude", createdAt: Date.now(), cwd: repo.root, projectId: legacy.projectId, text: "Check the lesson",
   }), { status: "accepted" });
   await waitFor(() => {
-    try { return readFileSync(log, "utf8") === repo.root; } catch { return false; }
+    try { return readFileSync(log, "utf8").split("\n").includes(repo.root); } catch { return false; }
   }, 5_000);
 });
