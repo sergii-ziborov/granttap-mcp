@@ -4,6 +4,7 @@ import { loadConfig } from "../../../bridge/src/config";
 import { isMachineConfigured, listPairedPhones, readOnlyMachineConfigPath } from "../status/pairing-status";
 import { inspectProviderStatusSnapshot } from "../status/provider-status";
 import { packageVersion } from "../status/package-version";
+import { effectiveRelayUrl } from "../../../bridge/src/device-network/relay-address";
 import { connectionRuntimeStatus } from "../mcp-tools/connect/relay";
 import { beginEnrollment, cancelEnrollment, enrollmentIsOpen } from "./enrollment";
 import { accountLinkSnapshot, accountLinkOutput } from "../status/account-status";
@@ -120,7 +121,7 @@ export class ConnectionState {
         status,
         computer: computerDisplayName(),
         version: packageVersion(),
-        relay: config ? new URL(config.relayUrl).host : "",
+        relay: config ? new URL(effectiveRelayUrl(config)).host : "",
         relayStatus: runtime.relayStatus,
         phoneLastSeenAt: lastSeenAt,
         phones,

@@ -3,6 +3,8 @@
 Public entry points: `settings.ts` validates and persists the explicit managed,
 direct, self-hosted or `directLocal` mode; `directory.ts` publishes short-lived
 authenticated encrypted endpoint announcements for each approved controller;
+`relay-address.ts` shows and changes the relay for `granttap relay` (it checks
+`/health` before switching to an own one, and saves it as `selfHosted`);
 `own-relay.ts` installs and runs one pinned `granttap-relay` revision on
 loopback; `local-endpoint/` lets this computer serve that relay to phones
 itself (TLS listener that admits only room-authenticated upgrades, certificate,

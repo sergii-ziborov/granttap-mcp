@@ -22,6 +22,9 @@ const changes = {
   openWorldHint: false,
 };
 
+// The page it opens can move this computer out of its automatic account into another one.
+const movesAccount = { ...changes, destructiveHint: true };
+
 const SIGN_IN = "Optional: give this computer's automatic GrantTap account its first passkey or login, or sign this "
   + "computer in to an existing account with its passkey or login (its automatic account goes along when it holds nothing but this computer; otherwise this computer moves alone). Pairing "
   + "needs neither: with a GrantTap app that has QR sign-in, scanning the QR from connect signs this computer in; with an "
@@ -62,7 +65,7 @@ export function registerConnectTool(server: McpServer): void {
     description: SIGN_IN,
     inputSchema: {},
     outputSchema: connectionOutput,
-    annotations: changes,
+    annotations: movesAccount,
     _meta: widgetMeta,
   }, async () => signIn(state));
   server.registerTool("connect_with_passkey", {
@@ -72,7 +75,7 @@ export function registerConnectTool(server: McpServer): void {
       + "or to sign it in to an existing account.",
     inputSchema: {},
     outputSchema: connectionOutput,
-    annotations: changes,
+    annotations: movesAccount,
     _meta: widgetMeta,
   }, async () => signIn(state));
   server.registerTool(

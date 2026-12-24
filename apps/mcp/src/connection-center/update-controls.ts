@@ -14,7 +14,8 @@ export function registerRuntimeUpdateControl(
       + 'service-level disable cannot be overridden from here. Returns the same state as connection_status with the saved setting.',
     inputSchema: { enabled: z.boolean().describe('Whether this computer should automatically check for and apply stable GrantTap runtime updates') },
     outputSchema: connectionOutput,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    // Replaces the saved computer-wide setting, so a client that trusts these hints must ask first.
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     _meta: meta,
   }, async ({ enabled }) => {
     try { setRuntimeAutoUpdate(enabled); return result(); }

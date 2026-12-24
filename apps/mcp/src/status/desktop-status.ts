@@ -2,6 +2,7 @@ import { computerDisplayName } from "../../../../packages/core/computer-name";
 import { loadConfig } from "../../../bridge/src/config";
 import { connectionRuntimeStatus } from "../mcp-tools/connect/relay";
 import { packageVersion } from "./package-version";
+import { effectiveRelayUrl } from "../../../bridge/src/device-network/relay-address";
 import { computerId } from "../../../bridge/src/mesh/identity/computer";
 import { accountLinkSnapshot } from "./account-status";
 import {
@@ -26,7 +27,7 @@ export function desktopStatusSnapshot(desktopEngineSocket?: string) {
     paired: configured,
     phoneReachability: phoneReachability(phones),
     phones,
-    relayHost: config ? new URL(config.relayUrl).host : "",
+    relayHost: config ? new URL(effectiveRelayUrl(config)).host : "",
     relayStatus: runtime.relayStatus,
     providers: inspectProviderStatusSnapshot().providers,
     desktopEngineSocket,

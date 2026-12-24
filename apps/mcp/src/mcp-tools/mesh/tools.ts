@@ -8,6 +8,8 @@ const path = z.string().trim().min(1).max(1_024);
 const sha = z.string().regex(/^[0-9a-f]{7,64}$/i);
 const scope = { actorId: id, projectId: id, taskId: id };
 const changes = { readOnlyHint: false, destructiveHint: false, idempotentHint: false };
+// Ends or moves something that already exists: a claim, an execution, a Task's owner.
+const replaces = { ...changes, destructiveHint: true };
 const reads = { readOnlyHint: true, destructiveHint: false, idempotentHint: true };
 
 function output(value: unknown) {
@@ -49,7 +51,7 @@ export function registerGrokBotMeshTools(server: McpServer): void {
 
   server.registerTool("mesh_release", {
     description: "Release one claim owned by this actor's current Task execution.",
-    inputSchema: { ...scope, claimId: id }, annotations: changes,
+    inputSchema: { ...scope, claimId: id }, annotations: replaces,
   }, ({ claimId, ...input }) => run(() => actions.release(input, claimId)));
 
   server.registerTool("mesh_question", {
@@ -75,17 +77,17 @@ export function registerGrokBotMeshTools(server: McpServer): void {
 
   server.registerTool("mesh_complete", {
     description: "Mark the actor's current Task execution complete with a concise result summary.",
-    inputSchema: { ...scope, summary: detail }, annotations: changes,
+    inputSchema: { ...scope, summary: detail }, annotations: replaces,
   }, ({ summary, ...input }) => run(() => actions.complete(input, summary)));
 
   server.registerTool("mesh_accept_handoff", {
     description: "Accept one handoff explicitly addressed to this actor while preserving the Task id.",
-    inputSchema: { ...scope, requestEventId: id }, annotations: changes,
+    inputSchema: { ...scope, requestEventId: id }, annotations: replaces,
   }, ({ requestEventId, ...input }) => run(() => actions.accept(input, requestEventId)));
 
   server.registerTool("mesh_reject_handoff", {
     description: "Reject one handoff addressed to this actor with a bounded explicit reason.",
-    inputSchema: { ...scope, requestEventId: id, reason: detail }, annotations: changes,
+    inputSchema: { ...scope, requestEventId: id, reason: detail }, annotations: replaces,
   }, ({ requestEventId, reason, ...input }) => run(() => actions.reject(input, requestEventId, reason)));
 
   server.registerTool("mesh_handoff", {
@@ -97,7 +99,7 @@ export function registerGrokBotMeshTools(server: McpServer): void {
       filesChanged: z.array(path).max(64).default([]), testsStatus: detail.optional(),
       remainingWork: z.array(detail).max(32).default([]),
       importantDecisions: z.array(detail).max(16).default([]),
-    }, annotations: changes,
+    }, annotations: replaces,
   }, ({ actorId, projectId, taskId, ...input }) =>
     run(() => actions.handoff({ actorId, projectId, taskId }, input)));
 }

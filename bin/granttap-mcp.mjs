@@ -33,6 +33,8 @@ const usage = [
   "  granttap phone add                Show a QR for a phone; the scan pairs it and signs in",
   "  granttap phone reconnect          Show a QR to restore the same phone; the scan signs in",
   "  granttap connect [--relay <url>]  Pair a phone with a one-time QR, on any relay",
+  "  granttap relay                    Show the relay this computer uses",
+  "  granttap relay set <wss-url>      Use your own relay; granttap relay default goes back",
   "  granttap sign-in [--no-open]      Optional: add a passkey or login, or join your account",
   "  granttap reset [--yes]            Reset this computer's phone pairing",
   "  granttap mesh connect <invite>    Redeem a one-time Grok Bot Mesh invite",
@@ -62,6 +64,8 @@ if (command === "mcp") {
   entry = join(root, "apps", "bridge", "src", "bin", "cli", "connect.ts");
 } else if (command === "phone" && ["add", "reconnect"].includes(argument)) {
   entry = join(root, "apps", "bridge", "src", "bin", "cli", "phone.ts");
+} else if (command === "relay") {
+  entry = join(root, "apps", "bridge", "src", "bin", "cli", "relay", "index.ts");
 } else if (command === "status") {
   entry = join(root, "apps", "mcp", "src", "bin", "status.ts");
 } else if (command === "sign-in") {
@@ -138,7 +142,7 @@ const callerPath = (args) => args.map((value, index) => ["--transcript", "--note
   ? resolve(process.cwd(), value) : value);
 const forwardedArgs = command === "internal" && ["voice-dry-run", "voice-plaud"].includes(argument)
   ? callerPath(commandArgs.slice(1))
-  : ["connect", "status", "reset", "mesh", "setup", "restrictions", "phone", "sign-in"].includes(command)
+  : ["connect", "status", "reset", "mesh", "setup", "restrictions", "phone", "sign-in", "relay"].includes(command)
     ? (command === "mesh" || command === "restrictions" ? commandArgs.slice(1) : commandArgs)
     : [];
 const background = command === "internal" && ["monitor", "serve"].includes(argument);

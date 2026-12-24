@@ -12,7 +12,8 @@ export function registerRoutingTool(server: McpServer, invoke = admitTaskOffload
       + 'No compatible report means wait, never a guessed destination. action=status inspects your own request; action=cancel '
       + 'cancels it before preparation starts. Never pass another chat or Task identity.',
     inputSchema: OffloadInput.shape,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    // The Task leaves this computer (or a pending move is cancelled): not an additive change.
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async input => {
     try {
       const proof = consumeAttributedCall('offload_task', input, Date.now(), sessionFromEnvironment());

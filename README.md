@@ -960,6 +960,7 @@ granttap setup --help
 granttap status [--json]
 granttap phone add|reconnect
 granttap connect [--relay <wss-url>]
+granttap relay [set <wss-url> | default]
 granttap sign-in [--no-open]
 granttap reset [--yes]
 granttap mesh connect <one-time-invite>
@@ -984,6 +985,15 @@ another account with a passkey or login, leaves both accounts as they were;
 pairing; if none exists, it creates a one-time QR whose scan signs in the same
 way. Custom relays are CLI-only and explicit; with your own relay the QR only
 pairs.
+
+`granttap relay` shows the relay this computer uses. `granttap relay set
+wss://relay.example.com` moves it to [your own](https://github.com/sergii-ziborov/granttap-relay):
+the address must answer as a GrantTap relay first, the pairing, keys and paired
+phones stay, and nothing goes to GrantTap's relay or address directory any more.
+Each phone then needs the same address, in Computers → this computer → Details →
+Relay or by scanning `granttap phone reconnect`. `granttap relay default` goes
+back to GrantTap's relay. An own relay has no Apple push key, so a closed app
+receives its messages when it is opened.
 
 `granttap sign-in` is optional. It prints a one-time granttap.com page, opens it
 in the browser (on macOS, Windows and Linux) unless `--no-open`, and waits. On

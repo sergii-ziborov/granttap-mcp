@@ -76,7 +76,9 @@ test("published CLI starts the MCP server and exposes all GrantTap tools", async
     assert.equal(tool.annotations?.readOnlyHint, ["computer_load", "connection_status"].includes(tool.name));
     // A sign-in page is on the internet; everything else stays between this computer and the phone.
     assert.equal(tool.annotations?.openWorldHint, tool.name === "request_sign_in");
-    assert.equal(tool.annotations?.destructiveHint, ["reconnect", "remove_phones"].includes(tool.name));
+    // False promises an additive change only: replacing a setting, an account or a Task's computer is not one.
+    assert.equal(tool.annotations?.destructiveHint, ["connect_with_passkey", "offload_task", "reconnect",
+      "remove_phones", "set_runtime_auto_update", "sign_in"].includes(tool.name), tool.name);
     assert.equal(tool.annotations?.idempotentHint,
       ["computer_load", "connection_status", "set_runtime_auto_update"].includes(tool.name));
   }
