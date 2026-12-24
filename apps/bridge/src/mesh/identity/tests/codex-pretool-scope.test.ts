@@ -46,7 +46,7 @@ async function fixture(t: TestContext) {
       else process.env[key] = previous[i];
     });
     await relay.close();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
   return root;
 }
