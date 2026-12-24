@@ -3,6 +3,8 @@ import { projectCursorPeriodUsage, projectNativeAccountUsage, projectScopedLimit
 import { CHECK_EVERY_MS, createUsageMemory, isSignedOutUsage, signedOutUsage, type SharedUsage } from "./memory";
 export { isSignedOutUsage, SIGNED_OUT_SUFFIX, signedOutUsage } from "./memory";
 
+type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+
 type Options = {
   credential: (provider: NativeUsageProvider) => Promise<string | undefined>;
   /** Tells an expired login from none, so a lapsed login is reported rather than silent. */
@@ -10,7 +12,9 @@ type Options = {
   /** The login is live, but its access token waits for the provider's own CLI to renew it. */
   renewable?: (provider: NativeUsageProvider) => Promise<boolean>;
   saved?: SharedUsage;
-  fetcher?: (url: string, init: RequestInit) => Promise<Response>;
+  fetcher?: Fetcher;
+  /** How long one request and its whole answer may take. */
+  timeoutMs?: number;
   clock?: () => number;
   /** Told when a signed-in account's limits become unreadable or readable again; never given a credential. */
   report?: (provider: NativeUsageProvider, reason: string | undefined) => void;
@@ -26,7 +30,9 @@ const requests = {
   grok: { url: "https://cli-chat-proxy.grok.com/v1/billing?format=credits", method: "GET" },
 } as const;
 
-async function boundedResponse(response: Response): Promise<unknown> {
+const MAX_BYTES = 65_536;
+
+async function boundedJson(response: Response): Promise<unknown> {
   if (!response.ok || !response.body) return undefined;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -36,17 +42,37 @@ async function boundedResponse(response: Response): Promise<unknown> {
       const chunk = await reader.read();
       if (chunk.done) break;
       length += chunk.value.byteLength;
-      if (length > 65_536) return undefined;
+      if (length > MAX_BYTES) return undefined;
       chunks.push(chunk.value);
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } finally { await reader.cancel(); }
 }
 
+/**
+ * One request and its whole answer, over by the deadline whatever the connection does. The signal alone
+ * is not enough: Node 22 loses a fetch's abort when the garbage collector runs after the headers arrived,
+ * so an answer that stopped halfway was awaited forever. On 2026-12-23 that froze every limit read on the
+ * owner's Mac for fifteen hours, and the phone kept showing the last one.
+ */
+export function exchange(fetcher: Fetcher, url: string, init: RequestInit,
+  timeoutMs: number): Promise<{ response: Response; value: unknown }> {
+  return new Promise((resolve, reject) => {
+    const late = new DOMException("The account did not answer in time", "TimeoutError");
+    const controller = new AbortController();
+    const timer = setTimeout(() => { reject(late); controller.abort(late); }, timeoutMs);
+    void (async () => {
+      const response = await fetcher(url, { ...init, signal: controller.signal });
+      return { response, value: await boundedJson(response) };
+    })().then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** Independent, bounded account reads. A catalog never waits for a native login or a turn. */
 export function createNativeAccountUsageReader(options: Options) {
   const clock = options.clock ?? Date.now;
   const fetcher = options.fetcher ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 8_000;
   const memory = createUsageMemory(options.saved, clock, provider => provider in requests);
   const { reports, restore, remember } = memory;
   let pending: Promise<void> | undefined;
@@ -80,22 +106,21 @@ export function createNativeAccountUsageReader(options: Options) {
       if (!memory.due(provider, now)) return;
       memory.claim(provider, now);
       const request = requests[provider];
-      const response = await fetcher(request.url, {
-        method: request.method, redirect: "error", signal: AbortSignal.timeout(8_000),
+      const { response, value } = await exchange(fetcher, request.url, {
+        method: request.method, redirect: "error",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json",
           ...(provider === "claude" ? { "anthropic-beta": "oauth-2025-04-20" } : {}),
           ...(provider === "cursor" ? { "Connect-Protocol-Version": "1" } : {}),
         },
         ...(request.method === "POST" ? { body: "{}" } : {}),
-      });
-      const value = await boundedResponse(response);
+      }, timeoutMs);
       let report = projectNativeAccountUsage(provider, value, clock());
       if (provider === "cursor" && !report && value !== undefined) {
-        const legacy = await fetcher("https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage", {
-          method: "POST", redirect: "error", signal: AbortSignal.timeout(8_000), body: "{}",
+        const legacy = await exchange(fetcher, "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage", {
+          method: "POST", redirect: "error", body: "{}",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Connect-Protocol-Version": "1" },
-        });
-        report = projectCursorPeriodUsage(await boundedResponse(legacy), clock());
+        }, timeoutMs);
+        report = projectCursorPeriodUsage(legacy.value, clock());
       }
       if (report) {
         memory.succeeded(provider); reports.set(provider, report);

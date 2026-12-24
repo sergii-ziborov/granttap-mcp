@@ -215,3 +215,26 @@ test("a model's own limit travels with the account's reading: held through a ref
   assert.deepEqual(reader.current(), [], "signing out clears the model's limit with the account's");
   assert.deepEqual(make().current(), [], "for every process on the computer");
 });
+
+test("a response that stops halfway and ignores its abort ends at the deadline and never stops later reads", async () => {
+  let now = at, stalled = true;
+  const reasons: (string | undefined)[] = [];
+  const reader = createNativeAccountUsageReader({ clock: () => now, timeoutMs: 20,
+    credential: async provider => provider === "cursor" ? undefined : "private",
+    report: (provider, reason) => { if (provider === "claude") reasons.push(reason); },
+    fetcher: async url => {
+      if (url.includes("grok.com")) {
+        return Response.json({ config: { currentPeriod: { start, end }, creditUsagePercent: 17 } });
+      }
+      // Node drops a fetch's abort once the garbage collector runs between the headers and the body.
+      return stalled ? new Response(new ReadableStream({ start(body) { body.enqueue(new TextEncoder().encode("{")); } }))
+        : Response.json({ seven_day: { utilization: 69, resets_at: end } });
+    },
+  });
+  await reader.refresh();
+  assert.deepEqual(reader.current().map(x => x.provider), ["grok"]);
+  stalled = false; now += 301_000;
+  await reader.refresh();
+  assert.deepEqual(reader.current().map(x => [x.provider, x.observedAt]).sort(), [["claude", now], ["grok", now]]);
+  assert.deepEqual(reasons, ["TimeoutError", undefined]);
+});
