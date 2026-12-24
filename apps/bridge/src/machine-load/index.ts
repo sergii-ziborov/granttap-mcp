@@ -112,6 +112,10 @@ type LoadRelay = {
   ): Promise<void>;
 };
 
+let latest: MachineLoad | undefined;
+/** The last measurement, for a phone that asks. */
+export const latestMachineLoad = (): MachineLoad | undefined => latest;
+
 /** One line a person can grep in the helper log: what each agent weighed. */
 export function describeLoad(load: MachineLoad): string {
   const agents = load.agents.map((agent) => {
@@ -164,6 +168,7 @@ export function createMachineLoadPublisher(dependencies: {
       recordAgentLoad(processes, now(), agentLanes(status.sessions));
       const disk = sampleDisk(Object.keys(processes));
       const load = buildMachineLoad({ status, processes, self: sampleSelf(), disk });
+      latest = load;
       if (logDue()) dependencies.log?.(describeLoad(load));
       await client.send(load, "phone", { ttlMs: intervalMs * 3, reliable: false });
       return load;

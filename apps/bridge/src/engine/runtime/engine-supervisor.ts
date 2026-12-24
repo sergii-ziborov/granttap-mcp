@@ -9,6 +9,7 @@ import { EngineClient } from "./engine-client";
 import { engineHealth, type EngineHealth } from "./engine-health";
 import { EngineProtocolError } from "../protocol/engine-protocol";
 import { engineLaunchEnvironment } from "./launch";
+import { ENGINE_MEMORY_LIMIT, heldMemory } from "./limits";
 
 export type VerifiedEngineBinary = { path: string; sha256: string };
 
@@ -20,6 +21,7 @@ export type EngineSupervisorOptions = {
   now?: () => number;
   client?: EngineClientLike;
   launch?: (path: string, socketPath: string, env: NodeJS.ProcessEnv) => ChildProcess;
+  heldMemory?: (pid: number) => Promise<number | undefined>;
 };
 
 export function engineFeatureEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -49,6 +51,7 @@ export class EngineSupervisor {
   private readonly now: () => number;
   private readonly client: EngineClientLike;
   private readonly launch: NonNullable<EngineSupervisorOptions["launch"]>;
+  private readonly heldMemory: (pid: number) => Promise<number | undefined>;
   private child?: ChildProcess;
   private nextLaunchAt = 0;
 
@@ -58,12 +61,14 @@ export class EngineSupervisor {
     this.now = options.now ?? Date.now;
     this.client = options.client ?? new EngineClient({ socketPath: this.socketPath });
     this.launch = options.launch ?? launchEngine;
+    this.heldMemory = options.heldMemory ?? (pid => heldMemory(pid));
   }
 
   async ensureAvailable(): Promise<EngineHealth> {
     if (!engineFeatureEnabled(this.env)) return engineHealth("disabled", {}, this.now());
     const existing = await this.ping();
-    if (existing) return existing;
+    if (existing && !await this.isOverLimit()) return existing;
+    if (existing) await this.endChild();
     if (this.now() < this.nextLaunchAt) {
       return engineHealth("backoff", { reason: "engine restart backoff is active" }, this.now());
     }
@@ -92,6 +97,31 @@ export class EngineSupervisor {
     const child = this.child;
     this.child = undefined;
     if (child) await terminateChild(child);
+  }
+
+  /** Ends this Engine with everything it is doing and starts another. Does nothing to an Engine it did not start. */
+  async restart(): Promise<EngineHealth | undefined> {
+    if (!this.child) return undefined;
+    await this.endChild();
+    return this.ensureAvailable();
+  }
+
+  private async isOverLimit(): Promise<boolean> {
+    const pid = this.child?.pid;
+    if (pid === undefined) return false;
+    const held = await this.heldMemory(pid).catch(() => undefined);
+    if (held === undefined || held <= ENGINE_MEMORY_LIMIT) return false;
+    process.stderr.write(`[granttap-mcp] Project engine holds ${Math.round(held / 1_024 ** 2)} MB; starting it afresh\n`);
+    return true;
+  }
+
+  /** The next Engine takes the same socket, so the last one has to be gone first. */
+  private async endChild(): Promise<void> {
+    const child = this.child;
+    this.child = undefined;
+    if (!child) return;
+    await terminateChild(child, 2_000);
+    if (child.exitCode == null && child.signalCode == null) { child.kill("SIGKILL"); await terminateChild(child, 5_000); }
   }
 
   private async ping(): Promise<EngineHealth | undefined> {
@@ -159,7 +189,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function terminateChild(child: ChildProcess): Promise<void> {
+function terminateChild(child: ChildProcess, waitMs = 500): Promise<void> {
   if (child.exitCode != null || child.signalCode != null) return Promise.resolve();
   return new Promise((resolve) => {
     let finished = false;
@@ -169,7 +199,7 @@ function terminateChild(child: ChildProcess): Promise<void> {
       clearTimeout(timer);
       resolve();
     };
-    const timer = setTimeout(finish, 500);
+    const timer = setTimeout(finish, waitMs);
     child.once("exit", finish);
     child.once("error", finish);
     if (!child.kill()) finish();

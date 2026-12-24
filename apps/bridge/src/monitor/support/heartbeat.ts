@@ -1,6 +1,7 @@
 import { voiceInboxImporter } from '../../voice-inbox/service';
 import { computerDisplayName } from "../../../../../packages/core/computer-name";
 import type { RelayClient } from "../../../../../packages/core/relay-client";
+import type { MachineHeartbeat } from "../../../../../packages/protocol/schema";
 
 /**
  * Liveness cadence, deliberately independent of the catalog scan.
@@ -13,6 +14,16 @@ export const HEARTBEAT_INTERVAL_MS = Number(
   process.env.GRANTTAP_MONITOR_HEARTBEAT_MS ?? 10_000,
 );
 
+/** Liveness, and what this version answers. */
+function heartbeat(): MachineHeartbeat {
+  const mac = process.platform === "darwin";
+  return { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
+    taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
+    taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
+    meshChatFolders: true, voiceInbox: mac, voiceInboxImporter: voiceInboxImporter(), voiceInboxSince: mac,
+    computerCheck: true };
+}
+
 /**
  * Publish liveness only — no scanning, no catalog, no transcripts.
  *
@@ -21,11 +32,7 @@ export const HEARTBEAT_INTERVAL_MS = Number(
  */
 export async function publishHeartbeat(client: RelayClient): Promise<void> {
   await client.send(
-    { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
-      taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
-      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
-      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter(),
-      voiceInboxSince: process.platform === "darwin" },
+    heartbeat(),
     "phone",
     { ttlMs: HEARTBEAT_INTERVAL_MS * 3, reliable: false },
   );
@@ -43,11 +50,7 @@ export const HELD_HEARTBEAT_TTL_MS = 60_000;
 
 export async function publishHeldHeartbeat(client: RelayClient): Promise<void> {
   await client.send(
-    { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
-      taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
-      taskQueueReorder: true, taskQueueEdit: true, skillShare: true, sessionRestart: true, meshChatMove: true,
-      meshChatFolders: true, voiceInbox: process.platform === "darwin", voiceInboxImporter: voiceInboxImporter(),
-      voiceInboxSince: process.platform === "darwin" },
+    heartbeat(),
     "phone",
     { ttlMs: HELD_HEARTBEAT_TTL_MS, reliable: true },
   );

@@ -54,7 +54,7 @@ import { annotateQueueHolds } from "../../limit-queue-hold";
 import { annotateCompactionCatalog } from "../../context-compaction";
 import { startCatalogFollowUps } from "../catalog-follow-ups";
 import { attachWorkingTrees } from "../../working-tree";
-import { stopLiveMap } from "../../live-map";
+import { stopLiveMap } from "../../live-map"; import { openChats } from "../../computer-check";
 import { annotateTaskResponseDelay, publishTaskResponseDelays } from "../../task-response-delay";
 
 export type SessionMonitor = {
@@ -147,12 +147,12 @@ async function publishMonitorTick(input: {
   forceHistory: boolean;
   active: () => boolean;
 }): Promise<{ lastHistoryPublishedAt: number }> {
-  const { client, leadership, subscriptions, history, clocks, loadLoop, forceHistory } = input;
+  const { client, leadership, history, clocks, loadLoop, forceHistory } = input;
+  const subscriptions = new Set([...input.subscriptions, ...openChats(client)]);
   let { lastHistoryPublishedAt } = clocks;
   if (!client.isConnected) return { lastHistoryPublishedAt };
   await publishHeartbeat(client).catch(() => {});
-  if (!input.active()) return { lastHistoryPublishedAt };
-  if (!leadership.acquire()) return { lastHistoryPublishedAt };
+  if (!input.active() || !leadership.acquire()) return { lastHistoryPublishedAt };
   await client.send(approvalsStatus(), "phone", { ttlMs: INTERVAL_MS * 3, reliable: false });
   const initial = lastHistoryPublishedAt === 0;
   if (initial && !resumedHeads.has(client)) {
@@ -258,7 +258,7 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     intervalMs: OPEN_CHAT_INTERVAL_MS,
     publish: openChatUpdates({
       catalog: () => publishedCatalog(client), subscriptions,
-      active: () => !closed && client.isConnected && leadership.acquire(),
+      active: () => !closed && client.isConnected && client.audience?.hasFollowers !== false && leadership.acquire(),
       publish: (id, status) => publishSessionEvents(client, id, status, undefined, {history: true}),
     }),
   });

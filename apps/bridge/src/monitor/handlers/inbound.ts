@@ -50,6 +50,7 @@ import { handleCodexQuestionReply, publishCodexQuestions, replayCodexQuestion } 
 import { handleClaudeOpenQuestionReply, publishClaudeOpenQuestions, replayClaudeOpenQuestion }
   from '../../claude-open-questions';
 import { publishedCatalog } from '../../session-catalog';
+import { handleChatsRead, handleComputerCheck } from '../../computer-check';
 import { handleLiveMapSubscription } from '../../live-map';
 import { handleCodeFileQuery } from '../../code-file-sections/relay';
 import { voiceInboxMessage } from '../../voice-inbox/service';
@@ -181,6 +182,10 @@ function handlePhoneUserMessage(client: RelayClient, payload: Extract<Payload, {
 
 function handlePeerConfiguration(client: RelayClient, payload: Payload, peerPublicKey: string | undefined,
   publish: (forceHistory?: boolean) => Promise<void>): Promise<boolean> | undefined {
+  if (payload.type === 'computer.check') return handleComputerCheck(client, payload, peerPublicKey);
+  if (payload.type === 'chats.read') {
+    return handleChatsRead(client, payload, peerPublicKey, () => { void publish().catch(() => {}); });
+  }
   if (payload.type === 'device.manage') return handleDeviceManagement(client, payload, peerPublicKey);
   if (payload.type === 'project.transport.set') {
     return handleProjectTransportConfiguration(client, payload, peerPublicKey);
@@ -312,6 +317,8 @@ function handleInboundSubscription(
   subscriptions: Set<string>, publish: (forceHistory?: boolean) => Promise<void>,
   peerPublicKey?: string,
 ): boolean {
+  // An app that subscribes waits for transcripts to be sent: this phone went back to an earlier one.
+  if (payload.active && peerPublicKey) client.audience?.asksItself(peerPublicKey, false);
   // The transcript goes first, before a potentially slow catalog rescan.
   void publishSessionEvents(client, payload.sessionId, undefined, undefined, { peerPublicKey }).catch(() => false);
   if (handleSubscription(subscriptions, payload)) {

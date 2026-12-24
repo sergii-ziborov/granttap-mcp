@@ -45,7 +45,7 @@ export class RelayClient {
   /** Read state this connection already handed to the relay, which replays it to joining phones. */
   private readonly retainedSent = new RetainedStateLedger();
   /** The phones a broadcast is sealed for: those that listen, not every key the pairing still accepts. */
-  private readonly audience = new PeerAudience({ allowed: key => this.peerIsAllowed(key),
+  readonly audience = new PeerAudience({ allowed: key => this.peerIsAllowed(key),
     peers: () => peerPublicKeys(this.cfg.peerPublicKey, this.cfg.extraPeerPublicKeys),
     presence: () => this.opts.peerPresence?.(), joined: () => this.retainedSent.forget() });
 
@@ -230,7 +230,9 @@ export class RelayClient {
       await this.sendToPeer(payload, options.peerPublicKey, options);
       return;
     }
-    const audience = new Set(this.audience.peers(broadcastReach(payload, options)));
+    const reach = broadcastReach(payload, options);
+    const audience = new Set(this.audience.peers(reach));
+    if (reach === "following" && !audience.size) return; // every phone asks for this itself
     await sendEncryptedPayload(this.frames, this.cfg, key => audience.has(key),
       { payload, to, options: { ...options, recipientRouting: this.recipientRouting } });
   }
@@ -277,7 +279,7 @@ export class RelayClient {
    */
   retainedUnchanged(payload: Payload, to: Role | "all" = this.otherRole(), peerPublicKey?: string): boolean {
     if (!this.retainedState || peerPublicKey) return false;
-    this.audience.peers("listening"); // a phone that just came back holds no current copy: everything goes again
+    this.audience.peers(broadcastReach(payload, {})); // a phone that just came back holds no current copy: everything goes again
     return this.retainedSent.unchanged(payload, to);
   }
 

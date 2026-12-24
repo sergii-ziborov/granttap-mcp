@@ -10,7 +10,8 @@ export function publishCatalogHeads(client: RelayClient, status: SessionsStatus,
   publish: (client: RelayClient, sessionId: string, status: SessionsStatus) => Promise<unknown>): void {
   const state = runs.get(client) ?? { running: false, closed: false, cursor: 0 };
   runs.set(client, state);
-  if (state.running || state.closed) return;
+  // Phones that ask for transcripts themselves are not sent them: nothing is read for nobody.
+  if (state.running || state.closed || client.audience?.hasFollowers === false) return;
   const candidates = [...new Set([...subscriptions,
     // A finished run another chat started is read when a phone opens it, not refreshed in bulk.
     ...(client.supportsRetainedState ? status.sessions.filter(session => !(session.startedBy && session.state === "idle"))

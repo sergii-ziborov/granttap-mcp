@@ -1,4 +1,5 @@
 type SourceObservation<T> = { fingerprint: string; reusable?: (value: T) => boolean };
+const MAX_WAIT_MS = 6 * 3_600_000;
 /** Serializes expensive repository analysis without blocking Mesh snapshots. */
 export class RepositoryGraphJobs<T> {
   private readonly entries = new Map<string, {
@@ -7,6 +8,7 @@ export class RepositoryGraphJobs<T> {
     pending: boolean;
     listeners: Array<(value: T | undefined) => void>;
     sourceFingerprint?: string;
+    losses?: number;
   }>();
   private readonly queue: Array<{
     key: string; run: () => Promise<T | undefined>; priority: number;
@@ -20,6 +22,8 @@ export class RepositoryGraphJobs<T> {
     private readonly capacity = 32,
     private readonly storage?: {read(key:string):{value:T;savedAt:number;sourceFingerprint?:string}|undefined;
       write(key:string,value:T,sourceFingerprint?:string):void},
+    /** The answer of a job that could not be finished: each one in a row doubles the wait, up to six hours. */
+    private readonly unfinished: (value: T) => boolean = () => false,
   ) {}
 
   read(key: string, run: () => Promise<T | undefined>, priority = 0, force = false,
@@ -43,7 +47,7 @@ export class RepositoryGraphJobs<T> {
       else if (priority !== Number.MAX_SAFE_INTEGER) return undefined;
     }
     this.entries.set(key, { value: previous?.value, retryAt: 0, pending: true, listeners: [],
-      sourceFingerprint: source?.fingerprint });
+      sourceFingerprint: source?.fingerprint, losses: previous?.losses });
     const admitted = this.entries.get(key);
     const before = this.queue.findIndex((job) => job.priority < priority);
     const observedRun = async () => {
@@ -123,10 +127,12 @@ export class RepositoryGraphJobs<T> {
         let value: T | undefined;
         try { value = await job.run(); } catch { /* Retry after backoff. */ }
         if (this.entries.get(job.key) !== entry) continue;
-        if (value !== undefined) this.storage?.write(job.key, value, entry?.sourceFingerprint);
+        const losses = value !== undefined && this.unfinished(value) ? (entry?.losses ?? 0) + 1 : 0;
+        if (value !== undefined && !losses) this.storage?.write(job.key, value, entry?.sourceFingerprint);
         this.entries.set(job.key, {
-          value,
-          retryAt: this.now() + (value === undefined ? this.failureMs : this.successMs),
+          value, losses,
+          retryAt: this.now() + (losses ? Math.min(MAX_WAIT_MS, this.failureMs * 2 ** (losses - 1))
+            : value === undefined ? this.failureMs : this.successMs),
           pending: false,
           listeners: [],
           sourceFingerprint: entry?.sourceFingerprint,

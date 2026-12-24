@@ -21,6 +21,8 @@ import { VoiceInboxChanged, VoiceInboxDecide, VoiceInboxDelivery, VoiceInboxDeta
   VoiceInboxResult, VoiceInboxSettingsSet, VoiceSourceManage, VoiceSourceStatus } from "./voice-inbox";
 export * from "./voice-inbox";
 import { SessionImageQuery, SessionImageChunk } from './messages/session-images';
+import { ChatsRead, ChatsReadResult, ComputerCheck, ComputerCheckResult } from './messages/computer-check';
+export * from './messages/computer-check';
 import { SessionPulses, SessionPulsesSubscription } from './messages/live-map';
 export * from './messages/live-map';
 import { SessionWorkspaceQuery, SessionWorkspaceResult } from './messages/sessions/workspace';
@@ -173,6 +175,8 @@ export const MachineHeartbeat = z.object({
   voiceInboxImporter: z.boolean().optional(),
   /** Answers `voice.inbox.list` with `since` and `limit`: only the cards changed after a device's marker. */
   voiceInboxSince: z.boolean().optional(),
+  /** Answers `computer.check` and `chats.read`; a phone that uses them is no longer sent load and transcripts unasked. */
+  computerCheck: z.boolean().optional(),
 });
 export type MachineHeartbeat = z.infer<typeof MachineHeartbeat>;
 
@@ -277,6 +281,10 @@ export const Payload = z.union([
   Hello,
   MachineHeartbeat,
   MachineLoad,
+  ComputerCheck,
+  ComputerCheckResult,
+  ChatsRead,
+  ChatsReadResult,
   PairingJoin,
   ControllerPairRequest,
   ControllerPairOffer,

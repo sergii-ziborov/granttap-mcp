@@ -4,6 +4,7 @@ import { configDir } from "../../../config/runtime/paths";
 import { EngineClient } from "../engine-client";
 import type { EngineClientLike } from "../engine-supervisor";
 import { EngineRemoteError } from "../../protocol/transport/protocol-base";
+import { settleAnalysis, wasUnfinished } from "../limits";
 import { RepositoryGraphJobs } from "../repository-graph-jobs";
 import { RepositoryGraphCache } from "./cache";
 import { repositorySourceMap } from "./source-map";
@@ -18,7 +19,7 @@ export const BACKGROUND_ANALYSIS_MS = 120_000;
  * Graph build and a code file's sections all join the same repository revision's job.
  */
 export const repositoryGraphJobs = new RepositoryGraphJobs<ProjectRepositoryGraph>(Date.now, 120_000, 300_000, 32,
-  new RepositoryGraphCache(() => join(configDir(), "repository-graph-cache")));
+  new RepositoryGraphCache(() => join(configDir(), "repository-graph-cache")), wasUnfinished);
 
 export type RepositoryObservation = {
   fingerprint: string; reusable: (graph: ProjectRepositoryGraph) => boolean;
@@ -91,11 +92,12 @@ export async function analyzeRepositoryGraph(
     ]);
     const code = error instanceof EngineRemoteError && known.has(error.code)
       ? error.code : "ENGINE_UNAVAILABLE";
-    return {
+    const unavailable: ProjectRepositoryGraph = {
       projectId, repositoryId, revision: "unverified", weavatrixVersion: "unknown",
       analysisStatus: "UNAVAILABLE", analysisErrorCode: code,
       nodes: [], relations: [], totalNodes: 0, totalRelations: 0, truncated: false,
     };
+    return await settleAnalysis(unavailable, error);
   } finally {
     if (!client) channel.close();
   }

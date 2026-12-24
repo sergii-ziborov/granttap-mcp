@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createConnection, type Socket } from "node:net";
 import { engineSocketEndpoint } from "../startup";
+import { EngineDeadlineError, EngineLostError } from "./limits";
 import {
   DEFAULT_ENGINE_POLICY_TIMEOUT_MS,
   ENGINE_PROTOCOL_VERSION,
@@ -68,7 +69,7 @@ export class EngineClient {
     return new Promise<EngineResult>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        reject(new Error("engine request deadline exceeded"));
+        reject(new EngineDeadlineError());
       }, remaining(deadline));
       this.pending.set(requestId, {
         expectedOperation: expectedResultOperation(operation.operation),
@@ -164,7 +165,7 @@ export class EngineClient {
   private socketClosed(socket: Socket): void {
     if (this.socket !== socket) return;
     this.socket = undefined;
-    this.failAll(new Error("engine socket closed"));
+    this.failAll(new EngineLostError());
   }
 
   private failAll(error: Error): void {

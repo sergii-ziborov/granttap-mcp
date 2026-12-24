@@ -11,9 +11,11 @@ export const LISTENING_WINDOW_MS = 24 * 3_600_000;
 /**
  * Who a broadcast is sealed for. `listening`: catalogs, heartbeats, chat heads, Mesh, load, pictures and every
  * other replaceable or live update. `reachable`: approvals and anything sent with `wake`, which a phone in a
- * pocket must be woken for, so they go to every phone the pairing accepts. Local only; never serialized.
+ * pocket must be woken for, so they go to every phone the pairing accepts. `following`: load and transcripts, for
+ * the listening phones that do not ask for them themselves (`computer.check`, `chats.read`). Local only; never
+ * serialized.
  */
-export type BroadcastReach = "listening" | "reachable";
+export type BroadcastReach = "listening" | "following" | "reachable";
 
 /** What this computer knows of its phones' activity, read once for one broadcast. */
 export type PeerPresence = {
@@ -41,7 +43,9 @@ export function phoneWakeOptions(payload: Payload, options: SendOptions): SendOp
 }
 
 export function broadcastReach(payload: Payload, options: SendOptions): BroadcastReach {
-  return options.reach ?? (options.wake === true || payload.type.startsWith("approval.") ? "reachable" : "listening");
+  if (options.reach) return options.reach;
+  if (options.wake === true || payload.type.startsWith("approval.")) return "reachable";
+  return payload.type === "machine.load" || payload.type === "session.activity" ? "following" : "listening";
 }
 
 /**
@@ -65,6 +69,8 @@ export function broadcastAudience(peers: readonly string[], reach: BroadcastReac
 export class PeerAudience {
   private readonly heard = new Map<string, number>();
   private listening = new Set<string>();
+  private following = new Set<string>();
+  private readonly asking = new Set<string>();
 
   constructor(private readonly source: {
     peers: () => string[];
@@ -78,7 +84,23 @@ export class PeerAudience {
     this.heard.set(peerPublicKey, (this.source.now ?? Date.now)());
   }
 
+  /** A phone that asks for load and transcripts itself is sent neither unasked. */
+  asksItself(peerPublicKey: string, asks: boolean): void {
+    if (asks) this.asking.add(peerPublicKey); else this.asking.delete(peerPublicKey);
+  }
+
   peers(reach: BroadcastReach): string[] {
+    if (reach !== "following") return this.audience(reach);
+    const peers = this.audience("listening").filter((key) => !this.asking.has(key));
+    if (peers.some((key) => !this.following.has(key))) this.source.joined();
+    this.following = new Set(peers);
+    return peers;
+  }
+
+  /** Whether any phone still waits for load and transcripts to be sent unasked. */
+  get hasFollowers(): boolean { return this.peers("following").length > 0; }
+
+  private audience(reach: "listening" | "reachable"): string[] {
     const keys = this.source.peers();
     let presence: PeerPresence | undefined;
     try { presence = this.source.presence(); } catch { presence = undefined; }
