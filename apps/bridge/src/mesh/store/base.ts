@@ -332,7 +332,9 @@ export class MeshStoreBase {
     // session it left behind is still running and still reports itself.
     const execution = previous ? preferExecution(previous, parsed) : parsed;
     const closedElsewhere = this.closeElsewhere(execution);
-    if (previous && JSON.stringify(previous) === JSON.stringify(execution)) {
+    // The time of a scan is not news: written on every one, it sent the whole Project to every phone again.
+    if (previous && JSON.stringify(previous) === JSON.stringify(input.updatedAt == null
+      ? { ...execution, updatedAt: previous.updatedAt } : execution)) {
       if (closedElsewhere) this.save();
       return;
     }
@@ -386,12 +388,8 @@ export class MeshStoreBase {
     const state = !isTerminalTaskState(task.state) && task.state === "handoff"
       ? "working"
       : task.state;
-    this.replaceTask({
-      ...task,
-      ownerSessionId: execution.sessionId,
-      state,
-      updatedAt: Math.max(task.updatedAt, execution.startedAt),
-      revision: (task.revision ?? 0) + 1,
-    });
+    const updatedAt = Math.max(task.updatedAt, execution.startedAt);
+    if (task.ownerSessionId === execution.sessionId && task.state === state && task.updatedAt === updatedAt) return;
+    this.replaceTask({ ...task, ownerSessionId: execution.sessionId, state, updatedAt, revision: (task.revision ?? 0) + 1 });
   }
 }

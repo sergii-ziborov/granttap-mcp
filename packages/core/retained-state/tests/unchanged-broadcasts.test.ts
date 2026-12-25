@@ -56,6 +56,14 @@ test('an unchanged chat head is broadcast once per connection; changes, replies 
   await settle(() => sent() >= 6);
   assert.equal(sent(), 6, 'a reply to one phone is never skipped');
 
+  const catalog = { type: 'sessions.status' as const, machine: 'Mac', sessions: [], history: [], tokensRecent: 0,
+    tokenWindowHours: 12, tokensAllTime: 0, generatedAt: head.generatedAt };
+  assert.equal(client.retainedUnchanged(catalog), false);
+  await client.send({ ...catalog, history: undefined }, 'phone', { reliable: false });
+  assert.equal(client.retainedUnchanged(catalog), false, 'the smaller catalog says nothing about older chats');
+  await client.send(catalog, 'phone', { reliable: false });
+  assert.equal(client.retainedUnchanged({ ...catalog, generatedAt: catalog.generatedAt + 1 }), true);
+
   client.close();
   await settle(() => !client.isConnected);
   await client.connect();

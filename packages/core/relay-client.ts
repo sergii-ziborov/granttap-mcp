@@ -1,5 +1,5 @@
 import { retainedPayloadOptions } from "./retained-state";
-import { RetainedStateLedger } from "./retained-state/ledger";
+import { repeatedWhole, RetainedStateLedger } from "./retained-state/ledger";
 /** Shared authenticated relay transport. See README.md for delivery and encryption boundaries. */
 import WebSocket from "ws";
 import { ManagedRelayLease, RelaySocketHealth, RelayReconnectBackoff, RelayConnectionNotifications, relayUpgradeHeaders } from "./socket-lifecycle";
@@ -235,6 +235,7 @@ export class RelayClient {
     if (reach === "following" && !audience.size) return; // every phone asks for this itself
     await sendEncryptedPayload(this.frames, this.cfg, key => audience.has(key),
       { payload, to, options: { ...options, recipientRouting: this.recipientRouting } });
+    if (this.retainedState && repeatedWhole(payload)) this.retainedSent.remember(payload, to);
   }
 
   /** Add a newly issued controller without waiting for the monitor to restart. */
@@ -313,7 +314,6 @@ export class RelayClient {
     return () => { this.taskOfferListeners.delete(listener); };
   }
 
-  /** Observe each actual socket recovery so replaceable snapshots are sent immediately. */
   /** Told when this computer cannot stay on the relay; see `RelayLinkWatch`. */
   onLinkStuck(listener: (report: LinkStuckReport) => void): () => void {
     this.linkStuckListeners.add(listener);

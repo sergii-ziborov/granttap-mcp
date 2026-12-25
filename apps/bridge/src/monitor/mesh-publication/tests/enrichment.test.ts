@@ -29,3 +29,12 @@ test('one unavailable Project does not discard another completed report', async 
     });
     assert.deepEqual(sent, ['ready']);
 });
+test('a Project that cannot be enriched is handed over as it is', async () => {
+    const sent: string[] = [], plain: string[] = [];
+    await publishEnrichedMeshes([snapshot('failed'), snapshot('ready')], async (mesh) => { sent.push(mesh.projectId); }, async (mesh) => {
+        if (mesh.projectId === 'failed')
+            throw Error('Unavailable fixture binding');
+        return mesh;
+    }, async (mesh) => { plain.push(mesh.projectId); });
+    assert.deepEqual([sent, plain], [['ready'], ['failed']]);
+});

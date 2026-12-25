@@ -21,15 +21,15 @@ export async function refreshDescriptorMetadata(descriptor: McpDescriptor): Prom
   const existing = metadataPending.get(key);
   if (existing) return existing;
   const pending = probeMetadata(descriptor)
-    .then((value) => { metadataCache.set(key, { at: Date.now(), value }); })
+    // A server that did not answer this time is still the server it was: its description stays.
+    .then((value) => { metadataCache.set(key, { at: Date.now(), value: value ?? cached?.value }); })
     .finally(() => { metadataPending.delete(key); });
   metadataPending.set(key, pending);
   return pending;
 }
 
 export function cachedMetadata(descriptor: McpDescriptor): ServerMetadata | undefined {
-  const cached = metadataCache.get(descriptorKey(descriptor));
-  return cached && Date.now() - cached.at <= SUCCESS_TTL_MS ? cached.value : undefined;
+  return metadataCache.get(descriptorKey(descriptor))?.value;
 }
 
 function descriptorKey(descriptor: McpDescriptor): string {

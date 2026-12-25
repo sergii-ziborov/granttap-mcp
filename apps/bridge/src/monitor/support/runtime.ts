@@ -177,7 +177,9 @@ async function publishMonitorTick(input: {
   const now = Date.now();
   const status = annotateCompactionCatalog({ ...observed, sessions: sessions.map(session => annotateTaskResponseDelay(session, now)) });
   rememberPublishedCatalog(client, status);
-  await client.send(status, "phone", { ttlMs: INTERVAL_MS * 24, reliable: false });
+  // Forty older chats weigh most of a megabyte: the relay hands its copy to a phone that joins, so they go when they change.
+  const told = status.history && client.retainedUnchanged?.(status) ? { ...status, history: undefined } : status;
+  await client.send(told, "phone", { ttlMs: INTERVAL_MS * 24, reliable: false });
   void publishTaskResponseDelays(client, status.sessions, now).catch(() => {});
   // Provider review is independent of task visibility; a hung hook RPC must
   // never hold the current catalog behind its discovery timeout.

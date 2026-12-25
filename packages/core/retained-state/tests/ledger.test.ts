@@ -85,3 +85,64 @@ test('a Cortex check that found the same is not sent again, and never makes the 
     ledger.remember(snapshot(cycle, check(cycle, `state-${cycle}`)), 'phone');
   }
 });
+
+const project = (id: string, more: object = {}): Payload => ({ type: 'mesh.snapshot', sessionId: id, projectId: id,
+  generatedAt: 1, project: { projectId: id, name: 'Shop' }, ...more } as unknown as Payload);
+
+test('new account usage goes with one Project, not with every one', () => {
+  let at = 0;
+  const ledger = new RetainedStateLedger(() => at);
+  const withUsage = (id: string, used: number, endpointId = 'mac') => project(id, { modelCatalog: [{ endpointId, observedAt: at, models: [],
+    accountUsage: [{ provider: 'claude', observedAt: at, windows: [{ id: 'week', usedPercent: used }] }] }] });
+  const ids = ['a', 'b', 'c'];
+  for (const id of ids) ledger.remember(withUsage(id, 10), 'phone');
+  at = RETAINED_REFRESH_MS;
+  const sent = ids.filter((id) => {
+    const next = withUsage(id, 11);
+    if (ledger.unchanged(next, 'phone')) return false;
+    ledger.remember(next, 'phone');
+    return true;
+  });
+  assert.deepEqual(sent, ['a']);
+  ledger.remember(project('d'), 'phone');
+  assert.equal(ledger.unchanged(withUsage('b', 11, 'other-mac'), 'phone'), false, 'another computer is another account reading');
+  assert.equal(ledger.unchanged(withUsage('b', 11), 'watch'), false, 'another audience has its own');
+});
+
+test('details that move by themselves wait; what a chat or Task did goes at once', () => {
+  let at = 0;
+  const ledger = new RetainedStateLedger(() => at);
+  const build = (seen: number, more: { ended?: number; state?: string; chats?: string[]; auth?: string; revision?: number } = {}) => project('p', {
+    executions: [{ executionId: 'e', sessionId: 'chat', startedAt: 1, updatedAt: seen, activeAt: seen, ...(more.ended ? { endedAt: more.ended } : {}) }],
+    tasks: [{ taskId: 't', state: more.state ?? 'working', updatedAt: seen, revision: more.revision ?? 1 }],
+    mcpServers: [{ name: 'files', authStatus: more.auth ?? 'connected', sessionIds: more.chats ?? ['chat'] }] });
+  ledger.remember(build(1), 'phone');
+  assert.equal(ledger.unchanged(build(2, { chats: [] }), 'phone'), true, 'seen again is not news yet');
+  assert.equal(ledger.unchanged(build(2, { ended: 2 }), 'phone'), false, 'an ended chat');
+  assert.equal(ledger.unchanged(build(2, { state: 'completed' }), 'phone'), false, 'a finished Task');
+  assert.equal(ledger.unchanged(build(2, { revision: 2 }), 'phone'), false, 'a Task that was written');
+  assert.equal(ledger.unchanged(build(2, { auth: 'required' }), 'phone'), false, 'a tool server that needs a sign-in');
+  at = RETAINED_REFRESH_MS;
+  assert.equal(ledger.unchanged(build(1), 'phone'), true, 'nothing moved: nothing goes, however late');
+  assert.equal(ledger.unchanged(build(2), 'phone'), false, 'after five minutes the details go');
+});
+
+test('the catalog of older chats is news only when one of them is', () => {
+  const ledger = new RetainedStateLedger(() => 0);
+  const catalog = (generatedAt: number, title: string, state = 'idle'): Payload => ({ type: 'sessions.status', machine: 'Mac', generatedAt,
+    sessions: [{ sessionId: 'now', state }], history: [{ sessionId: 'now', state }, { sessionId: 'old', title }] } as unknown as Payload);
+  ledger.remember(catalog(1, 'Shop'), 'phone');
+  assert.equal(ledger.unchanged(catalog(2, 'Shop', 'working'), 'phone'), true, 'a current chat goes in the smaller catalog');
+  assert.equal(ledger.unchanged(catalog(2, 'Shop 2'), 'phone'), false);
+  ledger.forget();
+  assert.equal(ledger.unchanged(catalog(2, 'Shop'), 'phone'), false, 'a new connection gets it again');
+});
+
+test('tool counts go when one of them moved', () => {
+  const ledger = new RetainedStateLedger(() => 0);
+  const report = (generatedAt: number, calls: number): Payload => ({ type: 'capability.usage.status', generatedAt,
+    sessions: [{ sessionId: 'chat', capabilities: [{ name: 'files', calls }] }] } as unknown as Payload);
+  ledger.remember(report(1, 3), 'phone');
+  assert.equal(ledger.unchanged(report(2, 3), 'phone'), true);
+  assert.equal(ledger.unchanged(report(2, 4), 'phone'), false);
+});

@@ -24,11 +24,17 @@ enriched, and every chat head on each catalog refresh, sealed once for each
 paired phone (92 projects and 17 phones on the owner's Mac): several megabytes
 a second that queued its heartbeat and replies behind them.
 
+Tool counts go again only when one moved. The catalog that lists older chats is
+compared by those chats alone: unchanged,
+it goes without them, because the relay keeps the full copy for seven days.
+
 A Mesh snapshot is compared without its observation times and with its model
 list in a fixed order (`comparableMeshState`): every project carries the whole
 model catalog, observed anew on each build, so otherwise every snapshot looked
-new. Account usage is compared separately; a snapshot whose only news is usage
-waits five minutes. The three latest copies of a state count as sent, so a Mesh
+new. Account usage is compared separately: the phone keeps the newest reading
+from any Project, so new usage goes with one snapshot, at most every five
+minutes. Passing details (when a chat was last seen, the chats a tool server was seen
+in) wait five minutes as well. The three latest copies of a state count as sent, so a Mesh
 generation's plain and enriched copies are both recognised. A reply to one
 phone is never skipped; a new connection and a newly added phone hand
 everything over again.

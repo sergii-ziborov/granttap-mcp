@@ -50,7 +50,7 @@ describe("transient snapshots", () => {
     const src = monitorSource();
     assert.match(
       src,
-      /client\.send\(status, "phone", \{[^}]*reliable: false/,
+      /client\.send\(told, "phone", \{[^}]*reliable: false/,
       "the catalog is replaced every tick and must never be queued durably",
     );
   });

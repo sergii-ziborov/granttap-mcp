@@ -23,8 +23,9 @@ export function publishMonitorCapabilities(client: RelayClient, status: Sessions
     const publish = async (sessions: SessionInfo[]) => {
       const usage = await readUsage(sessions);
       if (state.closed || !client.isConnected) return;
-      await client.send(scopeCapabilityUsageToRoom(usage, client.room), "phone",
-        { ttlMs: 90_000, reliable: false });
+      const report = scopeCapabilityUsageToRoom(usage, client.room);
+      if (client.retainedUnchanged?.(report)) return; // the relay holds these counts already
+      await client.send(report, "phone", { ttlMs: 90_000, reliable: false });
     };
     await publish(status.sessions);
     const older = await history();

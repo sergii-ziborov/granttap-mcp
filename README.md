@@ -103,6 +103,9 @@ Available now, with GrantTap MCP 0.8.258:
   wakes it at once. Agents, queued messages, automations and limit continuations keep going, and
   approvals and questions are always sent.
 
+- **Opening the app costs little.** The list of older chats, Project maps and tool counts go to the
+  relay when they change, not on every refresh: the relay already keeps the last copy for your phone.
+
 - **Less memory.** Usage of an old chat with a transcript of hundreds of megabytes is read in
   small pieces and once, and a list of many chats is written to disk once instead of once a chat.
 
