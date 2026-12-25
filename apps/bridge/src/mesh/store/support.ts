@@ -1,3 +1,5 @@
+import type { ExecutionSessionLink } from "../../../../../packages/protocol/schema";
+
 export function mergeBy<T>(
   current: T[],
   incoming: T[],
@@ -94,4 +96,24 @@ export function overlapKind(left: string, right: string): "file" | "module" | nu
   const a = moduleRoot(left);
   const b = moduleRoot(right);
   return a && b && a === b ? "module" : null;
+}
+
+/**
+ * One chat runs on one computer. The same Mac renamed by the network it
+ * joined ("Mac.lan", "Serhiis-MacBook-Pro.local") kept an open execution
+ * under each name, so its Task counted two computers and the phone drew two
+ * cards for one conversation. The execution seen now is the one that lives;
+ * the same chat's execution under any other computer name is over.
+ */
+export function closeExecutionElsewhere(executions: ExecutionSessionLink[], execution: ExecutionSessionLink, endedAt: number): boolean {
+  if (execution.endedAt != null) return false;
+  let closed = false;
+  for (const other of executions) {
+    if (other.endedAt != null || other.provider !== execution.provider
+      || other.sessionId !== execution.sessionId || other.computerId === execution.computerId) continue;
+    other.endedAt = endedAt;
+    other.updatedAt = endedAt;
+    closed = true;
+  }
+  return closed;
 }

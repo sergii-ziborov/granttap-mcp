@@ -89,3 +89,20 @@ test('HTTP converts paired relay URL, sends bounded ciphertext and refuses overs
   assert.equal(await activityHTTP(f.config, async () => new Response('', {status: 503}))('subscriptions'), null);
   assert.equal(await activityHTTP({...f.config, pushAuth: undefined})('subscriptions'), null);
 });
+
+test('without a phone the relay is asked once when no card is known, and a known card goes on', async () => {
+  const f = fixture(); let away = true, asked = 0, records: unknown[] = [];
+  const sent: unknown[] = [];
+  const publisher = new TaskActivityPublisher({...f.options, away: () => away, http: async (path, body) => {
+    if (path === 'subscriptions') { asked += 1; return {subscriptions: records}; }
+    sent.push(body); return {accepted: true};
+  }});
+  for (let i = 0; i < 5; i++) { f.advance(15_000); await publisher.tick(); }
+  assert.equal(asked, 1);
+  away = false; records = [f.record];
+  f.advance(15_000); await publisher.tick();
+  assert.equal(sent.length, 1, 'the open app added a card');
+  away = true; f.advance(60_000); await publisher.tick();
+  assert.equal(sent.length, 2, 'a card on the Lock Screen is kept true with the app closed');
+  publisher.close();
+});

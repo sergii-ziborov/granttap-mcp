@@ -109,7 +109,7 @@ test("the publish cycle republishes on a candidate change and every minute, and 
   const tick = endpointPublishCycle(config, async () => current, async (_config, local) => {
     if (fail) throw new Error("directory offline");
     published.push(local!);
-  });
+  }, () => false);
   assert.equal(await tick(0), true);
   assert.equal(await tick(10_000), false);
   current = { ...current, candidates: [{ url: "wss://10.0.0.8:3201", kind: "lan" }] };
@@ -125,8 +125,24 @@ test("the publish cycle republishes on a candidate change and every minute, and 
   current = null;
   assert.equal(await tick(500_000), false);
   assert.equal(published.length, 4);
-  const plain = endpointPublishCycle(config, undefined, async () => { published.push({ tlsSha256: "", candidates: [] }); });
+  const plain = endpointPublishCycle(config, undefined, async () => { published.push({ tlsSha256: "", candidates: [] }); },
+    () => false);
   assert.equal(await plain(0), true);
   assert.equal(await plain(30_000), false);
   assert.equal(await plain(60_000), true);
+});
+
+test("without a phone the record is only kept alive, and a new address is still announced at once", async () => {
+  const { config } = pairedMachine(), minute = 60_000;
+  let current: LocalAnnouncement = { tlsSha256: pin, candidates: [{ url: "wss://10.0.0.7:3201", kind: "lan" }] };
+  let away = true;
+  const at: number[] = [];
+  const tick = endpointPublishCycle(config, async () => current, async () => {}, () => away);
+  for (let now = 0; now <= 24 * minute; now += 10_000) if (await tick(now)) at.push(now / minute);
+  assert.equal(at.length, 4);
+  assert.ok(at.slice(1).every((value, index) => value - at[index]! < 9), "a record lives ten minutes");
+  current = { ...current, candidates: [{ url: "wss://10.0.0.8:3201", kind: "lan" }] };
+  assert.equal(await tick(24 * minute + 10_000), true);
+  away = false;
+  assert.equal(await tick(25 * minute + 10_000), true, "a phone is back: every minute again");
 });

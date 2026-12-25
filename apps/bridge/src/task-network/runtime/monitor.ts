@@ -10,6 +10,7 @@ import { localPeerTransferSender } from '../source/runtime';
 import { startTaskResourceMonitor } from '../../task-routing/resources/runtime';
 import { projectConfigurationPoller } from '../configuration/runtime';
 import { admitAutomaticNetworkTransfer } from '../../task-routing/runtime/admission';
+import { phoneWatch } from '../../phone-watch';
 import { startAutomaticTaskRouting } from '../../task-routing/runtime';
 
 /** A persistent, scoped receiver resumes independently of the phone or an originating CLI. */
@@ -44,7 +45,8 @@ export function startTaskNetworkMonitor(input: {
     void receiver.tick().catch(failure);
     if (!stopped && input.isLeader()) {
       void sender.tick().catch(failure);
-      if (input.client.isConnected) void configuration.refresh().catch(failure);
+      // Only a phone changes a Project's configuration; an offered transfer reads its own.
+      if (input.client.isConnected && !phoneWatch.away) void configuration.refresh().catch(failure);
     }
   };
   const timer = setInterval(tick, 2_000); timer.unref();

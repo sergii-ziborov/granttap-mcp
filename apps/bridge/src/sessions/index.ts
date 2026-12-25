@@ -36,6 +36,8 @@ import {
 import { createCapabilityTotals } from "./support/capability-totals";
 import { createExecutionSummaries, budgetExecutionSummaries } from './telemetry/execution-summaries';
 import { readCodexCapabilityHistory, type NativeCapabilityEvidence } from './native-capability-history';
+import { settledObservations } from './settled-usage';
+import type { CapabilityObservation } from './telemetry';
 import { claudeChildActivity, recordedClaudeUsage } from './scan/claude';
 
 export { MAX_ACTIVITY_ENTRIES, MAX_ACTIVITY_TEXT, TOKEN_WINDOW_HOURS };
@@ -124,6 +126,13 @@ function tokenHoursOf(session: SessionInfo): readonly TokenHour[] {
         : session.agent === "grok" ? grokTokenHours(session.sessionId) : [];
 }
 
+function readObservations(session: SessionInfo): CapabilityObservation[] {
+  return session.agent === "claude" ? claudeCapabilityUsage(session)
+    : session.agent === "codex" ? codexCapabilityUsage(session)
+      : session.agent === "cursor" ? cursorCapabilityUsage(session)
+        : session.agent === "grok" ? grokCapabilityUsage(session) : [];
+}
+
 /**
  * MCP/skill/CLI telemetry comes from observations cached during provider scans.
  * Calls without result rows remain explicitly input-only.
@@ -145,12 +154,7 @@ export function scanCapabilityUsage(
     seenSessions.add(nativeScope);
     tokenHours.push({ agent: session.agent, sessionId: session.sessionId, model: session.model,
       lastActivityAt: session.lastActivityAt, hours: tokenHoursOf(session) });
-    const observations =
-      session.agent === "claude" ? claudeCapabilityUsage(session)
-        : session.agent === "codex" ? codexCapabilityUsage(session)
-          : session.agent === "cursor" ? cursorCapabilityUsage(session)
-            : session.agent === "grok" ? grokCapabilityUsage(session)
-            : [];
+    const observations = settledObservations(session, readObservations);
     const recorded = session.agent === 'codex' && native?.scopes.includes(session.sessionId);
     const claudeRecorded = session.agent === 'claude' ? recordedClaudeUsage(observations) : undefined;
     const events = observations.map(toRemoteCapabilityUsageEvent).filter(

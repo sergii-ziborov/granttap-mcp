@@ -4,7 +4,7 @@ import { RetainedStateLedger } from "./retained-state/ledger";
 import WebSocket from "ws";
 import { ManagedRelayLease, RelaySocketHealth, RelayReconnectBackoff, RelayConnectionNotifications, relayUpgradeHeaders } from "./socket-lifecycle";
 import { RelayLinkWatch, type LinkStuckReport } from "./socket-lifecycle/link-watch";
-import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, PeerAudience,
+import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, heldForAbsence, PeerAudience,
   phoneWakeOptions }
   from "./outbound-scheduler";
 import { openRelayMessage, parseRelayControl, waitForRelayPayload, type UnreadableFrame } from "./relay-inbound";
@@ -223,8 +223,8 @@ export class RelayClient {
     options: SendOptions = {},
   ): Promise<void> {
     const ws = this.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error("relay not connected");
-    if (!this.frames) throw new Error("relay not connected");
+    if (!ws || ws.readyState !== WebSocket.OPEN || !this.frames) throw new Error("relay not connected");
+    if (this.holdsBack(payload, options)) return;
     options = phoneWakeOptions(payload, { ...retainedPayloadOptions(payload), ...options, retainedState: this.retainedState });
     if (options.peerPublicKey) {
       await this.sendToPeer(payload, options.peerPublicKey, options);
@@ -283,6 +283,10 @@ export class RelayClient {
     return this.retainedSent.unchanged(payload, to);
   }
 
+  /** True while no phone is there; set by the process that watches phones (`heldForAbsence`). */
+  replaceablePaused?: () => boolean;
+  holdsBack(payload: Payload, options: SendOptions): boolean { return heldForAbsence(payload, options, this.replaceablePaused); }
+
   /** Add an independent authenticated-encryption layer for one task. */
   async sendSession(
     payload: Payload,
@@ -290,6 +294,7 @@ export class RelayClient {
     to: Role | "all" = this.otherRole(),
     options: SendOptions = {},
   ): Promise<void> {
+    if (this.holdsBack(payload, options)) return;
     options = phoneWakeOptions(payload, options);
     await this.send(sealSessionPayload(payload, sessionId, this.sessionKeys.get(sessionId)), to, { ...retainedPayloadOptions(payload), ...options,
       urgent: options.urgent === true || priorityControlPayload(payload.type), reach: broadcastReach(payload, options) });

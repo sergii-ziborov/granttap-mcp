@@ -32,7 +32,7 @@ import {
 } from "./sync";
 import { preferExecution, isTerminalTaskState, mayOwnTask } from "../admin/convergence";
 import { capsuleHash } from "../handoff";
-import { mergeBy, scopedOverlapKind, type ResourceScope } from "./support";
+import { closeExecutionElsewhere, mergeBy, scopedOverlapKind, type ResourceScope } from "./support";
 import { closeVanished } from "../runtime/execution-sweep";
 import { receiptMovesOwnership, taskAfterEvent, taskAfterLocalReading } from "../tasks/state";
 import {
@@ -81,6 +81,7 @@ export class MeshStoreBase {
    * and could not yet write is laid over what arrived.
    */
   protected sync(): void {
+    if (this.batching) return;
     const current = storeFingerprint(this.path);
     if (current === this.synced) return;
     const loaded = readStoreState(this.path);
@@ -95,12 +96,36 @@ export class MeshStoreBase {
     this.synced = storeFingerprint(this.path);
   }
 
+  private batching = false;
+  private batchChanged = false;
+
+  /**
+   * Many changes, one write. A catalog links every chat of this computer, and each link wrote the whole file
+   * again. What another process writes meanwhile is laid together with these changes when they are saved, as for
+   * a change the lock held back. `run` must not wait for anything.
+   */
+  batch<T>(run: () => T): T {
+    if (this.batching) return run();
+    this.sync();
+    this.batching = true;
+    this.batchChanged = false;
+    try { return run(); }
+    finally {
+      this.batching = false;
+      if (this.batchChanged) this.save();
+    }
+  }
+
   /**
    * Write what changed here over what is on disk now, under the store's lock.
    * A lock that cannot be taken in time is not a reason to write anyway: the
    * change stays in memory, ahead of the baseline, and the next save carries it.
    */
   protected save(): boolean {
+    if (this.batching) {
+      this.batchChanged = true;
+      return true;
+    }
     try {
       withStoreLock(this.path, () => this.syncAndWriteUnderLock(), { waitMs: this.lockWaitMs });
       return true;
@@ -347,25 +372,8 @@ export class MeshStoreBase {
     if (changed) this.save();
   }
 
-  /**
-   * One chat runs on one computer. The same Mac renamed by the network it
-   * joined ("Mac.lan", "Serhiis-MacBook-Pro.local") kept an open execution
-   * under each name, so its Task counted two computers and the phone drew two
-   * cards for one conversation. The execution seen now is the one that lives;
-   * the same chat's execution under any other computer name is over.
-   */
   protected closeElsewhere(execution: ExecutionValue): boolean {
-    if (execution.endedAt != null) return false;
-    const endedAt = this.now();
-    let closed = false;
-    for (const other of this.state.executions) {
-      if (other.endedAt != null || other.provider !== execution.provider
-        || other.sessionId !== execution.sessionId || other.computerId === execution.computerId) continue;
-      other.endedAt = endedAt;
-      other.updatedAt = endedAt;
-      closed = true;
-    }
-    return closed;
+    return closeExecutionElsewhere(this.state.executions, execution, this.now());
   }
 
   protected claimTaskFor(execution: ExecutionValue): void {

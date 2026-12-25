@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileTool, spawnToolSync } from "../tools/launch";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { SessionInfo } from "../../../../packages/protocol/schema";
@@ -148,11 +148,23 @@ function appendConfiguredServers(value: unknown, configs: Map<string, McpTranspo
   }
 }
 
+const configFiles = new Map<string, { version: string; value: Record<string, unknown> }>();
+
+/** One reading per version of a configuration file: every chat of a catalog asks for the same few, one of them large. */
 function jsonFile(path: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+    const { ino, size, mtimeNs, ctimeNs } = statSync(path, { bigint: true });
+    const version = `${ino}:${size}:${mtimeNs}:${ctimeNs}`, known = configFiles.get(path);
+    if (known?.version === version) return known.value;
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    const value = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+    // Only the servers are read here; the rest of a large settings file is not kept in memory.
+    const kept = { mcpServers: value.mcpServers };
+    if (configFiles.size >= 128) configFiles.delete(configFiles.keys().next().value!);
+    configFiles.set(path, { version, value: kept });
+    return kept;
   } catch {
+    configFiles.delete(path);
     return {};
   }
 }

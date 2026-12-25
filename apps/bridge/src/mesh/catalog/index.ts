@@ -78,7 +78,13 @@ function taskState(session: SessionInfo): TaskState {
   return "planned";
 }
 
-export function linkSessionsToProjects(
+export function linkSessionsToProjects(store: MeshStore, ...input: LinkSessionsInput): SessionInfo[] {
+  return store.batch(() => linkSessions(store, ...input));
+}
+
+type LinkSessionsInput = Parameters<typeof linkSessions> extends [MeshStore, ...infer Rest] ? Rest : never;
+
+function linkSessions(
   store: MeshStore,
   sessions: SessionInfo[],
   computerId: string,

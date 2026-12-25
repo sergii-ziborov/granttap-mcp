@@ -42,6 +42,11 @@ export function phoneWakeOptions(payload: Payload, options: SendOptions): SendOp
   return { ...options, wake: undefined, reach: options.reach ?? "reachable", urgent: true };
 }
 
+/** A replaceable report for phones that are away is not sent: they ask, or are sent a newer one, when back. */
+export function heldForAbsence(payload: Payload, options: SendOptions, away?: () => boolean): boolean {
+  return options.reliable === false && !options.peerPublicKey && payload.type !== "machine.heartbeat" && away?.() === true;
+}
+
 export function broadcastReach(payload: Payload, options: SendOptions): BroadcastReach {
   if (options.reach) return options.reach;
   if (options.wake === true || payload.type.startsWith("approval.")) return "reachable";

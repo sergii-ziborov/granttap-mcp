@@ -1,6 +1,7 @@
 import { claudeMessageIdentity } from "./message-identity";
 import { claudeCompactionEcho, claudeCompactionNotice } from "../../context-usage/compactions";
 import { createClaudeUsageRecorder } from './recorded-usage';
+import { unlistedClaudeUsage } from './unlisted-usage';
 import { readFileSync, statSync } from "node:fs";
 import type { ActivityEntry, ChildThreadInfo, SessionInfo } from "../../../../../../packages/protocol/schema";
 import { safeParse, ts } from "../../support/common";
@@ -20,7 +21,6 @@ import {
   type PendingCapabilityTool,
 } from "../../telemetry";
 import {
-  childLogsFingerprint,
   claudeChildLogPaths,
   claudeChildLogPathsBySession,
   claudeChildSummary,
@@ -40,9 +40,9 @@ function cachedClaudeCapabilityUsage(
   if (!cached || cached.session.sessionId !== sessionId) return undefined;
   try {
     const stat = statSync(file);
-    if (stat.mtimeMs !== cached.mtimeMs || stat.size !== cached.size) return undefined;
-    const childPaths = claudeChildLogPathsBySession.get(sessionId) ?? [];
-    if (childLogsFingerprint(childPaths) !== cached.childFingerprint) return undefined;
+    // A chat at work writes on between two passes of the catalog; the next pass counts what it added. Reading
+    // its whole transcript for that took gigabytes. A transcript that shrank was replaced.
+    if (stat.size < cached.size) return undefined;
   } catch {
     return undefined;
   }
@@ -58,9 +58,9 @@ export function claudeCapabilityUsage(
   if (!lines) {
     const cached = cachedClaudeCapabilityUsage(session.sessionId);
     if (cached) return cached;
-    lines = claudeLogLines(session.sessionId);
+    const path = claudeLogPath(session.sessionId);
+    return path && unlistedClaudeUsage(path, () => createClaudeCapabilityCollector(() => session, sourceThreadId)) || [];
   }
-  if (!lines) return [];
   const collector = createClaudeCapabilityCollector(() => session, sourceThreadId);
   for (const line of lines) {
     const row = safeParse(line);

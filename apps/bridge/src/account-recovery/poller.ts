@@ -1,6 +1,7 @@
 import {
   bodyOf, failedRequest, followServerIdentity, identityFrom, pollAnswer, recordAccountCheck, verifyAccountIdentity,
 } from "../account-link-state";
+import { phoneWatch } from "../phone-watch";
 import { AccountPollLease, type PollerRole } from "./lease";
 import { loadAccountLink, type AccountLink } from "./link";
 import { prepareRecoveryOffer, type RecoveryRequest } from "./offer";
@@ -12,6 +13,8 @@ export const IDENTITY_EVERY = 6;
 type Answer = { sealed: string; refusal: boolean; pairingChanged: boolean };
 type Poll = { origin: string; request: typeof fetch; headers: Record<string, string>; machineId: string;
   pairingChanged: () => void };
+
+const AWAY_POLL_MS = 55_000;
 
 /** Sealed answers, an offer or a refusal, kept until the account server has one, by request id. */
 const answers = new Map<string, Answer>();
@@ -112,7 +115,9 @@ export async function pollAccountRecoveryOnce(origin: string, request: typeof fe
   }
 }
 
-export type PollerOptions = { role?: PollerRole; lease?: AccountPollLease; request?: typeof fetch; intervalMs?: number };
+export type PollerOptions = { role?: PollerRole; lease?: AccountPollLease; request?: typeof fetch; intervalMs?: number;
+  /** No phone is there; `phoneWatch` unless a test replaces it. */
+  away?: () => boolean };
 
 /**
  * Poll every ten seconds while this process holds the computer's one poller lease (`lease/`). Each GrantTap
@@ -125,8 +130,12 @@ export function startAccountRecoveryPoller(origin: string, pairingChanged: () =>
   let busy = false;
   let stopped = false;
   let polls = 0;
+  let polledAt = 0;
   const tick = async () => {
     if (busy || stopped || !loadAccountLink() || !lease.claim()) return;
+    // A sign-in on a new phone waits five minutes for this computer; without a phone here it is looked for once a minute.
+    if ((options.away ?? (() => phoneWatch.away))() && Date.now() - polledAt < AWAY_POLL_MS) return;
+    polledAt = Date.now();
     busy = true;
     polls += 1;
     try {

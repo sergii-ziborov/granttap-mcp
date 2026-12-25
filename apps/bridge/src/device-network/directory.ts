@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { seal, peerPublicKeys } from "../../../../packages/core/crypto";
+import { phoneWatch } from "../phone-watch";
 import { controllerPeerGate } from "../pairing/controllers";
 import type { PeerConfig } from "../../../../packages/core/relay-client";
 import { MAX_CANDIDATES, type EndpointCandidate } from "./local-endpoint/candidates";
@@ -88,20 +89,23 @@ export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch 
 
 type Publish = (config: PeerConfig, local?: LocalAnnouncement | null) => Promise<void>;
 const REFRESH_MS = 60_000;
+/** A record lives ten minutes. Without a phone it is only kept alive, so that the phone finds this computer again. */
+const AWAY_REFRESH_MS = 8 * 60_000;
 
 /**
  * One check: announce when the addresses or certificate changed, or a minute after the last announcement.
  * Returns whether it announced. A source that answers null (not listening) announces nothing.
  */
 export function endpointPublishCycle(config: PeerConfig, local?: () => Promise<LocalAnnouncement | null>,
-  publish: Publish = (cfg, announcement) => publishEndpoint(cfg, fetch, Date.now(), announcement)) {
+  publish: Publish = (cfg, announcement) => publishEndpoint(cfg, fetch, Date.now(), announcement),
+  away: () => boolean = () => phoneWatch.away) {
   let lastKey = "", lastAt = Number.NEGATIVE_INFINITY;
   return async (now = Date.now()): Promise<boolean> => {
     const announcement = local ? await local() : undefined;
     if (local && !announcement) return false;
     const key = JSON.stringify(announcement ?? null);
     // A little early, so timer drift never skips a minute.
-    if (key === lastKey && now - lastAt < REFRESH_MS - 5_000) return false;
+    if (key === lastKey && now - lastAt < (away() ? AWAY_REFRESH_MS : REFRESH_MS) - 5_000) return false;
     try { await publish(config, announcement); } catch { return false; }
     lastKey = key;
     lastAt = now;

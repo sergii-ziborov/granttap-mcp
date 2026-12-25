@@ -12,6 +12,12 @@ import { INTERVAL_MS } from "../handlers/catalog";
 
 const pending = new WeakMap<RelayClient, { active: boolean }>();
 
+/** What agents on this computer coordinate by: the files each chat works on, and the tools it used. */
+export function observeMeshWork(status: SessionsStatus): void {
+  deriveObservedClaims(localMeshStore(), status.sessions);
+  void ingestRuntimeInvocations(status.sessions).catch(() => {});
+}
+
 /** One background projection per transport; it never holds the current chat catalog. */
 export function publishMonitorMeshes(client: RelayClient, status: SessionsStatus): void {
   if (pending.has(client)) return;
@@ -20,8 +26,7 @@ export function publishMonitorMeshes(client: RelayClient, status: SessionsStatus
   const work = (async () => {
     await new Promise<void>(resolve => setImmediate(resolve));
     if (!token.active || !client.isConnected) return;
-    deriveObservedClaims(localMeshStore(), status.sessions);
-    void ingestRuntimeInvocations(status.sessions).catch(() => {});
+    observeMeshWork(status);
     const known = publishedCatalog(client);
     const snapshots = await meshSnapshotsAsync([...status.sessions, ...(known?.history ?? [])]);
     for (const snapshot of snapshots) {

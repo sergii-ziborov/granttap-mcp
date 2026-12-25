@@ -4,7 +4,7 @@
 [![CI](https://github.com/sergii-ziborov/granttap-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/sergii-ziborov/granttap-mcp/actions/workflows/ci.yml)
 [![License: Commercial](https://img.shields.io/badge/license-Commercial-orange.svg)](LICENSE)
 
-> **See what your coding agents are doing. Step in when they need you.**
+> **Remote control for your AI coding agents: from iPhone, iPad and Apple Watch.**
 
 GrantTap puts the coding agents running on your computer in your pocket. Approve
 a tool call, answer a question, read the latest reply and send the next message
@@ -96,7 +96,15 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.257:
+Available now, with GrantTap MCP 0.8.258:
+
+- **Quiet when nobody is looking.** Close the app and this computer looks for your phone ten
+  times every 30 seconds and ten times every five minutes, then sends nothing. Opening the app
+  wakes it at once. Agents, queued messages, automations and limit continuations keep going, and
+  approvals and questions are always sent.
+
+- **Less memory.** Usage of an old chat with a transcript of hundreds of megabytes is read in
+  small pieces and once, and a list of many chats is written to disk once instead of once a chat.
 
 - **The phone hears that a message arrived.** A message waiting for a busy chat no longer
   shows "Computer receipt not confirmed": the notice cannot be dropped for other traffic, and

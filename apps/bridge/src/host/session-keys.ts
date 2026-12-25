@@ -79,6 +79,7 @@ async function sendScopedPayload(input: {
   options: SendOptions;
 }): Promise<void> {
   const { client, payload, sessionId, purpose, to, options } = input;
+  if (client.holdsBack?.(payload, options)) return;
   // The relay already holds this exact state from this connection; the grant and the copy would only spend upload.
   if (client.retainedUnchanged?.(payload, to, options.peerPublicKey)) return;
   const retained = retainedPayloadOptions(payload);

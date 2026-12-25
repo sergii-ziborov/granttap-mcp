@@ -101,3 +101,29 @@ test("a run for a chat this computer no longer has is refused by delivery, as a 
   }
   assert.deepEqual(readAutomations(path).automations[0]!.last?.reason, 'This task is no longer available on the computer.');
 });
+
+test('a run that is due with an old chat list asks for a fresh one, then goes', async t => {
+  const listed = chat('resting-chat');
+  const { client, path } = pairedComputer(t, [listed]);
+  await handleTaskAutomations(client, ask(listed.sessionId, { kind: 'create', draft: { name: 'Night', prompt: 'Look now.',
+    schedule: { kind: 'hours', every: 1 } } }), 'phone');
+  const [row] = readAutomations(path).automations;
+  const catalog = (generatedAt: number) => rememberPublishedCatalog(client,
+    { type: 'sessions.status', machine: 'QA Mac', sessions: [listed], generatedAt });
+  await handleTaskAutomations(client, ask(listed.sessionId, { kind: 'run', id: row!.id }), 'phone');
+  catalog(Date.now() - 10 * 60_000);
+  let asked = 0;
+  const delivered: UserMessage[] = [];
+  const stop = startTaskAutomations({ client, isLeader: () => true, publish: async () => { asked += 1; catalog(Date.now()); },
+    deliver: async message => { delivered.push(message); return undefined; } });
+  t.after(stop);
+  await new Promise(resolve => setTimeout(resolve, 25)); // the first pass is over
+  assert.equal(asked, 1);
+  assert.equal(delivered.length, 0);
+  // The next pass; here a change of the automations starts it.
+  await handleTaskAutomations(client, ask(listed.sessionId, { kind: 'create', draft: { name: 'Later', prompt: 'Not now.',
+    schedule: { kind: 'hours', every: 1 } } }), 'phone');
+  for (let wait = 0; wait < 40 && !delivered.length; wait++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(asked, 1, 'one fresh list is enough');
+  assert.equal(delivered.length, 1);
+});

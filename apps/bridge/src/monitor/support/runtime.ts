@@ -40,14 +40,14 @@ import { sweepAttachments } from "../handlers/receipts";
 import { handleMonitorMessage } from "../handlers/inbound";
 import { lateAnswersSending, lateRunsSettling } from "../message-delivery/acceptance";
 import { decorateTaskOriginCatalog } from '../../task-origins';
-import { publishCodexQuestions } from '../../codex-questions';
-import { publishClaudeOpenQuestions } from '../../claude-open-questions';
+import { replayNativeQuestions, startQuestionLoop } from '../open-questions';
+import { catalogDue, heartbeatGate, phoneWatch } from '../../phone-watch';
 import { startTaskActivities } from '../../task-activities';
 import { droppedRequestLog } from '../dropped-requests';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
 
 const HISTORY_INTERVAL_MS = 60_000, resumedHeads = new WeakSet<RelayClient>();
-import { publishMonitorMeshes, stopMonitorMeshes } from "../mesh-publication";
+import { observeMeshWork, publishMonitorMeshes, stopMonitorMeshes } from "../mesh-publication";
 import { publishMonitorCapabilities, stopMonitorCapabilities } from "../capability-publication";
 import { annotateLimitContinuations } from "../../limit-continuation";
 import { annotateQueueHolds } from "../../limit-queue-hold";
@@ -151,7 +151,8 @@ async function publishMonitorTick(input: {
   const subscriptions = new Set([...input.subscriptions, ...openChats(client)]);
   let { lastHistoryPublishedAt } = clocks;
   if (!client.isConnected) return { lastHistoryPublishedAt };
-  await publishHeartbeat(client).catch(() => {});
+  const away = phoneWatch.away;
+  if (!away) await publishHeartbeat(client).catch(() => {});
   if (!input.active() || !leadership.acquire()) return { lastHistoryPublishedAt };
   await client.send(approvalsStatus(), "phone", { ttlMs: INTERVAL_MS * 3, reliable: false });
   const initial = lastHistoryPublishedAt === 0;
@@ -184,10 +185,15 @@ async function publishMonitorTick(input: {
   if (includeHistory || initial) lastHistoryPublishedAt = Date.now();
   loadLoop.updateStatus(status);
   startCatalogFollowUps(status);
-  publishCatalogHeads(client, status, subscriptions, publishSessionEvents);
-  // Which chats each listed chat started, for chats the phone keeps from before; then runs past the window.
-  void publishStartedChildren(client, status, Date.now(), INTERVAL_MS * 24).catch(() => {});
   void settleRunsBeyondWindow().catch(() => {});
+  // Agents keep their coordination without a phone; what only a phone shows is not built for nobody.
+  if (away) {
+    if (loadRuntimeConfig().meshEnabled) observeMeshWork(status);
+    return { lastHistoryPublishedAt };
+  }
+  publishCatalogHeads(client, status, subscriptions, publishSessionEvents);
+  // Which chats each listed chat started, for chats the phone keeps from before.
+  void publishStartedChildren(client, status, Date.now(), INTERVAL_MS * 24).catch(() => {});
   if (loadRuntimeConfig().meshEnabled) publishMonitorMeshes(client, status);
   publishMonitorCapabilities(client, status, () => history(false));
   return { lastHistoryPublishedAt };
@@ -223,8 +229,10 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     return historyRead;
   };
 
+  let lastTickAt = 0;
   const publish = singleFlightPublisher(async (forceHistory: boolean): Promise<void> => {
     if (closed) return;
+    lastTickAt = Date.now();
     const next = await publishMonitorTick({
       client, leadership, subscriptions, history, loadLoop, forceHistory,
       active: () => !closed,
@@ -233,6 +241,11 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     lastHistoryPublishedAt = next.lastHistoryPublishedAt;
   });
 
+  client.replaceablePaused = () => phoneWatch.away;
+  const offReturn = phoneWatch.onReturn(() => {
+    void publishHeartbeat(client).catch(() => {});
+    void publish().catch(() => {});
+  });
   const off = listenToPhones(client, { leadership, subscriptions, publish, work });
 
   const offConnected = client.onConnected?.(() => publish().catch(() => {}));
@@ -241,16 +254,17 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     connected: () => client.isConnected,
     intervalMs: INTERVAL_MS,
     immediate: true,
-    publish: () => publish().catch(() => {}),
+    publish: async () => { if (listDue(client, lastTickAt)) await publish().catch(() => {}); },
   });
   // Liveness rides its own loop. Queueing it behind the single-flight catalog
   // would reintroduce exactly the failure it exists to prevent: a busy computer
   // going quiet long enough for the phone to call it offline and drop chats.
+  const beat = heartbeatGate();
   const stopHeartbeat = startPublishLoop({
     connected: () => client.isConnected,
     intervalMs: HEARTBEAT_INTERVAL_MS,
     immediate: true,
-    publish: () => publishHeartbeat(client).catch(() => {}),
+    publish: async () => { if (beat()) await publishHeartbeat(client).catch(() => {}); },
   });
   const stopQuestions = startQuestionLoop(client, leadership, subscriptions);
   const stopChats = startPublishLoop({
@@ -258,7 +272,7 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     intervalMs: OPEN_CHAT_INTERVAL_MS,
     publish: openChatUpdates({
       catalog: () => publishedCatalog(client), subscriptions,
-      active: () => !closed && client.isConnected && client.audience?.hasFollowers !== false && leadership.acquire(),
+      active: () => !closed && client.isConnected && !phoneWatch.away && client.audience?.hasFollowers !== false && leadership.acquire(),
       publish: (id, status) => publishSessionEvents(client, id, status, undefined, {history: true}),
     }),
   });
@@ -273,6 +287,7 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
       closed = true;
       stopActivities();
       offConnected?.();
+      offReturn();
       stopCatalog();
       stopCatalogHeads(client);
       stopLiveMap(client);
@@ -289,6 +304,11 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
   };
 }
 
+function listDue(client: RelayClient, lastAt: number): boolean {
+  const working = publishedCatalog(client)?.sessions.some((session) => session.state !== "idle") === true;
+  return catalogDue({ away: phoneWatch.away, working, lastAt, now: Date.now() });
+}
+
 /** Phone payloads go to the monitor's router; a request it drops is said in one line (`dropped-requests`). */
 function listenToPhones(client: RelayClient, input: { leadership: ReturnType<typeof monitorLeadership>;
   subscriptions: Set<string>; publish: (forceHistory?: boolean) => Promise<void>; work: ReturnType<typeof monitorWork> }) {
@@ -297,6 +317,7 @@ function listenToPhones(client: RelayClient, input: { leadership: ReturnType<typ
   // Every MCP server hears the phone too; only the one that routes says what it could not take.
   const offUnreadable = client.onUnreadable?.((frame) => { if (leadership.acquire()) dropped.unreadable(frame); });
   const off = client.onMessage((payload: Payload, peerPublicKey) => work.run(async () => {
+    if (peerPublicKey) phoneWatch.heard(peerPublicKey, payload.type === "computer.check" || payload.type === "chats.read");
     if (payload.type === "hello" && payload.role === "phone") {
       confirmPendingController(client.room, peerPublicKey);
       recordControllerName(peerPublicKey, payload.deviceName);
@@ -339,32 +360,6 @@ function updateBlockers(commands: number): UpdateBlocker[] {
   ];
 }
 
-function startQuestionLoop(client: RelayClient, leadership: { acquire: () => boolean }, subscriptions: Set<string>) {
-  return startPublishLoop({
-    connected: () => client.isConnected,
-    intervalMs: 2_000,
-    immediate: true,
-    publish: async () => {
-      if (!leadership.acquire()) return;
-      const known = publishedCatalog(client);
-      if (!known) return;
-      const history = known.history ?? [];
-      await publishCodexQuestions(client, [...known.sessions,
-        ...history.filter(s => subscriptions.has(s.sessionId))]).catch(() => {});
-      // A Claude chat can wait on its question long after it leaves the live list.
-      await publishClaudeOpenQuestions(client, [...known.sessions, ...history]).catch(() => {});
-    },
-  });
-}
-
-async function replayNativeQuestions(client: RelayClient, peerPublicKey: string) {
-  const known = publishedCatalog(client);
-  if (!known) return;
-  await publishCodexQuestions(client, known.sessions, { replay: true, peerPublicKey }).catch(() => {});
-  await publishClaudeOpenQuestions(client, [...known.sessions, ...(known.history ?? [])],
-    { replay: true, peerPublicKey }).catch(() => {});
-}
-
 function restoreMonitorState(client: RelayClient): void {
   primeSessionKeys(client);
   publishedCatalog(client);
@@ -384,6 +379,7 @@ function monitorLoadLoop(client: RelayClient, leadership: ReturnType<typeof moni
     publish: (status, intervalMs) => {
       if (!leadership.acquire()) { runWatch.stop(); return Promise.resolve(undefined); }
       runWatch.start();
+      if (phoneWatch.away) return Promise.resolve(undefined);
       return publishMachineLoad(client, status, intervalMs);
     },
     onError: (error) => {

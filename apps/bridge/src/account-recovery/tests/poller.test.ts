@@ -145,7 +145,7 @@ test("with an older service that names no account, every sixth poll asks for the
   await pollAccountRecoveryOnce("https://granttap.com", request);
   assert.equal(identities, 0, "a single poll does not ask");
   polls = 0;
-  stop = startAccountRecoveryPoller("https://granttap.com", () => {}, { request, intervalMs: 5 });
+  stop = startAccountRecoveryPoller("https://granttap.com", () => {}, { request, intervalMs: 5, away: () => false });
   for (let i = 0; i < 200 && (polls < 12 || identities < 2); i++) await new Promise(resolve => setTimeout(resolve, 10));
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(polls, 12);
@@ -162,4 +162,20 @@ test("the poll's answer is this computer's account-link state: 200 confirms it, 
     async () => Response.json({ error: "Machine access revoked." }, { status: 401 })), /poll failed \(401\)/);
   assert.deepEqual(accountLinkStatus().state, "revoked");
   assert.deepEqual(log, ["[account] this computer's GrantTap sign-in is revoked (was ok): Machine access revoked.\n"]);
+});
+
+test("without a phone the account server is asked once a minute, and at once when a phone is back", async t => {
+  await linkedMac(t, "77777777-7777-4777-8777-777777777777");
+  let polls = 0, away = true;
+  const request: typeof fetch = async input => {
+    if (String(input).endsWith("/requests")) polls += 1;
+    return Response.json({ requests: [] });
+  };
+  const stop = startAccountRecoveryPoller("https://granttap.com", () => {}, { request, intervalMs: 5, away: () => away });
+  t.after(stop);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(polls, 1);
+  away = false;
+  for (let i = 0; i < 100 && polls < 3; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(polls >= 3);
 });

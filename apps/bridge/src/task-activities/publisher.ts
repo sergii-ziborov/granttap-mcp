@@ -3,18 +3,23 @@ import type { PeerConfig } from '../../../../packages/core/relay-client';
 import type { ProviderAccountUsage, SessionsStatus } from '../../../../packages/protocol/schema';
 import { sealWithTransferKey } from '../../../../packages/core/crypto';
 import { MORE_LIMIT_AGENTS, taskActivityLimits, taskActivitySnapshot } from './presentation';
+import { phoneWatch } from '../phone-watch';
 import { activitySubscription } from './subscription';
 import { activityHTTP, type ActivityHTTP } from './transport';
 
 export type ActivityPublisherOptions = {config: PeerConfig; catalog: () => SessionsStatus | null | undefined;
   isLeader: () => boolean; peerAllowed: (key: string) => boolean; http?: ActivityHTTP; now?: () => number;
   /** This computer's account limits, as its Mesh catalog reports them. */
-  usage?: () => ProviderAccountUsage[]};
+  usage?: () => ProviderAccountUsage[];
+  /** No phone is there; `phoneWatch` unless a test replaces it. */
+  away?: () => boolean};
 
 /** A separate single-flight lane consumes the published catalog; it never discovers providers. */
 export class TaskActivityPublisher {
   private pending?: Promise<void>;
   private closed = false;
+  /** Lock Screen cards the relay last listed; undefined until it was asked once. */
+  private known?: number;
   private readonly receipts = new Map<string, {fingerprint: string; sentAt: number}>();
   private readonly http: ActivityHTTP;
   constructor(private readonly options: ActivityPublisherOptions) { this.http = options.http ?? activityHTTP(options.config); }
@@ -35,8 +40,11 @@ export class TaskActivityPublisher {
     const catalog = this.options.catalog();
     if (!catalog || !Number.isFinite(catalog.generatedAt) || catalog.generatedAt > now + 30_000
       || now - catalog.generatedAt > 90_000) return;
+    // A card is added only by an open app: with none known and no phone there, the relay is not asked.
+    if (this.known === 0 && (this.options.away ?? (() => phoneWatch.away))()) return;
     const result = await this.http('subscriptions') as {subscriptions?: unknown[]} | null;
     if (!Array.isArray(result?.subscriptions) || result.subscriptions.length > 8) return;
+    this.known = result.subscriptions.length;
     let limits: ReturnType<typeof taskActivityLimits> = [], moreLimits: typeof limits = [];
     try {
       const usage = this.options.usage?.() ?? [];

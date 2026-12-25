@@ -66,7 +66,12 @@ async function deliver(input: AutomationMonitorInput, message: UserMessage): Pro
  * never run them. Returns the stop function.
  */
 export function startTaskAutomations(input: AutomationMonitorInput): () => void {
-  const runner = new AutomationRunner({ hold: (row, now) => chatHold(snapshot(input, row), now),
+  const runner = new AutomationRunner({ hold: (row, now) => {
+    const hold = chatHold(snapshot(input, row), now);
+    // Without a phone the chat list is read seldom: a run that is due asks for a fresh one.
+    if (hold?.reason === 'checking') void input.publish().catch(() => {});
+    return hold;
+  },
     deliver: message => deliver(input, message) });
   let stopped = false;
   const tick = () => { if (!stopped && input.isLeader()) void runner.tick().catch(() => {}); };
