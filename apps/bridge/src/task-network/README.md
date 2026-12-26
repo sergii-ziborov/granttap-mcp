@@ -19,7 +19,8 @@ Full contexts retire after relay confirmation; receipt metadata remains private.
 
 `source` persists immutable ciphertext, saves a pending source guard, and
 reconfirms the visible conversation before enabling upload. The persistent
-monitor resumes admitted transfers after a CLI exits. Only an authenticated
+monitor resumes admitted transfers after a CLI exits. It asks the relay about a transfer on every
+two-second pass for its first two minutes, then every 30 seconds, and after an hour every five minutes. Only an authenticated
 destination result with the selected execution, provider and computer can
 confirm a transfer. Recovery restores pruned request metadata transactionally
 without superseding a newer transfer. Phone notifications contain capsule

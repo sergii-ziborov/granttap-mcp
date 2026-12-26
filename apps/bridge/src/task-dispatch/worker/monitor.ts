@@ -29,6 +29,7 @@ import { codexChatHeldElsewhere } from '../../codex-desktop/writer-lock';
 import { registerTaskQueueEdit, registerTaskQueueReorder } from '../order/relay';
 import { queueWaitNotices } from './wait-notices';
 import { arrivalNotices } from './wait-notices/arrival';
+import { phoneWatch } from '../../phone-watch';
 
 /** The chat as this monitor last published it, from its live list or its history. */
 function listedSession(client: RelayClient, sessionId: string | undefined) {
@@ -139,7 +140,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   const answers = (peer: string) => !stopped && input.isLeader() && peerAllowed(peer);
   registerTaskQueueReorder((request, peer) => answers(peer) ? reorderChatQueue(request, { inbox, order, keyOf, peer }) : undefined);
   registerTaskQueueEdit((request, peer) => answers(peer) ? editQueuedJob(request, { inbox, order, keyOf, peer }) : undefined);
-  const worker = new TaskDispatchWorker({ inbox, remote, order,
+  const worker = new TaskDispatchWorker({ inbox, remote, order, away: () => phoneWatch.away,
     connected: () => !stopped && input.client.isConnected && input.isLeader(),
     authorized: peerAllowed,
     onTerminal: job => sender.confirmReceiverOutcome(job),

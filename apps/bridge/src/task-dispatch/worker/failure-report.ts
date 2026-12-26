@@ -2,10 +2,10 @@ import { TaskJobHttpError } from '../../../../../packages/core/task-job-http';
 
 const NETWORK = new Set(['UND_ERR_SOCKET', 'UND_ERR_CLOSED', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'EPIPE',
   'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN']);
-/** The worker retries every two seconds; a blip shorter than this is not news. */
+/** The worker retries after 2 to 30 seconds (`relay-lookups`); a blip shorter than this is not news. */
 export const NETWORK_GRACE_MS = 30_000;
 /** A quiet gap this long between failures means the previous outage ended. */
-const OUTAGE_GAP_MS = 10_000;
+const OUTAGE_GAP_MS = 35_000;
 
 /** A dropped connection, a timeout or a relay 5xx heals on the next pass; storage errors do not. */
 export function transientQueueFailure(error: unknown): boolean {

@@ -20,9 +20,18 @@ type Options = { config: PeerConfig; network: TaskNetworkStore; outbox: PeerTran
   now?: () => number; onChange?: () => void;
   onError?: (id: string, code: 'relay_unavailable' | 'invalid_receipt' | 'expired' | 'policy_changed') => void };
 
+/** A fresh transfer is followed on every pass; one still waiting for its computer every 30 seconds, then every five minutes. */
+export function transferLookupDue(createdAt: number, askedAt: number | undefined, now: number): boolean {
+  if (askedAt === undefined || now < askedAt) return true;
+  const age = now - createdAt;
+  return now - askedAt >= (age < 2 * 60_000 ? 0 : age < 60 * 60_000 ? 30_000 : 5 * 60_000);
+}
+
 /** Persists admission before upload and applies only the selected computer's authenticated result. */
 export class PeerTransferSender {
   private busy = false;
+  /** When each pending transfer was last asked about on the relay. */
+  private readonly askedAt = new Map<string, number>();
   private readonly remote: typeof peerJobRequest;
   private readonly now: () => number;
   constructor(private readonly input: Options) { this.remote = input.remote ?? peerJobRequest; this.now = input.now ?? Date.now; }
@@ -79,7 +88,10 @@ export class PeerTransferSender {
     if (this.busy) return;
     this.busy = true;
     try {
-      const rows = this.input.outbox.pending();
+      const pending = this.input.outbox.pending(), ids = new Set(pending.map(row => row.id));
+      for (const id of this.askedAt.keys()) if (!ids.has(id)) this.askedAt.delete(id);
+      const now = this.now(), rows = pending.filter(row => transferLookupDue(row.createdAt, this.askedAt.get(row.id), now));
+      for (const row of rows) this.askedAt.set(row.id, now);
       for (let from = 0; from < rows.length; from += 4) {
         await Promise.all(rows.slice(from, from + 4).map(async row => {
           try { await this.reconcile(row); } catch { this.input.onError?.(row.id, 'relay_unavailable'); }

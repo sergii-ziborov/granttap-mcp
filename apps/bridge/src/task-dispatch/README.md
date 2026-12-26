@@ -14,6 +14,14 @@ until expiry plus seven days. Restarting after an ambiguous submission requires 
 of blindly replaying the prompt. Queued server cancellation wins over a stale
 local offer. Scheduling does not imply that the controller phone is online.
 
+The worker decides from what this computer already knows whether a job may start and asks the relay about
+it (`GET /task-jobs/:id`) only when it is first seen, right before it starts, and otherwise every five minutes
+(fifteen without a phone on the screen) to notice a cancellation or an expiry (`worker/relay-lookups`). The
+relay's atomic claim still has the last word. Up to 0.8.258 every waiting job was asked about on each
+two-second pass: a dozen waiting messages made about 470 requests a minute. A job that keeps failing on the relay,
+or whose claim is refused, rests 4, 8, 16 and then 30 seconds between attempts.
+Regression cases: `worker/relay-lookups/tests/relay-lookups.test.ts`.
+
 The first time a message reaches this computer, the phone gets a `delivery.arrival`,
 so it can say the message is here and waiting its turn instead of still on the relay.
 That is a type of its own: earlier apps read any other receipt status as a refusal.
@@ -131,6 +139,6 @@ before a long run. Regression cases: `tests/queue-note.test.ts`, `worker/tests/q
 `../monitor/handlers/tests/queue-note.test.ts` and `../monitor/handlers/tests/queue-note-paths.test.ts`.
 
 Relay queue errors are logged by `worker/failure-report.ts`. A dropped connection,
-a timeout or a relay 5xx is retried on the next two-second pass and is logged only
+a timeout or a relay 5xx is retried after 2 to 30 seconds and is logged only
 after 30 seconds of continuing failures; storage faults are logged at once. Both
 are limited to one line a minute and never include a prompt.

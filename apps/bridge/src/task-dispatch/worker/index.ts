@@ -5,6 +5,7 @@ import { queuedBehind } from './queue-depth';
 import { CREATION_ORDER, type QueueOrderView, type TaskQueueOrder } from '../order/store';
 import { byPlace } from '../order/reorder';
 import type { TaskAdmissionRefusalCode } from '../../mesh/tasks/create-task';
+import { AWAY_LOOKUP_MS, RelayLookups, START_LOOKUP_MS, WAITING_LOOKUP_MS } from './relay-lookups';
 
 export interface TaskJobRemote {
   /** The relay state of a job; only its ID is read, so a job this computer never held can be asked about. */
@@ -16,6 +17,8 @@ export type WorkerOptions = {
   inbox: TaskDispatchInbox; remote: TaskJobRemote;
   onTerminal?: (job: TaskDispatch) => void;
   onError?: (error: unknown) => void;
+  /** No phone is on the screen: a waiting job is asked about on the relay less often still. */
+  away?: () => boolean;
   connected: () => boolean; authorized: (peer: string) => boolean;
   conversationKey?: (job: TaskDispatch, peer: string) => string;
   /** A code refuses the job before it starts. `stagedAt` is when it first reached this computer. */
@@ -45,8 +48,7 @@ const WAITING = new Set(['staged', 'claimed']);
 export class TaskDispatchWorker {
   private readonly active = new Map<string, Promise<void>>();
   private readonly conversations = new Set<string>();
-  /** When each refused or limit-held job was last looked up on the relay, for a cancellation or an expiry. */
-  private readonly refusedLookups = new Map<string, number>();
+  private readonly lookups = new RelayLookups();
   constructor(private readonly options: WorkerOptions) {}
 
   async tick(now = Date.now()): Promise<void> {
@@ -54,10 +56,11 @@ export class TaskDispatchWorker {
     const launched: Promise<void>[] = [];
     const order = this.options.order?.read() ?? CREATION_ORDER;
     const records = this.options.inbox.pendingRecords().sort(byPlace(order));
+    this.lookups.keep(new Set(records.map(record => record.job.jobId)));
     const keyOf = (record: StoredTaskDispatch) => this.key(record.job, record.peerPublicKey);
     // A refusal is final for its message. It keeps holding the follow-ups that were already queued behind
     // it until the person cancels it; it used to hold every later message of the chat as well, for days.
-    const refusedAt = new Map<string, number>();
+    const refusedAt = new Map<string, number>(), resting = new Set<string>();
     for (const record of records) {
       if (record.phase !== 'rejected') continue;
       const key = keyOf(record);
@@ -76,9 +79,13 @@ export class TaskDispatchWorker {
       if (WAITING.has(record.phase) && this.options.limitHeld?.(record.job, record.peerPublicKey)) {
         launched.push(this.settleWaiting(record, now)); continue;
       }
-      if (this.conversations.has(key)) continue;
+      if (this.conversations.has(key) || resting.has(key)) continue;
+      // One that keeps failing on the relay rests, and keeps its chat's turn so the order holds.
+      if (this.lookups.resting(record.job.jobId, now)) { resting.add(key); continue; }
       this.conversations.add(key);
-      const work = this.process(record, order).catch(error => { this.options.onError?.(error); }).finally(() => {
+      const work = this.process(record, order, now).catch(error => {
+        this.lookups.failed(record.job.jobId, now); this.options.onError?.(error);
+      }).finally(() => {
         this.active.delete(record.job.jobId); this.conversations.delete(key);
       });
       this.active.set(record.job.jobId, work); launched.push(work);
@@ -94,7 +101,7 @@ export class TaskDispatchWorker {
    * `order` is the reading this pass sorted by and takes the job's text from; the job starts only while
    * that reading is still current, so it is handed over with the text the person last gave it.
    */
-  private async process(record: StoredTaskDispatch, order: QueueOrderView): Promise<void> {
+  private async process(record: StoredTaskDispatch, order: QueueOrderView, now: number): Promise<void> {
     const { inbox, remote } = this.options, { job } = record;
     let claimId = record.claimId;
     if (record.phase === 'delivered' || record.phase === 'failed') return this.finish(record);
@@ -110,25 +117,21 @@ export class TaskDispatchWorker {
       inbox.transition(job.jobId, 'rejected');
       this.options.onTerminal?.(job); return;
     }
-    const state = await remote.get(job);
-    if (['cancelled', 'expired'].includes(state)) { inbox.transition(job.jobId, 'cancelled'); inbox.retire(job.jobId); return; }
-    if (state === 'completed' || state === 'failed') {
-      // A server terminal state cannot authorize a new native invocation.
-      inbox.transition(job.jobId, 'failed', { code: 'already_finished' });
-      inbox.transition(job.jobId, 'completed'); inbox.retire(job.jobId); return;
-    }
+    if (!await this.stillQueued(record, this.options.away?.() ? AWAY_LOOKUP_MS : WAITING_LOOKUP_MS, now)) return;
     if (job.notBefore > Date.now()) return;
-    if (!this.options.authorized(record.peerPublicKey)) return this.reject(record, 'policy_denied');
+    if (!this.options.authorized(record.peerPublicKey)) return this.reject(record, 'policy_denied', now);
     const validation = this.options.validationCode?.(job, record.peerPublicKey, record.stagedAt);
-    if (validation) return this.reject(record, validation);
+    if (validation) return this.reject(record, validation, now);
     if (!this.options.ready(job, record.peerPublicKey)) return;
+    if (!await this.stillQueued(record, START_LOOKUP_MS, now)) return;
     let started = false;
     try {
       const outcome = await this.options.deliver(order.edited(job), async () => {
         if (!this.options.authorized(record.peerPublicKey)) throw new DeferredLaunch();
         inbox.ensureDurable(job.jobId);
         claimId = this.takeTurn(job.jobId, order.revision);
-        if (!claimId || !await remote.claim(job, claimId)) throw new DeferredLaunch();
+        if (!claimId) throw new DeferredLaunch();
+        if (!await remote.claim(job, claimId)) { this.lookups.failed(job.jobId, now); throw new DeferredLaunch(); }
         if (record.phase === 'staged' && !inbox.transition(job.jobId, 'claimed')) throw new DeferredLaunch();
         if (!inbox.transition(job.jobId, 'running', { nativeAttemptId: `${process.pid}:${randomUUID()}` })) {
           throw new DeferredLaunch();
@@ -137,7 +140,7 @@ export class TaskDispatchWorker {
       }, record.peerPublicKey, () => queuedBehind(inbox.pendingRecords(), record, (next, peer) => this.key(next, peer)));
       const code = outcome === 'rejected' ? 'delivery_failed' : outcome;
       if (!started) {
-        if (code !== 'accepted') await this.reject(record, code);
+        if (code !== 'accepted') await this.reject(record, code, now);
         return;
       }
       inbox.transition(job.jobId, code === 'accepted' ? 'delivered' : 'failed',
@@ -151,6 +154,20 @@ export class TaskDispatchWorker {
       this.options.onTerminal?.(job); return;
     }
     await this.finish(inbox.get(job.jobId));
+  }
+
+  /** Asks the relay when its last answer is older than `everyMs`; false once the job ended there and left this queue. */
+  private async stillQueued(record: StoredTaskDispatch, everyMs: number, now: number): Promise<boolean> {
+    const { inbox, remote } = this.options, id = record.job.jobId;
+    if (!this.lookups.due(id, everyMs, now)) return true;
+    const state = await remote.get(record.job);
+    this.lookups.asked(id, now);
+    if (['cancelled', 'expired'].includes(state)) { inbox.transition(id, 'cancelled'); inbox.retire(id); return false; }
+    if (state !== 'completed' && state !== 'failed') return true;
+    // A server terminal state cannot authorize a new native invocation.
+    inbox.transition(id, 'failed', { code: 'already_finished' });
+    inbox.transition(id, 'completed'); inbox.retire(id);
+    return false;
   }
 
   /**
@@ -168,19 +185,19 @@ export class TaskDispatchWorker {
    */
   private async settleWaiting(record: StoredTaskDispatch, now: number): Promise<void> {
     const { inbox, remote } = this.options, id = record.job.jobId;
-    if (now - (this.refusedLookups.get(id) ?? -Infinity) < REFUSED_LOOKUP_MS) return;
-    this.refusedLookups.set(id, now);
+    if (!this.lookups.due(id, REFUSED_LOOKUP_MS, now)) return;
+    this.lookups.asked(id, now);
     const work = (async () => {
       if (!['cancelled', 'expired'].includes(await remote.get(record.job))) return;
-      inbox.transition(id, 'cancelled'); inbox.retire(id); this.refusedLookups.delete(id);
+      inbox.transition(id, 'cancelled'); inbox.retire(id);
     })().catch(error => { this.options.onError?.(error); }).finally(() => { this.active.delete(id); });
     this.active.set(id, work);
     await work;
   }
 
-  private async reject(record: StoredTaskDispatch, code: string): Promise<void> {
+  private async reject(record: StoredTaskDispatch, code: string, now: number): Promise<void> {
     const claimId = this.options.inbox.reserveClaim(record.job.jobId);
-    if (!await this.options.remote.claim(record.job, claimId)) return;
+    if (!await this.options.remote.claim(record.job, claimId)) { this.lookups.failed(record.job.jobId, now); return; }
     if (record.phase === 'staged' && !this.options.inbox.transition(record.job.jobId, 'claimed')) return;
     this.options.inbox.transition(record.job.jobId, 'failed', { code });
     await this.finish({ ...record, phase: 'failed', code, claimId });
