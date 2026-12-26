@@ -75,3 +75,24 @@ test('identical Claude requests stamped in the same millisecond remain separate'
   assert.equal(new Set(page?.entries.map(e => e.id)).size, 2);
   assert.deepEqual(claudeActivity(session), page?.entries);
 });
+
+test('a page reads past pictures and request copies until it holds the replies', t => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-claude-busy-'));
+  const path = join(root, 'session.jsonl');
+  const session: SessionInfo = { sessionId: 'claude-busy', agent: 'claude', state: 'working',
+    startedAt: 1, lastActivityAt: 10_000, tokensSession: 0, tokensLastTurn: 0 };
+  t.after(() => { claudeLogPathBySession.delete(session.sessionId); rmSync(root, { recursive: true }); });
+  const time = (i: number) => new Date(1000 + i).toISOString();
+  const reply = (i: number) => JSON.stringify({ parentUuid: null, type: 'assistant', uuid: `reply-${i}`, timestamp: time(i),
+    message: { role: 'assistant', content: [{ type: 'text', text: `Reply ${i}` }] } });
+  const picture = (i: number) => JSON.stringify({ parentUuid: null, type: 'user', uuid: `picture-${i}`, timestamp: time(i),
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `call-${i}`,
+      content: [{ type: 'image', source: { type: 'base64', data: 'x'.repeat(700_000) } }] }] } });
+  const copy = JSON.stringify({ type: 'api-request-blob', sessionId: session.sessionId,
+    message: { role: 'assistant', content: 'y'.repeat(700_000) } });
+  writeFileSync(path, [reply(0), reply(1), picture(2), copy, reply(3), copy, picture(4), copy].join('\n') + '\n');
+  claudeLogPathBySession.set(session.sessionId, path);
+  const page = readTranscriptHistory(session);
+  assert.deepEqual(page?.entries.map(entry => entry.text), ['Reply 0', 'Reply 1', 'Reply 3']);
+  assert.equal(page?.history?.hasMore, false);
+});

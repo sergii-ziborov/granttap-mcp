@@ -96,7 +96,14 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.258:
+Available now, with GrantTap MCP 0.8.259:
+
+- **Answers of a busy chat arrive.** Claude Code writes pictures and copies of its requests between
+  the replies, so a phone could get a page with no reply in it. A page now reads on until it holds
+  them, and finished subagents are no longer read again on every refresh.
+
+- **Fewer questions to the relay.** A message waiting for a busy chat is asked about every five
+  minutes and before it starts, not every two seconds.
 
 - **Quiet when nobody is looking.** Close the app and this computer looks for your phone ten
   times every 30 seconds and ten times every five minutes, then sends nothing. Opening the app

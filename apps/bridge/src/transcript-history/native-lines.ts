@@ -36,8 +36,18 @@ function readWindow(fd: number, end: number, amount: number) {
   return {lines, start};
 }
 
+/** How many rows a page needs before the window stops growing, and which rows count. */
+export type WantedRows = { count: number; matches: (line: string) => boolean };
+
+function holdsEnough(lines: NativeLine[], wanted?: WantedRows) {
+  if (!wanted) return lines.length > 0;
+  let found = 0;
+  for (const line of lines) if (wanted.matches(line.text) && ++found >= wanted.count) return true;
+  return false;
+}
+
 /** Read a bounded older JSONL window. Cursors never carry a user supplied path. */
-export function previousNativeLines(path: string, sessionId: string, cursor?: string) {
+export function previousNativeLines(path: string, sessionId: string, cursor?: string, wanted?: WantedRows) {
   const fd = openSync(path, "r");
   try {
     const stat = fstatSync(fd);
@@ -52,8 +62,8 @@ export function previousNativeLines(path: string, sessionId: string, cursor?: st
       } catch { return undefined; }
     }
     let amount = WINDOW_BYTES, window = readWindow(fd, end, amount);
-    // Expand only when a complete row does not fit; long messages remain reachable.
-    while (!window.lines.length && window.start > 0 && amount < MAX_WINDOW_BYTES) {
+    // Expand when a complete row does not fit, or the rows that do say too little of the chat.
+    while (!holdsEnough(window.lines, wanted) && window.start > 0 && amount < MAX_WINDOW_BYTES) {
       amount *= 2;
       window = readWindow(fd, end, amount);
     }

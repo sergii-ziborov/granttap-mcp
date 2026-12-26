@@ -68,6 +68,13 @@ export function claudeTranscriptRecord(d: any): boolean {
   return d?.type !== "api-request-blob";
 }
 
+const SERVICE_LINE = /^\{"type":"(?:api-request[a-z-]*|call-started|data-flow-records|session-owner|atis-latch|file-history-snapshot)"/;
+
+/** Claude Code's own bookkeeping row, told by its first bytes: a copy of a request can be most of a megabyte. */
+export function claudeServiceLine(line: string): boolean {
+  return SERVICE_LINE.test(line);
+}
+
 /** A user row Claude Code wrote itself (`isMeta`), such as a loaded skill or an expanded command: not the person's words. */
 export function claudeHostUserRow(d: any): boolean {
   return d?.isMeta === true;

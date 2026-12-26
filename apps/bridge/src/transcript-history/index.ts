@@ -4,7 +4,8 @@ import type { ActivityEntry, SessionActivity, SessionInfo } from "../../../../pa
 import { appendCodexActivity, codexCapabilityUsage } from "../sessions/scan/codex/activity";
 import { codexLogLines, codexLogPathForSession } from "../sessions/scan/codex/shared";
 import { appendClaudeActivity, claudeCapabilityUsage, claudeLogPath } from "../sessions/scan/claude";
-import { previousNativeLines } from "./native-lines";
+import { previousNativeLines, type WantedRows } from "./native-lines";
+import { claudeServiceLine } from "../sessions/support/activity-helpers";
 import { recordedFileChanges } from "./changes";
 import { recordedToolDetails } from "./tool-details";
 import { completedTurnChanges } from "./turn-changes";
@@ -32,6 +33,12 @@ function boundedEntry(entry: ActivityEntry): ActivityEntry {
   return result;
 }
 
+/**
+ * Claude Code writes pictures and copies of its requests between the replies: the last megabyte of a busy
+ * chat held two calls and no reply, so the phone showed none. A page reads on until it has a screenful.
+ */
+const CLAUDE_PAGE: WantedRows = { count: 80, matches: (line) => !claudeServiceLine(line) && line.includes('"role":"assistant"') };
+
 /** Native root-chat pages. New live entries do not move a saved older cursor. */
 export function readTranscriptHistory(input: SessionInfo, cursor?: string): SessionActivity | undefined {
   const session = localTaskTransfers().nativeSession(input);
@@ -57,9 +64,12 @@ export function readTranscriptHistory(input: SessionInfo, cursor?: string): Sess
   }
   if (!path) return undefined;
   let window;
-  try { window = previousNativeLines(path, session.sessionId, cursor); } catch { return undefined; }
+  const claude = session.agent === "claude";
+  try { window = previousNativeLines(path, session.sessionId, cursor, claude ? CLAUDE_PAGE : undefined); }
+  catch { return undefined; }
   if (!window) return undefined;
-  const lines = window.lines.map((line) => line.text);
+  const pageLines = claude ? window.lines.filter((line) => !claudeServiceLine(line.text)) : window.lines;
+  const lines = pageLines.map((line) => line.text);
   const usage = session.agent === "claude" ? claudeCapabilityUsage(session, lines) : codexCapabilityUsage(session, lines);
   const observations = new Map(usage.map((item) => [item.sourceId, item]));
   const out: ActivityEntry[] = [];
@@ -68,7 +78,7 @@ export function readTranscriptHistory(input: SessionInfo, cursor?: string): Sess
   const recorded = session.agent === "claude" ? claudeRecordedChanges(session, lines) : undefined;
   const details = recordedToolDetails(lines);
   const offsets = new Map<string, number>();
-  for (const line of window.lines) {
+  for (const line of pageLines) {
     const before = out.length;
     if (session.agent === "claude") {
       appendClaudeActivity({ out, seen, session, lines: [line.text], observations, fullText: true, recorded });

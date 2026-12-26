@@ -30,5 +30,8 @@ Codex. Source UUIDs (or a row digest for older logs) identify user/assistant
 messages independently of their position in a moving window. The shared Apple
 client walks pages until it has the current and previous user requests, and
 fetches the next older boundary immediately when navigating backward.
+Claude Code also writes pictures and copies of its requests between the replies, so
+a Claude page grows its window (up to the same 16 MiB) until it holds 80 rows of the
+agent, and skips the bookkeeping rows (`claudeServiceLine`).
 `tests/claude-history.test.ts` covers a long turn, repeated requests, stable
 page retries and live snapshot identities.

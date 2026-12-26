@@ -2,10 +2,11 @@ import { claudeMessageIdentity } from "./message-identity";
 import { claudeCompactionEcho, claudeCompactionNotice } from "../../context-usage/compactions";
 import { createClaudeUsageRecorder } from './recorded-usage';
 import { unlistedClaudeUsage } from './unlisted-usage';
+import { keptChildEntries } from './child-reading/kept-entries';
 import { readFileSync, statSync } from "node:fs";
 import type { ActivityEntry, ChildThreadInfo, SessionInfo } from "../../../../../../packages/protocol/schema";
 import { safeParse, ts } from "../../support/common";
-import { claudeHostUserRow, claudeTranscriptRecord, classifyTool, estimateTokens, pastedImageLabel, pushEntry as appendEntry, type PushEntryInput, toolDescription, toolSummary } from "../../support/activity-helpers";
+import { claudeHostUserRow, claudeServiceLine, claudeTranscriptRecord, classifyTool, estimateTokens, pastedImageLabel, pushEntry as appendEntry, type PushEntryInput, toolDescription, toolSummary } from "../../support/activity-helpers";
 import { childEntryFields } from "../../support/child-threads";
 import { diffPreviewFromInput, patchStatsByToolUse, sensitivePath, statsFromInput } from "../../support/edit-stats";
 import { redactSecrets } from "../../telemetry/command-preview";
@@ -349,7 +350,7 @@ export function claudeActivity(session: SessionInfo): ActivityEntry[] {
   const out: ActivityEntry[] = [];
   const seen = new Set<string>();
   appendClaudeActivity({ out, seen, session, lines, observations });
-  appendClaudeChildActivity(session, out, seen, observations);
+  appendClaudeChildActivity(session, out, observations);
   // V8 sort is stable: preserve transcript order when a provider stamps a
   // whole batch with the same millisecond. Source ids are not chronological.
   return out.sort((a, b) => a.createdAt - b.createdAt);
@@ -363,18 +364,29 @@ export function claudeChildActivity(session: SessionInfo): ActivityEntry[] {
   const file = claudeLogPathBySession.get(session.sessionId);
   const known = file ? claudeSummaryCache.get(file)?.observations ?? [] : [];
   const out: ActivityEntry[] = [];
-  appendClaudeChildActivity(session, out, new Set<string>(), new Map(known.map((item) => [item.sourceId, item])));
+  appendClaudeChildActivity(session, out, new Map(known.map((item) => [item.sourceId, item])));
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
 
-function appendClaudeChildActivity(session: SessionInfo, out: ActivityEntry[], seen: Set<string>,
+function appendClaudeChildActivity(session: SessionInfo, out: ActivityEntry[],
   observations: Map<string, CapabilityObservation>): void {
   const childById = new Map(session.childThreads?.map((child) => [child.threadId, child]));
+  const named = (threadId: string) => {
+    const child = childById.get(threadId);
+    return child ? JSON.stringify(childEntryFields(child)) : "";
+  };
+  const listed = new Set(out.map((entry) => entry.id));
   for (const path of claudeChildLogPathsBySession.get(session.sessionId) ?? []) {
-    const childLines = readLines(path);
-    if (!childLines) continue;
-    const inferred = claudeChildSummary(path, session.sessionId, childLines);
-    const child = childById.get(inferred.threadId) ?? inferred;
-    appendClaudeActivity({ out, seen, session, lines: childLines, observations, child });
+    const entries = keptChildEntries(path, named, () => {
+      // A blank keeps the row's place: the ids of calls without telemetry count rows.
+      const lines = readLines(path)?.map((line) => claudeServiceLine(line) ? "" : line);
+      if (!lines) return undefined;
+      const inferred = claudeChildSummary(path, session.sessionId, lines);
+      const child = childById.get(inferred.threadId) ?? inferred;
+      const own: ActivityEntry[] = [];
+      appendClaudeActivity({ out: own, seen: new Set(), session, lines, observations, child });
+      return { threadId: inferred.threadId, entries: own };
+    });
+    for (const entry of entries) if (!listed.has(entry.id)) { listed.add(entry.id); out.push(entry); }
   }
 }
