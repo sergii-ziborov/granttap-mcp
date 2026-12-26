@@ -44,6 +44,21 @@ describe("agent process sampling", () => {
     assert.equal(byAgent.codex?.processes, 1);
   });
 
+  it("knows Claude Code by its version-named executable, and the agents with their own names", () => {
+    const claude = "/Users/me/.local/share/claude/versions/2.1.357";
+    const byAgent = attributeProcesses([
+      { pid: 1, ppid: 0, cpuPercent: 30, rssBytes: 10, command: `${claude} -p --resume chat`, executable: claude },
+      { pid: 2, ppid: 1, cpuPercent: 5, rssBytes: 10, command: "/bin/zsh -c npm test" },
+      { pid: 3, cpuPercent: 1, rssBytes: 10, command: "/Users/me/.local/bin/agy --print" },
+      { pid: 4, cpuPercent: 1, rssBytes: 10, command: "/Users/me/.kimi-code/bin/kimi acp" },
+      { pid: 5, cpuPercent: 1, rssBytes: 10, command: "/Users/me/.local/bin/cursor-agent -p" },
+      { pid: 6, cpuPercent: 1, rssBytes: 10, command: "/opt/tool/versions/2.1.357" },
+    ]);
+    assert.equal(byAgent.claude?.processes, 2, "its shell counts with it");
+    assert.deepEqual(byAgent.claude?.groups?.map((group) => group.name), ["claude", "zsh"]);
+    assert.deepEqual(Object.keys(byAgent).sort(), ["antigravity", "claude", "cursor", "kimi"]);
+  });
+
   it("sums several processes and parses padded ps rows", () => {
     const summed = attributeProcesses([
       { pid: 1, cpuPercent: 10.5, rssBytes: 100, command: "/usr/local/bin/grok" },

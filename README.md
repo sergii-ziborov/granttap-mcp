@@ -102,6 +102,10 @@ Available now, with GrantTap MCP 0.8.259:
   the replies, so a phone could get a page with no reply in it. A page now reads on until it holds
   them, and finished subagents are no longer read again on every refresh.
 
+- **The computer's page names what runs.** Claude Code installed by its newest installer is counted
+  as Claude again, not shown with no running process, as are Antigravity, Kimi Code and Cursor's CLI;
+  the versions of Claude Code, Codex and Kimi Code are shown next to their Update.
+
 - **Fewer questions to the relay.** A message waiting for a busy chat is asked about every five
   minutes and before it starts, not every two seconds.
 

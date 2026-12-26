@@ -47,3 +47,23 @@ test('bundled Codex reads its own package version and retains prerelease precisi
     assert.equal(binaryVersion(join(root, 'missing-codex')), undefined);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('the native installers state the version in the folder their launcher links to', () => {
+  const root = mkdtempSync(join(tmpdir(), 'granttap-native-version-'));
+  const install = (binary: string, link: string): string => {
+    for (const path of [binary, link]) mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, binary), '#!/bin/sh\nexit 99\n'); chmodSync(join(root, binary), 0o755);
+    symlinkSync(join(root, binary), join(root, link));
+    return join(root, link);
+  };
+  try {
+    const versions = '.local/share/claude/versions';
+    const claude = install(`${versions}/bundles/2.1.357@72a7498efce8.2aadbc33/claude.app/Contents/MacOS/claude`, `${versions}/2.1.357`);
+    assert.equal(binaryVersion(claude), '2.1.357');
+    const codex = install('.codex/packages/standalone/releases/0.167.0-aarch64-apple-darwin/bin/codex', '.local/bin/codex');
+    assert.equal(binaryVersion(codex), '0.167.0');
+    assert.equal(versionFromLayout('/u/.codex/packages/standalone/releases/0.168.0-alpha.2-x86_64-unknown-linux-musl/bin/codex'), '0.168.0-alpha.2');
+    assert.equal(versionFromLayout('/u/.local/share/claude/versions/2.1.356'), '2.1.356');
+    assert.equal(versionFromLayout('/u/.local/share/claude/versions/bundles/claude'), undefined);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

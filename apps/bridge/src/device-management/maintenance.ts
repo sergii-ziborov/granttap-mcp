@@ -14,7 +14,7 @@ import { checkForRuntimeUpdate } from '../runtime-updates';
 import { holdSentence, readHoldState } from '../runtime-updates/drain/state';
 import { binaryVersion } from '../tools/version';
 import { antigravityStatus } from '../providers/antigravity/status';
-import { lastSuccessfulRecordedTurn } from '../sessions/recorded-conversations';
+import { kimiStatus } from '../providers/kimi/status';
 import { providerCommand, providerAuthentication, installedProvider, providerEnvironment } from './provider-command';
 import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
@@ -82,7 +82,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     const status = agent === 'antigravity' && command && installed
       ? await antigravityStatus(command, providerEnvironment())
       : { version: command ? binaryVersion(command) : undefined,
-        ...(agent === 'kimi' ? { lastSuccessfulTurnAt: lastSuccessfulRecordedTurn('kimi') } : {}) };
+        ...(agent === 'kimi' && command && installed ? await kimiStatus(command, providerEnvironment()) : {}) };
     return { agent, installed, ...status, authentication: await providerAuthentication(agent, command),
       loginSupported: installed, restartSupported: installed,
       updateSupported: installed && inspectTool(agent, providerEnvironment()).update != null,

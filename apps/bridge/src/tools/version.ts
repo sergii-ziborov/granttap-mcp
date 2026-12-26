@@ -17,16 +17,19 @@ const cache = new Map<string, { key: string; version?: string }>();
 
 /**
  * A version the install layout states: the native Claude installer, the Claude
- * app's copies, Cursor's installer, or a Homebrew keg or cask.
+ * app's copies, Cursor's and Codex's installers, or a Homebrew keg or cask.
  */
 export function versionFromLayout(resolvedPath: string): string | undefined {
-  const claude = /\/\.local\/share\/claude\/versions\/(\d+\.\d+\.\d+)(?:\/|$)|\/claude-code\/(\d+\.\d+\.\d+)\/claude\.app\//
+  // Since 2.1.357 the native installer links `versions/<version>` into `versions/bundles/<version>@<build>/`.
+  const claude = /\/\.local\/share\/claude\/versions\/(?:bundles\/)?(\d+\.\d+\.\d+)(?:[/@]|$)|\/claude-code\/(\d+\.\d+\.\d+)\/claude\.app\//
     .exec(resolvedPath);
   if (claude) return claude[1] ?? claude[2];
   const cursor = /\/cursor-agent\/versions\/([^/]+)\//.exec(resolvedPath);
   if (cursor) return cursor[1];
   const grok = /\/\.grok\/downloads\/grok-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)-(?:macos|linux|windows)-(?:aarch64|x86_64)(?:\.exe)?$/.exec(resolvedPath);
   if (grok) return grok[1];
+  const codex = /\/\.codex\/packages\/standalone\/releases\/(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[0-9A-Za-z.]*)?)-(?:aarch64|x86_64)-/.exec(resolvedPath);
+  if (codex) return codex[1];
   const brew = /\/(?:Cellar|Caskroom)\/[^/]+\/([^/]+)\//.exec(resolvedPath);
   return brew?.[1];
 }

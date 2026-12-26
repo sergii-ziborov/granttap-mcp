@@ -23,6 +23,7 @@ Coding agents treats `kimi` like the other CLIs (`device-management/`). Install 
 script (`https://code.kimi.com/kimi-code/install.sh`, PowerShell `install.ps1`) into
 `~/.kimi-code/bin`. Sign in runs `kimi login`, Kimi's device login: the phone opens the page on
 `kimi.com`/`kimi.ai` with its code, and the computer finishes once the person approves it there.
+Its version is what `kimi --version` answers, asked once until the binary changes.
 Sign-in status reads only whether `credentials/kimi-code.json` holds a token and is not revoked; a key in
 `config.toml` or a keyring token reads as unknown. Update runs `kimi upgrade -y`, or npm / Homebrew for
 those installs. Models are the aliases from `kimi provider list --json`; its providers part, which can

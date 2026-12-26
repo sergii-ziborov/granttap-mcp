@@ -8,9 +8,13 @@ const INTERPRETERS = /^(node|bun|deno|python3?|npx)$/;
 const AGENT_EXECUTABLES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["claude", ["claude"]],
   ["codex", ["codex"]],
-  ["cursor", ["cursor"]],
+  ["cursor", ["cursor", "cursor-agent"]],
   ["grok", ["grok"]],
+  ["antigravity", ["agy"]],
+  ["kimi", ["kimi"]],
 ];
+/** Claude Code's native installer names the executable after its version: `claude/versions/2.1.357`. */
+const CLAUDE_VERSION = /[\\/]claude[\\/]versions[\\/]v?\d+\.\d+\.\d+[^\\/]*$/;
 
 /** The executable path of a row: stated, else the command line's first word. */
 export function executableOf(row: Pick<ProcessRow, "command" | "executable">): string {
@@ -25,6 +29,7 @@ function leafOf(path: string): string {
 export function processGroupName(row: Pick<ProcessRow, "command" | "executable"> | string): string {
   const executable = typeof row === "string" ? row : executableOf(row);
   // npm retitles itself "npm run test:coverage"; the kind of process is npm.
+  if (CLAUDE_VERSION.test(executable)) return "claude";
   const leaf = leafOf(executable).replace(/^-/, "").split(/\s+/)[0] ?? "";
   return (leaf || "process").slice(0, 64);
 }
@@ -56,6 +61,7 @@ function agentForRow(row: Pick<ProcessRow, "command" | "executable">): string | 
   const executable = executableOf(row);
   const leaf = leafOf(executable).toLowerCase().replace(/\.exe$/, "");
   if (!leaf || isDesktopAppHelper(executable) || isDesktopAppHelper(row.command)) return undefined;
+  if (CLAUDE_VERSION.test(executable)) return "claude";
   for (const [agent, executables] of AGENT_EXECUTABLES) {
     if (executables.includes(leaf)) return agent;
   }
