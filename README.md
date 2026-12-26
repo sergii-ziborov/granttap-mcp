@@ -114,6 +114,9 @@ Available now, with GrantTap MCP 0.8.258:
   it is sent again when it was lost. This computer also stops resending Project maps that did
   not change.
 
+- **Waiting messages no longer load the relay.** A message that waits for a busy chat was looked up on
+  the relay every two seconds. Now it is looked up when it is about to start and otherwise every five minutes.
+
 - **Your own relay.** `granttap relay set wss://your-relay` connects this computer through a
   relay you run yourself, and `granttap relay default` goes back. The relay's
   [self-hosting guide](https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost)
