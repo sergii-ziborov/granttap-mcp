@@ -44,6 +44,19 @@ setTimeout(()=>console.log(JSON.stringify({type:'result',is_error:false,result:'
   assert.equal(running?.session.state,'working','an open chat follows the same rule');
   assert.notEqual(running?.revision,before,'an open chat republishes when its run starts');
 
+  // The turn answers and leaves a command in the background: the process lives on, the agent does not work.
+  const block=(type:string,at:number,content:unknown[],stop?:string)=>JSON.stringify({type,sessionId:'building-chat',
+    timestamp:new Date(at).toISOString(),message:{role:type,stop_reason:stop,content}})+'\n';
+  writeFileSync(file,row('user',now-3_000)
+    +block('assistant',now-2_500,[{type:'tool_use',id:'synthetic-wait',name:'Bash',input:{run_in_background:true,timeout:7_200_000}}],'tool_use')
+    +block('user',now-2_000,[{type:'tool_result',tool_use_id:'synthetic-wait',content:'Command running in background with ID: synthetic1'}])
+    +row('assistant',now-1_000,'end_turn'));
+  const answered=observeSessionExecution(building)?.session;
+  assert.equal(answered?.state,'idle','an answered chat is not Working while only its background work runs');
+  assert.equal(answered?.backgroundTasks,1);
+  assert.equal(state(refreshObservedCatalog(status),'building-chat'),'idle');
+  writeFileSync(file,row('user',quiet-60_000)+row('assistant',quiet,'tool_use'));
+
   for(const result of await Promise.all(runs))assert.equal(result.ok,true);
   const after=refreshObservedCatalog(status);
   assert.equal(state(after,'building-chat'),'idle','the transcript decides again once the run has ended');

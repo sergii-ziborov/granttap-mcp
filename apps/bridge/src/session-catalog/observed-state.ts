@@ -39,10 +39,13 @@ export function observeSessionExecution(input:SessionInfo):SessionObservation|un
 /**
  * A headless run this runtime started is still executing, however long its
  * current tool call keeps the transcript quiet. Only Idle is corrected:
- * Waiting and the provider's own Working stay as observed.
+ * Waiting and the provider's own Working stay as observed. A turn that ended and
+ * left background work keeps the process alive too, but its agent has answered:
+ * the chat stays Idle with `backgroundTasks`. Until 0.8.259 it read as Working,
+ * for up to two hours after the answer.
  */
 function ownedRun(session:SessionInfo,nativeId:string):SessionInfo {
-  if(session.state!=='idle')return session;
+  if(session.state!=='idle'||session.backgroundTasks)return session;
   return isDeliveryInFlight(session.sessionId)||isDeliveryInFlight(nativeId)?{...session,state:'working'}:session;
 }
 
