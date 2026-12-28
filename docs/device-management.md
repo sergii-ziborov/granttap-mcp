@@ -7,7 +7,11 @@ MCP cannot execute remote commands; install and pair MCP on that computer first.
 Status reports the version of the running package, its process epoch, the
 selected installed version, disposable cache sizes and native CLI sign-in
 status. Credential presence/status is separate from a successful agent turn.
-The phone never marks a restart complete until it observes a new process epoch.
+The first reply gives the running MCP version and local installation details while
+sign-in, storage and update checks continue. Sign-in can show as unknown until the
+checks finish. The phone confirms a restart only when it sees a new process epoch.
+If the connection drops, the relay can keep each encrypted status reply for up to
+one minute for the requesting phone. This retry applies only to status readings.
 
 Explicit update uses the existing verified npm installer and rollback selection.
 It can be requested with automatic updates off without changing that preference.

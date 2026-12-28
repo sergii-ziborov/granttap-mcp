@@ -6,7 +6,7 @@ import { observedComputerId } from '../mesh/identity/computer';
 import { clearComputerCache } from './cache';
 import { providerLogins } from './login';
 export { providerLogins } from './login';
-import { installProvider, managementSnapshot, maintenanceIdle, prepareRestart, restartProvider, restartRuntime, runtimeRoot,
+import { initialStatus, installProvider, managementSnapshot, maintenanceIdle, prepareRestart, restartProvider, restartRuntime, runtimeRoot,
   updateRuntime, updateProvider } from './maintenance';
 import { isPhoneAction, planPhoneChange } from '../paired-phones';
 import { scanWorkstation, setWorkstationSettings } from '../workstation';
@@ -20,35 +20,70 @@ const requests = new Map<string, Entry>();
 let mutating = false;
 export function deviceManagementWorkActive(): boolean { return [...requests.values()].some(entry => entry.pending != null); }
 
+function statusTrace(request: DeviceManagementRequest, started: number, event: string): void {
+  if (request.action === 'status' && process.env.GRANTTAP_STATUS_DIAGNOSTICS === '1') {
+    console.error(`[monitor] device status ${event} in ${Date.now() - started} ms`);
+  }
+}
+
 export async function handleDeviceManagement(client: RelayClient, request: DeviceManagementRequest,
   peer: string | undefined): Promise<boolean> {
-  if (!peer) return false;
-  if (!Number.isFinite(request.createdAt) || Math.abs(Date.now() - request.createdAt) > 120_000) return false;
+  const started = Date.now();
+  const reject = (reason: string) => { statusTrace(request, started, reason); return false; };
+  if (!peer) return reject('missing peer');
+  if (!Number.isFinite(request.createdAt) || Math.abs(started - request.createdAt) > 120_000) return reject('expired');
   const machine = loadConfig(machineConfigPath());
   if (machine.role !== 'machine' || machine.room !== client.room
-    || (machine.peerPublicKey !== peer && !machine.extraPeerPublicKeys?.includes(peer))) return false;
+    || (machine.peerPublicKey !== peer && !machine.extraPeerPublicKeys?.includes(peer))) return reject('unpaired');
   const computerId = observedComputerId();
-  if (request.computerId != null && request.computerId !== computerId) return false;
-  // Sign-in material is deliberately non-durable and addressed only to the requesting paired controller.
-  const send: Send = value => client.sendToPeer(value, peer, { reliable: false, urgent: true, ttlMs: 60_000 });
+  if (request.computerId != null && request.computerId !== computerId) return reject('wrong computer');
+  // Only encrypted read snapshots may wait for this phone to reconnect. Never retain a sign-in or mutation.
+  const send: Send = async value => {
+    const reliable = value.action === 'status' && !!value.snapshot && !value.login;
+    try {
+      await client.sendToPeer(value, peer, { reliable, urgent: true, ttlMs: 60_000 });
+      if (value.action === 'status') statusTrace(request, started, value.phase + ' written');
+    } catch (error) {
+      statusTrace(request, started, 'write interrupted');
+      throw error;
+    }
+  };
   const key = client.room + ':' + peer + ':' + request.requestId;
   const fingerprint = createHash('sha256').update(JSON.stringify(request)).digest('hex');
   for (const [k, value] of requests) if (Date.now() - value.at > value.ttl && !value.pending) requests.delete(k);
   const previous = requests.get(key);
   if (previous) {
-    if (previous.fingerprint !== fingerprint) return false;
-    if (previous.pending) await previous.pending;
+    if (previous.fingerprint !== fingerprint) return reject('reused id');
+    if (previous.pending && (request.action !== 'status' || !previous.result)) await previous.pending;
     if (previous.result) await send(previous.result);
     return true;
   }
-  if (requests.size >= 128) return false;
+  if (requests.size >= 128) return reject('busy');
   if (request.action === 'status' && request.operationId) {
     const old = requests.get(client.room + ':' + peer + ':' + request.operationId)?.result;
     if (old && old.action !== 'status' && !old.action.startsWith('provider-login')) await send(old);
   }
   const entry: Entry = { fingerprint, at: Date.now(), ttl: request.action === 'status' ? 60_000 : 15 * 60_000 };
   requests.set(key, entry);
-  const report: Send = async result => { entry.result = result; await send(result); };
+  const report: Send = async result => {
+    entry.result = result;
+    // Keep a completed reading available for retries even if this socket closed during the probes.
+    if (result.action === 'status' && result.phase === 'completed') await send(result).catch(() => {});
+    else await send(result);
+  };
+  if (request.action === 'status') {
+    statusTrace(request, started, 'accepted');
+    try {
+      entry.pending = report({ type: 'device.manage.result', requestId: request.requestId, computerId,
+        action: request.action, agent: request.agent, phase: 'running', message: 'Reading this computer…',
+        createdAt: Date.now(), snapshot: initialStatus() });
+      // The incoming request can be acknowledged as soon as the first answer is on its way.
+      await entry.pending;
+    } catch {
+      requests.delete(key);
+      return reject('first answer unavailable');
+    }
+  }
   entry.pending = execute(request, { room: client.room, peer }, computerId, report)
     .catch(async () => { /* disconnected phones recover with a new status request */ })
     .finally(() => { entry.pending = undefined; });
@@ -70,8 +105,8 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
   if (exclusive) mutating = true;
   try {
     if (request.action.startsWith('provider-login')) { await signIn(request, scope, send, result); return; }
-    await send(result('running', request.action === 'status' ? 'Reading this computer…' : 'Working on this computer…'));
     if (request.action === 'status') providerLogins.replay(scope);
+    else await send(result('running', 'Working on this computer…'));
     let message = 'Computer status refreshed.';
     let removedPhoneIds: string[] | undefined;
     if (isPhoneAction(request.action)) {

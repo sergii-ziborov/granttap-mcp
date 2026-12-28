@@ -8,12 +8,13 @@ import { WebSocketServer } from "ws";
 import { generateKeyPair, open } from "../../../../../packages/core/crypto";
 import { RelayClient } from "../../../../../packages/core/relay-client";
 import { directLane } from "../../../../../packages/core/outbound-scheduler";
+import { MAX_CHECKED_CHATS } from "../../../../../packages/protocol/schema";
 import type { ChatsReadResult, ComputerCheckResult, Payload } from "../../../../../packages/protocol/schema";
 import { saveRuntimeConfig } from "../../config";
 import { handleMonitorMessage } from "../../monitor/handlers/inbound";
-import { rememberPublishedCatalog } from "../../session-catalog";
+import { publishedCatalog, rememberPublishedCatalog } from "../../session-catalog";
 import { scanSessions } from "../../sessions";
-import { openChats } from "..";
+import { checkResult, openChats } from "..";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -99,6 +100,53 @@ test("one check lists the live chats, and one read returns only those that chang
   const again = await mac.ask<ComputerCheckResult>({ type: "computer.check", requestId: id(4), createdAt: 3 });
   assert.equal(again.chats!.find(chat => chat.sessionId === "second-chat")!.state, "idle", "a finished turn is seen at once");
 });
+
+test("a busy computer checks the working chat first and answers from the catalog when time runs out",
+  { timeout: 20_000 }, async t => {
+    const mac = await computer(t);
+    const catalog = publishedCatalog(mac.client)!;
+    const first = catalog.sessions.find(chat => chat.sessionId === "first-chat")!;
+    const second = catalog.sessions.find(chat => chat.sessionId === "second-chat")!;
+    const idle = { ...first, state: "idle" as const, tokensSession: 42, contextTokensUsed: 21 };
+    const working = { ...second, state: "working" as const };
+    const status = { ...catalog, sessions: [idle, working] };
+    mac.say("second-chat", "assistant", "Done");
+
+    let elapsed = 0;
+    const pending = checkResult(id(5), status, () => elapsed);
+    // The first chat finishes. Other work holds the event loop before the next chat can be read.
+    setImmediate(() => { elapsed = 2_000; });
+    const result = await pending;
+    const checked = result.chats!.find(chat => chat.sessionId === second.sessionId)!;
+    assert.equal(checked.state, "idle");
+    assert.ok(checked.revision);
+    const fallback = result.chats!.find(chat => chat.sessionId === first.sessionId);
+    assert.deepEqual(fallback, { sessionId: first.sessionId, agent: first.agent, state: "idle",
+      tokensSession: 42, contextTokensUsed: 21, lastActivityAt: first.lastActivityAt });
+    assert.deepEqual(status.sessions.map(row => row.sessionId), ["first-chat", "second-chat"]);
+    const next = await checkResult(id(6), status, () => elapsed);
+    assert.ok(next.chats!.every(row => row.revision), "a later check observes every chat when time permits");
+  });
+
+test("a check delayed before the first read keeps the most recent active chats within the wire limit",
+  { timeout: 20_000 }, async t => {
+    const mac = await computer(t);
+    assert.equal((await checkResult(id(7), undefined)).chats, undefined, "no catalog is different from an empty list");
+    const catalog = publishedCatalog(mac.client)!;
+    const [first, second] = catalog.sessions;
+    const idle = Array.from({ length: MAX_CHECKED_CHATS }, (_, n) => ({
+      ...first!, state: "idle" as const, sessionId: `idle-${n}`, lastActivityAt: n,
+    }));
+    const working = { ...second!, state: "working" as const, lastActivityAt: 1 };
+    let elapsed = 0;
+    setImmediate(() => { elapsed = 2_000; });
+    const result = await checkResult(id(8), { ...catalog, sessions: [...idle, working] }, () => elapsed);
+    assert.equal(result.chats!.length, MAX_CHECKED_CHATS);
+    assert.equal(result.chats![0]!.sessionId, working.sessionId);
+    assert.equal(result.chats![0]!.revision, undefined);
+    assert.equal(result.chats![1]!.sessionId, `idle-${MAX_CHECKED_CHATS - 1}`);
+    assert.equal(result.chats!.at(-1)!.sessionId, "idle-1");
+  });
 
 test("a chat on the screen is pinned while it is asked for, and only its opening asks for a new list",
   { timeout: 20_000 }, async t => {

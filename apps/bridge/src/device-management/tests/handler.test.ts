@@ -40,7 +40,8 @@ test('only the paired controller on the concrete computer route can manage it; r
       'the phone is told why a newer runtime waits');
     assert.equal(sent.at(-1).value.snapshot.runtimeVersion,
       JSON.parse(readFileSync(new URL('../../../../../package.json', import.meta.url), 'utf8')).version);
-    assert.equal(sent.every(x => x.peer === 'phone' && x.options.reliable === false && x.options.urgent === true && x.options.ttlMs === 60_000), true);
+    assert.equal(sent.every(x => x.peer === 'phone' && x.options.urgent === true && x.options.ttlMs === 60_000), true);
+    assert.equal(sent.every(x => x.options.reliable === true), true, 'both status snapshots survive a phone reconnect');
     const count = sent.length;
     assert.equal(await handleDeviceManagement(client, request, 'phone'), true);
     assert.equal(sent.length, count + 1, 'A retry returns the saved result rather than repeating the command');
@@ -67,7 +68,9 @@ test('a disconnected phone recovers the original provider update result privatel
   writeFileSync(join(directory, 'machine.json'), JSON.stringify({ room: 'update-room', role: 'machine',
     peerPublicKey: 'owner', extraPeerPublicKeys: ['other-controller'] }));
   const sent: any[] = [];
-  const client = { room: 'update-room', sendToPeer: async (value: any, peer: string) => { sent.push({ value, peer }); } } as any;
+  const client = { room: 'update-room', sendToPeer: async (value: any, peer: string, options: any) => {
+    sent.push({ value, peer, options });
+  } } as any;
   const request: DeviceManagementRequest = { type: 'device.manage', requestId: 'owned-update', computerId: 'update-mac',
     action: 'provider-update', agent: 'grok', createdAt: Date.now() };
   const wait = async (id: string) => {
@@ -88,6 +91,7 @@ test('a disconnected phone recovers the original provider update result privatel
     const status: DeviceManagementRequest = { ...request, requestId: 'recover-status', action: 'status', agent: undefined, operationId: request.requestId };
     await handleDeviceManagement(client, status, 'owner'); await wait(status.requestId);
     assert(sent.some(x => x.value.requestId === request.requestId && x.value.phase === 'completed'));
+    assert(sent.every(x => x.options.reliable === (x.value.action === 'status')), 'recovered updates stay ephemeral');
     assert.equal(readFileSync(counter, 'utf8'), '1', 'status and repeated taps cannot rerun an update');
     sent.length = 0;
     await handleDeviceManagement(client, { ...status, requestId: 'other-status' }, 'other-controller'); await wait('other-status');

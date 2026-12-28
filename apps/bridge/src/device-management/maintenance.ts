@@ -31,6 +31,9 @@ import { workstationSnapshot } from '../workstation';
 
 export const runtimeRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const runtimeEpoch = randomUUID();
+// The phone keeps the latest observedAt. A progress reply must never displace a full
+// reading from this process, including a sign-in confirmed since the last refresh.
+const runtimeStartedAt = Date.now();
 const agents: CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity', 'kimi'];
 /** Agents a phone before build 395 accepts in `providers`; the rest go in `moreProviders`. */
 const FIRST_PROVIDERS: readonly CodingAgent[] = ['grok', 'claude', 'codex', 'cursor', 'antigravity'];
@@ -72,11 +75,34 @@ async function availableRuntimeVersion(): Promise<string | undefined> {
   return version && newerVersion(version, runtimeVersion(runtimeRoot)) ? version : undefined;
 }
 
+function runtimeStatus(observedAt: number) {
+  const directory = join(configDir(), 'runtime-updates');
+  const selected = readState(directory);
+  const hold = readHoldState(directory);
+  return { computerId: observedComputerId(), computerName: hostname(), observedAt,
+    runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
+    ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
+    automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
+    runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported() };
+}
+
+/** Answer from local installation facts before starting CLI, network or disk usage checks. */
+export function initialStatus(): DeviceManagementSnapshot {
+  const providers = agents.map(agent => {
+    const command = providerCommand(agent);
+    const installed = installedProvider(command);
+    return { agent, installed, version: command ? binaryVersion(command) : undefined,
+      authentication: installed ? 'unknown' as const : 'not-installed' as const,
+      loginSupported: installed, restartSupported: installed, activeRequests: ownedProviderProcesses(command).length };
+  });
+  return { ...runtimeStatus(runtimeStartedAt), cache: [], cacheMeasured: false,
+    providers: providers.filter(item => FIRST_PROVIDERS.includes(item.agent)),
+    moreProviders: providers.filter(item => !FIRST_PROVIDERS.includes(item.agent)) };
+}
+
 /** `requester` is the phone asking; the phones it is shown mark it as "this phone". */
 export async function managementSnapshot(requester?: string, options: { refreshCache?: boolean } = {}): Promise<DeviceManagementSnapshot> {
   const observedAt = Date.now();
-  const directory = join(configDir(), 'runtime-updates');
-  const selected = readState(directory);
   const pendingProviders = Promise.all(agents.map(async agent => {
     const command = providerCommand(agent), installed = installedProvider(command);
     const status = agent === 'antigravity' && command && installed
@@ -93,16 +119,10 @@ export async function managementSnapshot(requester?: string, options: { refreshC
     pendingProviders, availableRuntimeVersion(), computerCacheStatus(runtimeRoot, configDir(), options.refreshCache), readWorkstation(),
     agentAccountStates({ activeRuns: ownedAccountProcesses }),
   ]);
-  const hold = readHoldState(directory);
   const podEngines = podEngineChoices();
   const providers = allProviders.filter(item => FIRST_PROVIDERS.includes(item.agent));
   const moreProviders = allProviders.filter(item => !FIRST_PROVIDERS.includes(item.agent));
-  return { computerId: observedComputerId(), computerName: hostname(), observedAt,
-    runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
-    availableRuntimeVersion: available,
-    ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
-    automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
-    runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported(),
+  return { ...runtimeStatus(observedAt), availableRuntimeVersion: available,
     ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
