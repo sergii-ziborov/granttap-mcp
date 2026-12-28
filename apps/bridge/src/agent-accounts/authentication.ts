@@ -3,7 +3,7 @@ import { providerEnvironment, reportedAuthentication } from "../device-managemen
 import { resolveClaudeBinary } from "../providers/claude-bin";
 import { claudeAccountEnvironment } from "./chats";
 import { engineBinary } from "../agent-pods/engine";
-import { podAuthentication } from "../agent-pods/invocation";
+import { podAuthentication, podSignInOnComputer } from "../agent-pods/invocation";
 import { podStatus } from "../agent-pods/lifecycle";
 import type { AgentAccount } from "./registry";
 
@@ -15,9 +15,12 @@ type Entry = { value: AgentAccountAuthentication; at: number; pending?: Promise<
 /** `claude auth status --json` with the account's folder; 8 seconds at most, and unknown when it cannot tell. */
 async function read(account: AgentAccount): Promise<AgentAccountAuthentication> {
   if (account.pod) {
-    // A pod's sign-in is in its own Claude Code; until the pod runs, nobody can tell.
-    const binary = engineBinary(account.pod.engine);
     const pod = { ...account, pod: account.pod };
+    // Kimi Code's sign-in is a file in the account's folder, read here; the others' are asked of the pod's agent,
+    // and until the pod runs nobody can tell.
+    const here = podSignInOnComputer(pod);
+    if (here) return here;
+    const binary = engineBinary(account.pod.engine);
     return binary && podStatus(pod).phase === "ready" ? podAuthentication(binary, pod, providerEnvironment()) : "unknown";
   }
   const reported = await reportedAuthentication("claude", resolveClaudeBinary().path,

@@ -2,39 +2,58 @@ import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  AgentAccountId, AgentAccountLabel, AgentPodEngine, AgentPodFolder, MAX_AGENT_ACCOUNTS, MAX_POD_FOLDERS,
+  AgentAccountAgent, AgentAccountId, AgentAccountLabel, AgentPodEngine, AgentPodFolder, MAX_AGENT_ACCOUNTS, MAX_POD_FOLDERS,
 } from "../../../../packages/protocol/schema";
 import { configDir } from "../config/runtime/paths";
 import { writePrivateFile } from "../config/access/write-private";
 
 /** An account's pod: the engine its container runs on and the project folders it sees (`../agent-pods`). */
 export type AccountPod = { engine: AgentPodEngine; folders: string[] };
-/** An extra Claude Code sign-in, kept in its own config folder (`accountFolder`); with `pod`, run in a container. */
-export type AgentAccount = { id: string; agent: "claude"; label: string; createdAt: number; pod?: AccountPod };
+/**
+ * An extra agent sign-in, kept in its own folder (`accountFolder`); with `pod`, run in a container. Claude Code
+ * accounts may run on the computer or in a pod; Kimi Code and Google Antigravity ones only in a pod.
+ */
+export type AgentAccount = { id: string; agent: AgentAccountAgent; label: string; createdAt: number; pod?: AccountPod };
+
+/** What the phone and messages call each agent. */
+export const AGENT_NAMES: Record<AgentAccountAgent, string> = {
+  claude: "Claude Code", kimi: "Kimi Code", antigravity: "Google Antigravity",
+};
+/** "Claude Code · Work", "Kimi Code · Home": how the phone and every message name an account. */
+export const accountName = (account: Pick<AgentAccount, "agent" | "label">): string =>
+  `${AGENT_NAMES[account.agent]} · ${account.label}`;
+/** The account's folder is the agent's own folder name with `-<id>`: Claude Code's, Kimi Code's, agy's `.gemini`. */
+const FOLDER_NAMES: Record<AgentAccountAgent, string> = { claude: ".claude", kimi: ".kimi-code", antigravity: ".gemini" };
 
 export class AgentAccountRefused extends Error {}
 
 export const registryPath = (): string => join(configDir(), "agent-accounts.json");
 
-/** `~/.claude-<id>` (on Windows `%USERPROFILE%\.claude-<id>`): Claude Code runs there with `CLAUDE_CONFIG_DIR`. */
-export function accountFolder(id: string): string {
-  return join(homedir(), `.claude-${id}`);
+/**
+ * `~/.claude-<id>` (on Windows `%USERPROFILE%\.claude-<id>`): Claude Code runs there with `CLAUDE_CONFIG_DIR`.
+ * A Kimi Code pod keeps `~/.kimi-code-<id>` (`KIMI_CODE_HOME`), an Antigravity pod `~/.gemini-<id>`.
+ */
+export function accountFolder(id: string, agent: AgentAccountAgent = "claude"): string {
+  return join(homedir(), `${FOLDER_NAMES[agent]}-${id}`);
 }
 
 /** The folder as the person would type it, for messages. */
-export function displayFolder(id: string): string {
-  return process.platform === "win32" ? `%USERPROFILE%\\.claude-${id}` : `~/.claude-${id}`;
+export function displayFolder(id: string, agent: AgentAccountAgent = "claude"): string {
+  return process.platform === "win32" ? `%USERPROFILE%\\${FOLDER_NAMES[agent]}-${id}` : `~/${FOLDER_NAMES[agent]}-${id}`;
 }
 
 let cached: { path: string; stamp: string; accounts: AgentAccount[] } | undefined;
 
 function readable(value: unknown): AgentAccount | undefined {
   const row = value as Partial<AgentAccount> | null;
-  if (!row || typeof row !== "object" || row.agent !== "claude") return undefined;
+  const agent = AgentAccountAgent.safeParse(row?.agent);
+  if (!row || typeof row !== "object" || !agent.success) return undefined;
   const id = AgentAccountId.safeParse(row.id), label = AgentAccountLabel.safeParse(row.label);
   if (!id.success || !label.success || typeof row.createdAt !== "number" || !Number.isFinite(row.createdAt)) return undefined;
   const pod = readablePod(row.pod);
-  return { id: id.data, agent: "claude", label: label.data, createdAt: row.createdAt, ...(pod ? { pod } : {}) };
+  // Only Claude Code runs on the computer itself in an account; the others exist only as a pod.
+  if (agent.data !== "claude" && !pod) return undefined;
+  return { id: id.data, agent: agent.data, label: label.data, createdAt: row.createdAt, ...(pod ? { pod } : {}) };
 }
 
 function readablePod(value: unknown): AccountPod | undefined {
@@ -94,18 +113,26 @@ export function accountSlug(label: string, taken: ReadonlySet<string>): string {
   }
 }
 
-/** Records a new account and makes its folder; a folder kept from an earlier account of that id is used again. */
-export function addAgentAccount(label: string, now = Date.now(), pod?: AccountPod):
+/**
+ * Records a new account and makes its folder; a folder kept from an earlier account of that id is used again.
+ * A Kimi Code or Antigravity account needs its pod: it never runs on the computer itself.
+ */
+export function addAgentAccount(label: string, now = Date.now(), pod?: AccountPod, agent: AgentAccountAgent = "claude"):
   { account: AgentAccount; folderExisted: boolean } {
+  if (agent !== "claude" && !pod) {
+    throw new AgentAccountRefused(`${AGENT_NAMES[agent]} accounts run in a pod. Add one as an agent in a pod.`);
+  }
   const parsed = AgentAccountLabel.safeParse(label);
   if (!parsed.success) throw new AgentAccountRefused("Name the account with 1 to 40 characters.");
   const accounts = listAgentAccounts();
   if (accounts.length >= MAX_AGENT_ACCOUNTS) {
-    throw new AgentAccountRefused(`This computer already has ${MAX_AGENT_ACCOUNTS} Claude Code accounts. Remove one first.`);
+    // The limit counts every agent's accounts; a computer with Claude Code accounts only reads as before.
+    const only = accounts.every((item) => item.agent === accounts[0]!.agent) ? `${AGENT_NAMES[accounts[0]!.agent]} ` : "";
+    throw new AgentAccountRefused(`This computer already has ${MAX_AGENT_ACCOUNTS} ${only}accounts. Remove one first.`);
   }
   const account: AgentAccount = { id: accountSlug(parsed.data, new Set(accounts.map((item) => item.id))),
-    agent: "claude", label: parsed.data, createdAt: now, ...(pod ? { pod } : {}) };
-  const folder = accountFolder(account.id);
+    agent, label: parsed.data, createdAt: now, ...(pod ? { pod } : {}) };
+  const folder = accountFolder(account.id, agent);
   let folderExisted = true;
   try { statSync(folder); } catch { folderExisted = false; }
   mkdirSync(folder, { recursive: true, mode: 0o700 });

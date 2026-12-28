@@ -20,7 +20,7 @@ import { computerCacheStatus } from './cache';
 import { providerLogins } from './login';
 import { ownedAccountProcesses, ownedProviderProcesses } from '../reply/process';
 import { agentAccountStates } from '../agent-accounts';
-import { podEngineChoices } from '../agent-pods';
+import { POD_AGENTS, podEngineChoices } from '../agent-pods';
 import { prepareRuntimeRestart, stopOwnedChildren } from './runtime-restart';
 import { approvalsStatus } from '../approvals/state';
 import { inspectTool, updateTool } from '../tools/updater';
@@ -123,7 +123,7 @@ export async function managementSnapshot(requester?: string, options: { refreshC
   const providers = allProviders.filter(item => FIRST_PROVIDERS.includes(item.agent));
   const moreProviders = allProviders.filter(item => !FIRST_PROVIDERS.includes(item.agent));
   return { ...runtimeStatus(observedAt), availableRuntimeVersion: available,
-    ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? ['claude'] : [],
+    ...cache, providers, moreProviders, accounts, podEngines, podAgents: podEngines.length ? [...POD_AGENTS] : [],
     ...(requester ? { phones: readPhones(requester) } : {}),
     ...workstation };
 }

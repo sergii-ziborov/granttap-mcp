@@ -83,7 +83,8 @@ test('a new Claude task from the phone starts in the account New Task chose, and
     rmSync(root, { recursive: true, force: true });
   });
   writeFileSync(join(root, 'agent-accounts.json'), JSON.stringify({ version: 1,
-    accounts: [{ id: 'work', agent: 'claude', label: 'Work', createdAt: 1 }] }));
+    accounts: [{ id: 'work', agent: 'claude', label: 'Work', createdAt: 1 },
+      { id: 'moon', agent: 'kimi', label: 'Moon', createdAt: 2, pod: { engine: 'podman', folders: [root] } }] }));
   const said: string[] = [];
   const client = { room: 'fixture-room', isConnected: true, setSessionKey: () => {}, sendSession: async () => {},
     send: async (payload: { text?: string }) => { if (payload.text) said.push(payload.text); } };
@@ -94,4 +95,7 @@ test('a new Claude task from the phone starts in the account New Task chose, and
   assert.equal(readFileSync(seen, 'utf8'), 'default', 'without an account the chat starts in the default one');
   assert.equal(await handleUserMessage(client as never, { ...task, messageId: 'in-gone', account: 'gone' }), 'rejected');
   assert.match(said.at(-1) ?? '', /This Claude Code account is no longer on this computer/);
+  assert.equal(await handleUserMessage(client as never, { ...task, messageId: 'in-moon', account: 'moon' }), 'rejected',
+    'a Kimi Code account never starts a Claude Code chat');
+  assert.match(said.at(-1) ?? '', /Moon is a Kimi Code account\. Choose it under Kimi Code in New Task\./);
 });

@@ -14,9 +14,9 @@ import { launchProvider } from "../prelaunch/provider";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
-import { claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
+import { accountName, claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
 import { toolOf } from "../../tools/launch";
-import { podClaudeArgs, podInvocation, readyPod, type PodInvocation } from "../../agent-pods";
+import { podInvocation, podRunArgs, readyPod, type PodInvocation } from "../../agent-pods";
 function projectEnvForCwd(cwd?: string): NodeJS.ProcessEnv {
   if (!cwd) return {};
   try {
@@ -162,13 +162,20 @@ type Watched = {
 };
 
 /**
- * Where a run's sign-in outcome is noted: the provider's default sign-in. A run in an extra Claude Code account
- * says nothing about it; that account's own status is read from Claude Code.
+ * Where a run's sign-in outcome is noted: the provider's default sign-in. A run in an extra account says nothing
+ * about it; that account's own status is read from its agent.
  */
 const signInsOf = (watched: Watched) => watched.account ? { refused() {}, accepted() {} } : providerSignIns;
-/** A sign-in refusal of an extra account's run names that account, so the person signs in the right one. */
-const signInWords = (error: string, { account }: Watched) => account && isSignInFailure(error)
-  ? error.replaceAll('Claude Code', `Claude Code · ${account.label}`) : error;
+/**
+ * A sign-in refusal of an extra account's run names that account, so the person signs in the right one, and
+ * says where: Sign in, from the phone, for every account (an Antigravity pod has no agy to open on the computer).
+ */
+const signInWords = (error: string, { account }: Watched) => {
+  if (!account || !isSignInFailure(error)) return error;
+  const name = accountName(account);
+  return `Sign-in required for ${name}. Tap Sign in in this chat, or open Devices, choose this computer, then Sign in `
+    + `for ${name}. This message has not been submitted to the agent.`;
+};
 
 export async function runProcess(
   command: string,
@@ -181,7 +188,7 @@ export async function runProcess(
   admission?: ProviderAdmission,
   /** A chat's run, written to files in its own folder so a newer monitor can take it over (`../survival`). */
   survive?: { parser: RunParser },
-  /** The extra Claude Code account the chat belongs to (`../../agent-accounts`); none for the default one. */
+  /** The extra account the chat belongs to (`../../agent-accounts`); none for the default sign-in. */
   account?: AgentAccount,
 ): Promise<ReplyResult> {
   // A delivery is itself a prompt submission; the prompt hook must not
@@ -189,12 +196,12 @@ export async function runProcess(
   const env = providerProcessEnvironment(cwd, account);
   let inPod: PodInvocation | undefined;
   if (account?.pod) {
-    // The account's Claude Code runs in its pod (`../../agent-pods`), started first when it is not running.
+    // The account's agent runs in its pod (`../../agent-pods`), started first when it is not running.
     try {
       const pod = { ...account, pod: account.pod };
-      inPod = podInvocation(await readyPod(pod), pod, podClaudeArgs(args), { cwd, env,
+      inPod = podInvocation(await readyPod(pod), pod, podRunArgs(pod, args), { cwd, env,
         passEnv: Object.keys(projectEnvForCwd(cwd)) });
-    } catch (error) { return { ok: false, error: (error as Error).message.slice(0, 1_000) }; }
+    } catch (error) { return { ok: false, error: (error as Error).message.slice(0, 1_000), refused: true }; }
   }
   try {
     const { result } = await launchProvider<ReplyResult>({ command: inPod?.command ?? command, args: inPod?.args ?? args,

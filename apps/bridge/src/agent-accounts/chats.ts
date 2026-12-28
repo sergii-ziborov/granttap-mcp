@@ -6,9 +6,12 @@ import { accountFolder, agentAccount, listAgentAccounts, type AgentAccount } fro
 /** Where Claude Code keeps transcripts: the default root, then each account's `<folder>/projects`. */
 export type ClaudeTranscriptRoot = { root: string; account?: AgentAccount };
 
+/** The Claude Code accounts; a Kimi Code or Antigravity pod keeps no Claude transcripts or config. */
+const claudeAccounts = (): AgentAccount[] => listAgentAccounts().filter((account) => account.agent === "claude");
+
 export function claudeTranscriptRoots(): ClaudeTranscriptRoot[] {
   return [{ root: claudeProjectsRoot() },
-    ...listAgentAccounts().map((account) => ({ root: join(accountFolder(account.id), "projects"), account }))];
+    ...claudeAccounts().map((account) => ({ root: join(accountFolder(account.id), "projects"), account }))];
 }
 
 /** The account whose folder holds this transcript path, or none for the default root. */
@@ -38,10 +41,10 @@ const SESSION_ID = /^[A-Za-z0-9._-]{1,128}$/;
  * The one place that decides it; every run of the chat uses `claudeAccountEnvironment` with the answer.
  */
 export function claudeAccountOfSession(sessionId: string): AgentAccount | undefined {
-  const accounts = listAgentAccounts();
+  const accounts = claudeAccounts();
   if (!accounts.length || !SESSION_ID.test(sessionId)) return undefined;
   const remembered = agentAccount(startedIn.get(sessionId));
-  if (remembered) return remembered;
+  if (remembered?.agent === "claude") return remembered;
   const file = `${sessionId}.jsonl`;
   return accounts.find((account) => {
     const projects = join(accountFolder(account.id), "projects");
@@ -55,16 +58,17 @@ export function claudeAccountOfSession(sessionId: string): AgentAccount | undefi
 export function accountOfFolder(folder: string | undefined): AgentAccount | undefined {
   if (!folder) return undefined;
   const target = resolve(folder);
-  return listAgentAccounts().find((account) => resolve(accountFolder(account.id)) === target);
+  return claudeAccounts().find((account) => resolve(accountFolder(account.id)) === target);
 }
 
 /**
  * The environment a Claude Code process runs with for `account`: Claude Code reads that account's folder
  * through `CLAUDE_CONFIG_DIR`. A default-account run never keeps an account's folder that GrantTap itself
  * inherited (it was started from that account's chat or terminal); any other folder the person set stays.
+ * Another agent's account (a Kimi Code or Antigravity pod) has no Claude Code folder and reads as none here.
  */
 export function claudeAccountEnvironment(env: NodeJS.ProcessEnv, account: AgentAccount | undefined): NodeJS.ProcessEnv {
-  if (account) return { ...env, CLAUDE_CONFIG_DIR: accountFolder(account.id) };
+  if (account?.agent === "claude") return { ...env, CLAUDE_CONFIG_DIR: accountFolder(account.id) };
   if (!accountOfFolder(env.CLAUDE_CONFIG_DIR)) return env;
   const { CLAUDE_CONFIG_DIR: _inherited, ...rest } = env;
   return rest;

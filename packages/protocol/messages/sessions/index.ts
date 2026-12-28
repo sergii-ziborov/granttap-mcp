@@ -137,7 +137,7 @@ export const SessionInfo = z.object({
   transfer: TaskTransferNotice.optional(),
   sessionId: z.string(),
   agent: AgentId,
-  /** The extra Claude Code account whose folder holds this chat's transcript; absent for the default account. */
+  /** The extra account the chat belongs to (its transcript's folder, or the pod it was recorded in); absent for the default. */
   account: AgentAccountId.optional(), accountLabel: z.string().max(40).optional(),
   projectId: z.string().max(128).optional(),
   taskId: z.string().max(128).optional(),
@@ -256,7 +256,7 @@ export const SessionsStatus = z.object({
   configRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   instanceEpoch: z.string().trim().min(8).max(128).optional(),
   agents: z.array(AgentIntegrationStatus).optional(),
-  /** Extra Claude Code accounts, possibly none: always sent by a computer that supports them. */
+  /** Extra agent accounts (Claude Code; Kimi Code and Antigravity pods), possibly none: always sent by a computer that supports them. */
   agentAccounts: z.array(AgentAccountSummary).max(MAX_AGENT_ACCOUNTS).optional(),
   activities: z.array(SessionActivity).optional(),
   generatedAt: z.number(),

@@ -1,6 +1,7 @@
-/** Extra Claude Code accounts on this computer, each in its own config folder; see README.md. */
+/** Extra agent accounts on this computer (Claude Code; Kimi Code and Antigravity pods), each in its own folder; see README.md. */
 export {
-  accountFolder, AgentAccountRefused, agentAccount, listAgentAccounts, registryPath, type AccountPod, type AgentAccount,
+  AGENT_NAMES, accountFolder, AgentAccountRefused, agentAccount, listAgentAccounts, registryPath, type AccountPod,
+  type AgentAccount,
 } from "./registry";
 export {
   accountOfFolder, accountOfTranscript, claudeAccountEnvironment, claudeAccountOfSession, claudeTranscriptRoots,

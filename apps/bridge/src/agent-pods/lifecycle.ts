@@ -3,6 +3,7 @@ import {
   containerState, createContainer, installAgent, removeContainer, startContainer, type ContainerState, type PodAccount,
 } from "./container";
 import { engineBinary, PodRefused, prepareEngine } from "./engine";
+import { podRecipe } from "./recipes";
 
 type Entry = { phase: AgentPodPhase; detail?: string; pending?: Promise<void> };
 /** Setting a pod up, or the reason it failed, while this runtime runs. */
@@ -25,8 +26,9 @@ function set(id: string, phase: AgentPodPhase, detail?: string): void {
 }
 
 /**
- * Sets the pod up in the background: the engine (installed and started when needed), the container, then Claude
- * Code by its own installer. A pod already set up is only started. Its phase says where it is or why it failed.
+ * Sets the pod up in the background: the engine (installed and started when needed), the container, then the
+ * account's agent by its own installer. A pod already set up is only started. Its phase says where it is or why
+ * it failed.
  */
 export function setUpPod(account: PodAccount, deps: PodDeps = live): Promise<void> {
   const current = entries.get(account.id);
@@ -40,7 +42,7 @@ export function setUpPod(account: PodAccount, deps: PodDeps = live): Promise<voi
       set(account.id, "creating", "Creating the pod's container. The first one downloads its image.");
       await deps.create(binary, account);
     } else if (state === "stopped") await deps.start(binary, account);
-    set(account.id, "installing", "Installing Claude Code in the pod.");
+    set(account.id, "installing", `Installing ${podRecipe(account.agent).name} in the pod.`);
     await deps.install(binary, account);
     observed.set(account.id, { state: "running", at: Date.now() });
     set(account.id, "ready");

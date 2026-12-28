@@ -10,7 +10,7 @@ import { initialStatus, installProvider, managementSnapshot, maintenanceIdle, pr
   updateRuntime, updateProvider } from './maintenance';
 import { isPhoneAction, planPhoneChange } from '../paired-phones';
 import { scanWorkstation, setWorkstationSettings } from '../workstation';
-import { agentAccount, changeAgentAccount, isAccountAction } from '../agent-accounts';
+import { AGENT_NAMES, agentAccount, changeAgentAccount, isAccountAction } from '../agent-accounts';
 import { readyPod } from '../agent-pods';
 import { ownedAccountProcesses } from '../reply/process';
 
@@ -156,12 +156,13 @@ async function execute(request: DeviceManagementRequest, origin: { room: string;
   } finally { if (exclusive) mutating = false; }
 }
 
-/** A provider's own sign-in, code or cancel; with `account`, for that extra Claude Code account. */
+/** A provider's own sign-in, code or cancel; with `account`, for that extra account of the provider. */
 async function signIn(request: DeviceManagementRequest, scope: string, send: Send,
   result: (phase: DeviceManagementResult['phase'], message: string) => DeviceManagementResult): Promise<void> {
   const account = agentAccount(request.account);
   if (request.account && !account && request.action === 'provider-login') {
-    await send(result('failed', 'This Claude Code account is no longer on this computer.'));
+    const name = AGENT_NAMES[request.agent as keyof typeof AGENT_NAMES] ?? 'agent';
+    await send(result('failed', `This ${name} account is no longer on this computer.`));
     return;
   }
   if (account?.pod && request.action === 'provider-login') {

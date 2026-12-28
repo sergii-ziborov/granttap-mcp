@@ -29,6 +29,15 @@ Sign-in status reads only whether `credentials/kimi-code.json` holds a token and
 those installs. Models are the aliases from `kimi provider list --json`; its providers part, which can
 hold keys, is dropped unread.
 
+A Kimi Code account runs in a pod (`../../agent-pods`, `KIMI_CODE_HOME=~/.kimi-code-<id>` mounted at the same
+path): New Task's `account` picks it for a new chat, and the recorded conversation names it (`account`,
+`accountLabel`), so every follow-up runs `kimi` in that pod again and is refused, not moved to the computer's own
+Kimi Code, once the account is gone. The pod writes its `session_index.jsonl` in the account's folder, which this
+computer watches for the run's session as for its own. The account's sign-in status reads that folder's
+`credentials/kimi-code.json` here, and its sign-in runs `kimi login` in the pod. A pod's refusal (not ready, or a
+folder it does not see) is passed on as it is, not as Kimi Code's stop. With a pod, Kimi Code counts as
+available even where the computer has no `kimi` of its own.
+
 A phone before build 395 refuses a whole device snapshot that names an agent past the first five, so
 Kimi Code travels in `moreProviders`, and `kimiAvailable` tells newer phones it can start tasks here.
 Automatic Task routing does not choose Kimi Code yet.

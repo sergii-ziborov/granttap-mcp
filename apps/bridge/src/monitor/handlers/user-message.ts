@@ -32,7 +32,7 @@ import { retryPrelaunch } from "../../reply/prelaunch";
 import { withSurvivor } from "../../reply/survival";
 import { lineageAgent } from "../../started-by/headless";
 import { rememberStartedLinks } from "../../started-by/links";
-import { agentAccount } from "../../agent-accounts";
+import { AGENT_NAMES, agentAccount, type AgentAccount } from "../../agent-accounts";
 
 function resourceWaitNotice(messageId: string | undefined, say: (text: string) => Promise<unknown>) {
   let told = false;
@@ -49,23 +49,34 @@ const providerNames = {
   kimi: "Kimi Code",
 };
 
-const ACCOUNT_GONE = "This Claude Code account is no longer on this computer. Choose another one in New Task.";
+const hasAccounts = (agent: keyof typeof providerNames): agent is keyof typeof AGENT_NAMES => agent in AGENT_NAMES;
 
-/** Why New Task's provider, or the Claude Code account it chose, cannot start a task here; nothing when it can. */
-function unavailableReason(agent: keyof typeof providerNames, message: UserMessage): string | undefined {
-  if (loadRuntimeConfig().providerSettings[agent] === false) return `${providerNames[agent]} is disabled in GrantTap Settings.`;
-  // The account matters only for a new Claude Code chat.
-  if (agent === "claude" && message.account && !agentAccount(message.account)) return ACCOUNT_GONE;
-  return undefined;
+/**
+ * Why the account New Task chose cannot start this chat: gone, or another agent's. Accounts matter only for a new
+ * chat of an agent that has them (Claude Code; Kimi Code and Antigravity pods); another agent ignores the field.
+ */
+function accountRefusal(agent: keyof typeof providerNames, id: string | undefined): string | undefined {
+  if (!id || !hasAccounts(agent)) return undefined;
+  const account = agentAccount(id);
+  if (!account) return `This ${AGENT_NAMES[agent]} account is no longer on this computer. Choose another one in New Task.`;
+  const own = AGENT_NAMES[account.agent];
+  return account.agent === agent ? undefined : `${account.label} is a ${own} account. Choose it under ${own} in New Task.`;
 }
 
-/** One provider launch for a phone task, with the model, effort, mode and Claude Code account New Task chose. */
+/** Why New Task's provider, or the account it chose, cannot start a task here; nothing when it can. */
+function unavailableReason(agent: keyof typeof providerNames, message: UserMessage): string | undefined {
+  if (loadRuntimeConfig().providerSettings[agent] === false) return `${providerNames[agent]} is disabled in GrantTap Settings.`;
+  return accountRefusal(agent, message.account);
+}
+
+/** One provider launch for a phone task, with the model, effort, mode and account New Task chose. */
 function launchProviderTask(prompt: string, cwd: string | undefined, attachments: UserAttachment[],
   message: UserMessage, started: (sessionId: string) => void): Promise<ReplyResult> {
   const agent = message.agent ?? "codex";
+  const refused = accountRefusal(agent, message.account);
+  if (refused) return Promise.resolve({ ok: false, error: refused });
+  const account: AgentAccount | undefined = hasAccounts(agent) ? agentAccount(message.account) : undefined;
   if (agent === "claude") {
-    const account = agentAccount(message.account);
-    if (message.account && !account) return Promise.resolve({ ok: false, error: ACCOUNT_GONE });
     return createClaudeSession(prompt, cwd, PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId,
       message.effort, started, message.permissionMode, account);
   }
@@ -79,7 +90,8 @@ function launchProviderTask(prompt: string, cwd: string | undefined, attachments
   }
   // The mode New Task chose holds from the chat's first turn, not only from its second.
   return { grok: createGrokSession, antigravity: createAntigravitySession, kimi: createKimiSession }[agent](prompt, cwd,
-    PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId, message.effort, started, message.permissionMode);
+    PHONE_RUN_LIMIT_MS, attachments, message.model, message.messageId, message.effort, started, message.permissionMode,
+    account);
 }
 
 async function startNewAgentTask(input: {
