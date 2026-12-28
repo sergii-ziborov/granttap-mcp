@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { SessionInfo } from "../../packages/protocol/schema";
 import { UserMessage } from "../../packages/protocol/schema";
+import { CLAUDE_PROMPT } from "../support/claude-prompt";
 
 /** A stub that reports the argv it was launched with, as the reply text. */
 async function argvReportingClaude(t: { after: (fn: () => void) => void }): Promise<string> {
@@ -49,7 +50,8 @@ test("a new task does not wait for another new task to finish its run", async (t
   const stub = join(dir, "claude-stub");
   await writeFile(stub, [
     "#!/usr/bin/env node",
-    "const argv = process.argv.slice(2).join(' ');",
+    CLAUDE_PROMPT,
+    "const argv = process.argv.slice(2).concat(prompt).join(' ');",
     "const reply = () => process.stdout.write(JSON.stringify({ result: argv, session_id: 'new' }));",
     "setTimeout(reply, argv.includes('slow') ? 1500 : 0);",
   ].join("\n"), { mode: 0o755 });

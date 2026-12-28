@@ -13,6 +13,7 @@ import { abortPrelaunches, STOPPED_ERROR } from "../prelaunch";
 import { launchProvider } from "../prelaunch/provider";
 import { watchRunProcess, type RunWatch } from "../run-watch";
 import { noteProviderRunEnded } from "../../background-continuation/detect";
+import type { OpenClaudeRun } from "../open-run";
 import { withBackgroundCeiling } from "../background-wait/ceiling";
 import { accountName, claudeAccountEnvironment, type AgentAccount } from "../../agent-accounts";
 import { codexEnvironment } from "../../providers/codex-bin";
@@ -160,6 +161,7 @@ const OUTPUT_POLL_MS = 100;
 type Watched = {
   command: string; child: ChildProcess; run?: SurvivableRun; timeoutMs: number; parse: (stdout: string) => ReplyResult;
   stdin?: string; key?: string; admission?: ProviderAdmission; account?: AgentAccount;
+  open?: OpenClaudeRun;
 };
 
 /**
@@ -188,7 +190,8 @@ export async function runProcess(
   key?: string,
   admission?: ProviderAdmission,
   /** A chat's run, written to files in its own folder so a newer monitor can take it over (`../survival`). */
-  survive?: { parser: RunParser },
+  /** `open`: a Claude run that takes its prompt, and later messages, through its input (`../open-run`). */
+  survive?: { parser: RunParser; open?: OpenClaudeRun },
   /** The extra account the chat belongs to (`../../agent-accounts`); none for the default sign-in. */
   account?: AgentAccount,
 ): Promise<ReplyResult> {
@@ -207,12 +210,13 @@ export async function runProcess(
   }
   try {
     const { result } = await launchProvider<ReplyResult>({ command: inPod?.command ?? command, args: inPod?.args ?? args,
-      key, stdin, timeoutMs, parser: survive?.parser, admission: !!admission, options: {
+      key, stdin, openInput: !!survive?.open, timeoutMs, parser: survive?.parser, admission: !!admission, options: {
         cwd, env, detached: process.platform !== "win32",
       } }, (child, run) => {
       // Stopping the engine's process does not reach into the pod; its own stop does, however the run ends.
       if (inPod) child.once("exit", inPod.stop);
-      return new Promise(resolve => watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission, account }, resolve));
+      return new Promise(resolve => watchProvider({ command, child, run, timeoutMs, parse, stdin, key, admission, account,
+        open: survive?.open }, resolve));
     });
     return result;
   } catch (error) {
@@ -222,9 +226,9 @@ export async function runProcess(
 }
 
 function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void): void {
-  const { command, child, run, timeoutMs, admission } = watched;
+  const { command, child, run, timeoutMs, admission, open } = watched;
   if (watched.account) (child as Owned).granttapAccount = watched.account.id;
-  const untrack = watched.key ? trackProviderProcess(watched.key, child) : () => {};
+  const tracked = [...new Set([watched.key, open?.sessionId])].flatMap(key => key ? [trackProviderProcess(key, child)] : []);
   // Lets a runtime update stop waiting for this run if its process goes without its end being seen here.
   const watch = watchRunProcess(child.pid);
   const state = { stdout: "", stderr: "", done: false, admissionReported: false };
@@ -234,8 +238,9 @@ function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void)
     clearTimeout(timer);
     clearTimeout(startupTimer);
     clearInterval(poll);
-    untrack();
+    for (const untrack of tracked) untrack();
     watch.release();
+    open?.ended((child as Owned).granttapStopped ? { ok: false, error: STOPPED_ERROR } : undefined);
     const answer = !result.ok && admission?.confirmed(state.stdout) ? { ...result, delivery: 'native' as const } : result;
     const ended = () => noteProviderRunEnded({ key: watched.key, stderr: state.stderr, result: answer });
     if (!run) { ended(); resolve(answer); return; }
@@ -267,7 +272,10 @@ function watchProvider(watched: Watched, resolve: (result: ReplyResult) => void)
     output.readFiles();
     if (!state.done) finish(closedResult(watched, state, code));
   });
-  if (watched.stdin != null && !run) {
+  if (open) {
+    open.onMessage = () => { timer.refresh(); };
+    open.started(child.stdin);
+  } else if (watched.stdin != null && !run) {
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
       // A CLI can finish with a valid result before it reads the whole prompt.
       // Its closed pipe must not become an uncaught exception in the bridge.
@@ -282,7 +290,8 @@ function providerOutput(watched: Watched, state: { stdout: string; stderr: strin
   finish: (result: ReplyResult) => void, admitted: () => void, watch: RunWatch) {
   const { command, child, run, admission } = watched;
   const stdout = (chunk: string) => {
-    if (admission?.captureOutput !== false) state.stdout += chunk;
+    if (watched.open) state.stdout = watched.open.take(chunk);
+    else if (admission?.captureOutput !== false) state.stdout += chunk;
     watch.output();
     try { admission?.onOutput?.(chunk); }
     catch {
@@ -319,13 +328,19 @@ function providerOutput(watched: Watched, state: { stdout: string; stderr: strin
   return { stdout, stderr, readFiles };
 }
 
+/** The run's own answer came before a message handed to it later, and was no error. */
+function answeredEarlier({ open }: Watched, stdout: string): boolean {
+  try { return !!open?.answered && (JSON.parse(stdout) as { is_error?: boolean }).is_error !== true; } catch { return false; }
+}
+
 /** The answer of a provider process that exited by itself, was stopped from the phone, or for a waiting message. */
 function closedResult(watched: Watched, state: { stdout: string; stderr: string }, code: number | null): ReplyResult {
   const { command, child } = watched;
   if ((child as Owned).granttapStopped) return { ok: false, error: STOPPED_ERROR };
   const yielded = yieldedResult(child);
   if (yielded) return yielded;
-  if (code !== 0) {
+  // A process that answered its own turn and failed in a later one has still answered it.
+  if (code !== 0 && !answeredEarlier(watched, state.stdout)) {
     const error = providerExitFailure(command, state.stderr, state.stdout, code);
     if (isSignInFailure(error)) signInsOf(watched).refused(providerAgent(command));
     return { ok: false, error: signInWords(error, watched) };

@@ -3,6 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { CLAUDE_PROMPT } from "../support/claude-prompt";
 
 test("a home-screen phone message creates a persisted Codex task", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "granttap-codex-stub-"));
@@ -164,7 +165,7 @@ test("a phone image is passed to a new Claude Code task as local context", async
     stub,
     [
       "#!/usr/bin/env node",
-      "const prompt = process.argv.at(-1);",
+      CLAUDE_PROMPT,
       "process.stdout.write(JSON.stringify({ result: prompt, session_id: 'claude-from-phone' }));",
     ].join("\n"),
     { mode: 0o755 },

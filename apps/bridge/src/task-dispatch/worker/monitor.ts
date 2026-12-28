@@ -21,6 +21,7 @@ import { limitCanHold, queueHeldByLimit } from '../../limit-queue-hold';
 import { continueStoppedWork, registerStoppedWorkHandler } from '../../background-continuation';
 import { phoneMessagesWaiting } from '../../reply/in-flight';
 import { messageWaitsBehindRun } from '../../reply/background-wait';
+import { openRunOf } from '../../reply/open-run/settings';
 import { queuedPhoneMessages } from './queue-depth';
 import { TaskQueueOrder } from '../order/store';
 import { reorderChatQueue } from '../order/reorder';
@@ -162,6 +163,7 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
         inFlight: isDeliveryInFlight(job.sessionId
           ?? newTaskDeliveryKey(job.operation.agent ?? 'codex', newTaskOperationKey(job.operation))),
         paused: !!job.sessionId && isSessionPaused(job.sessionId),
+        takesMessage: job.operation.type === 'user.message' && !!openRunOf(session, job.operation),
         heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId, { idle }) };
       const ready = taskDispatchReady(job, observation);
       if (!ready) {

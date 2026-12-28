@@ -11,6 +11,10 @@ work again.
 
 ## What happens
 
+Since 0.8.260 a message normally does not wait here at all: the chat's process takes it through its open input and
+the background work goes on (`../open-run`). What follows is for a run that cannot take it: one a newer monitor took
+over, an account's pod, or a chat switched to Bypass permissions.
+
 - Every provider process the monitor starts gets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` of two hours
   (`../process`, `providerProcessEnvironment`), the longest the chat catalog expects background work to
   run. A value already set in the computer's environment is kept. Other providers ignore it.

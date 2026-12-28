@@ -12,7 +12,7 @@ function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'granttap-turn-controls-'));
   const claude = join(root, 'claude'), codex = join(root, 'codex');
   writeFileSync(claude, ['#!/usr/bin/env node',
-    "process.stdout.write(JSON.stringify({ result: process.argv.slice(2, -1).join(' '), session_id: 'claude-chat' }));",
+    "process.stdout.write(JSON.stringify({ result: process.argv.slice(2).join(' '), session_id: 'claude-chat' }));",
   ].join('\n'), { mode: 0o755 });
   writeFileSync(codex, ['#!/usr/bin/env node',
     "process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'codex-chat' }) + '\\n');",
@@ -50,27 +50,27 @@ test('a Claude Task created on the phone starts with its chosen model and effort
   const f = fixture(t);
   const created = await f.send({ messageId: 'new-1', taskOriginId: 'new-1', agent: 'claude', text: 'Start',
     model: 'fable', effort: 'xhigh' });
-  assert.match(created, /^-p --session-id [0-9a-f-]{36} --model fable --effort xhigh --output-format json$/);
+  assert.match(created, /^-p --session-id [0-9a-f-]{36} --model fable --effort xhigh --input-format stream-json --output-format stream-json --verbose --replay-user-messages$/);
 
   // Claude records each request's effort; the catalog reports the chat's latest. On the owner's Mac a
   // follow-up that named nothing ran at Claude Code's headless default, medium, after an xhigh start.
   f.publish({ sessionId: 'claude-chat', agent: 'claude', model: 'claude-fable-5-2', effort: 'xhigh' });
   const bare = await f.send({ messageId: 'next-1', sessionId: 'claude-chat', agent: 'claude', text: 'Go on' });
-  assert.equal(bare, '-p --resume claude-chat --effort xhigh --output-format json');
+  assert.equal(bare, '-p --resume claude-chat --effort xhigh --input-format stream-json --output-format stream-json --verbose --replay-user-messages');
 
   const chosen = await f.send({ messageId: 'next-2', sessionId: 'claude-chat', agent: 'claude', text: 'Go on',
     model: 'fable', effort: 'xhigh' });
-  assert.equal(chosen, '-p --resume claude-chat --model fable --effort xhigh --output-format json');
+  assert.equal(chosen, '-p --resume claude-chat --model fable --effort xhigh --input-format stream-json --output-format stream-json --verbose --replay-user-messages');
 
   const lowered = await f.send({ messageId: 'next-3', sessionId: 'claude-chat', agent: 'claude', text: 'Go on',
     model: 'sonnet', effort: 'low' });
-  assert.equal(lowered, '-p --resume claude-chat --model sonnet --effort low --output-format json',
+  assert.equal(lowered, '-p --resume claude-chat --model sonnet --effort low --input-format stream-json --output-format stream-json --verbose --replay-user-messages',
     'a level chosen for the turn wins over the one the chat ran with');
 
   // Claude Code retries a level a model refuses without it, so another model keeps the chat's effort too.
   const switched = await f.send({ messageId: 'next-4', sessionId: 'claude-chat', agent: 'claude', text: 'Go on',
     model: 'sonnet' });
-  assert.equal(switched, '-p --resume claude-chat --model sonnet --effort xhigh --output-format json');
+  assert.equal(switched, '-p --resume claude-chat --model sonnet --effort xhigh --input-format stream-json --output-format stream-json --verbose --replay-user-messages');
 });
 
 test('a Claude Task created on the phone runs its first turn in the permission mode New Task chose', async t => {
@@ -79,19 +79,19 @@ test('a Claude Task created on the phone runs its first turn in the permission m
   const f = fixture(t);
   const created = await f.send({ messageId: 'mode-new', taskOriginId: 'mode-new', agent: 'claude', text: 'Start',
     permissionMode: 'bypassPermissions', effort: 'high' });
-  assert.match(created, /^-p --session-id [0-9a-f-]{36} --permission-mode bypassPermissions --effort high --output-format json$/);
+  assert.match(created, /^-p --session-id [0-9a-f-]{36} --permission-mode bypassPermissions --effort high --input-format stream-json --output-format stream-json --verbose --replay-user-messages$/);
   const plain = await f.send({ messageId: 'mode-none', taskOriginId: 'mode-none', agent: 'claude', text: 'Start' });
-  assert.match(plain, /^-p --session-id [0-9a-f-]{36} --output-format json$/, 'a Task that chose nothing starts as before');
+  assert.match(plain, /^-p --session-id [0-9a-f-]{36} --input-format stream-json --output-format stream-json --verbose --replay-user-messages$/, 'a Task that chose nothing starts as before');
 });
 
 test('a Claude chat that reported no effort, or one Claude does not have, resumes as it always did', async t => {
   const f = fixture(t);
   f.publish({ sessionId: 'claude-chat', agent: 'claude', model: 'claude-opus-5-5' });
   assert.equal(await f.send({ messageId: 'bare-1', sessionId: 'claude-chat', agent: 'claude', text: 'Go on' }),
-    '-p --resume claude-chat --output-format json');
+    '-p --resume claude-chat --input-format stream-json --output-format stream-json --verbose --replay-user-messages');
   f.publish({ sessionId: 'claude-chat', agent: 'claude', model: 'claude-opus-5-5', effort: 'ultra' });
   assert.equal(await f.send({ messageId: 'bare-2', sessionId: 'claude-chat', agent: 'claude', text: 'Go on' }),
-    '-p --resume claude-chat --output-format json');
+    '-p --resume claude-chat --input-format stream-json --output-format stream-json --verbose --replay-user-messages');
 });
 
 test('a Codex Task created on the phone keeps its effort on resume until a turn switches its model', async t => {

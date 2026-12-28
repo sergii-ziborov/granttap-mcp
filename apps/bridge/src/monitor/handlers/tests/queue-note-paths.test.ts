@@ -12,6 +12,7 @@ import { queueNote } from '../../../task-dispatch/queue-note';
 import { queuedForMessage } from '../../../task-dispatch/worker/queue-depth';
 import { PreparedTaskTransfers } from '../../../task-transfer';
 import { handleInboundUserMessage } from '../../message-delivery';
+import { CLAUDE_PROMPT } from '../../../../../../tests/support/claude-prompt';
 
 const room = 'queue-note-paths-room';
 const phone = generateKeyPair().publicKey;
@@ -20,7 +21,7 @@ const phone = generateKeyPair().publicKey;
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'granttap-queue-note-paths-'));
   const stub = join(root, 'claude-stub');
-  writeFileSync(stub, ['#!/usr/bin/env node', 'const prompt = process.argv.at(-1);',
+  writeFileSync(stub, ['#!/usr/bin/env node', CLAUDE_PROMPT,
     "setTimeout(() => process.stdout.write(JSON.stringify({ result: prompt })), prompt.startsWith('First') ? 600 : 0);"].join('\n'),
   { mode: 0o755 });
   const prior = { config: process.env.GRANTTAP_CONFIG_DIR, claude: process.env.GRANTTAP_CLAUDE_BIN };

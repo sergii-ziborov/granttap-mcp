@@ -8,17 +8,18 @@ import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 export type RunFiles = {
-  stdio: [number | "ignore", number, number];
+  stdio: [number | "ignore" | "pipe", number, number];
   stdoutPath: string;
   stderrPath: string;
   /** Close this process's copies of the descriptors and unlink the prompt once the child holds it open. */
   release: () => void;
 };
 
-export function openRunFiles(folder: string, stdin?: string): RunFiles {
+/** `openInput`: the run reads its input from this monitor (`../open-run`), and sees it end if the monitor goes. */
+export function openRunFiles(folder: string, stdin?: string, openInput = false): RunFiles {
   const stdoutPath = join(folder, "stdout"), stderrPath = join(folder, "stderr"), inputPath = join(folder, "stdin");
   const descriptors: number[] = [];
-  let input: number | "ignore" = "ignore";
+  let input: number | "ignore" | "pipe" = openInput ? "pipe" : "ignore";
   try {
     if (stdin != null) {
       writeFileSync(inputPath, stdin, { mode: 0o600 });

@@ -5,17 +5,17 @@ import { survivalEnabled, type RunParser } from '../survival';
 import { prepareSurvivableRun, type SurvivableRun } from '../survival/run';
 
 export function launchProvider<T>(input: {
-  command: string; args: string[]; key?: string; stdin?: string; timeoutMs: number;
+  command: string; args: string[]; key?: string; stdin?: string; openInput?: boolean; timeoutMs: number;
   options: SpawnOptions; parser?: RunParser; admission: boolean;
 }, watch: (child: ChildProcess, run?: SurvivableRun) => Promise<T>): Promise<{ result: Promise<T> }> {
-  const { command, args, key, stdin, timeoutMs, options, parser, admission } = input;
+  const { command, args, key, stdin, openInput, timeoutMs, options, parser, admission } = input;
   return retryPrelaunch(() => {
     const run = parser && survivalEnabled()
-      ? prepareSurvivableRun({ command, abortKey: key, parser, timeoutMs, stdin, admission }) : undefined;
+      ? prepareSurvivableRun({ command, abortKey: key, parser, timeoutMs, stdin, openInput, admission }) : undefined;
     let child: ChildProcess;
     try {
       child = spawnTool(command, args, {
-        ...options, stdio: run ? run.stdio : [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        ...options, stdio: run ? run.stdio : [stdin == null && !openInput ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
     } catch (error) {
       discardFailedStage(run);

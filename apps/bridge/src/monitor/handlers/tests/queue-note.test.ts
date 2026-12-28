@@ -7,13 +7,14 @@ import { rememberPublishedCatalog } from '../../../session-catalog';
 import { visibleUserText } from '../../../sessions/support/activity-helpers';
 import { queueNote } from '../../../task-dispatch/queue-note';
 import { handleUserMessage } from '../user-message';
+import { CLAUDE_PROMPT } from '../../../../../../tests/support/claude-prompt';
 
 /** A Claude Code stand-in that answers with the prompt it was given. */
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'granttap-queue-note-'));
   const stub = join(root, 'claude-stub');
-  writeFileSync(stub, ['#!/usr/bin/env node',
-    "process.stdout.write(JSON.stringify({ result: process.argv.at(-1), session_id: 'new-chat' }));"].join('\n'),
+  writeFileSync(stub, ['#!/usr/bin/env node', CLAUDE_PROMPT,
+    "process.stdout.write(JSON.stringify({ result: prompt, session_id: 'new-chat' }));"].join('\n'),
   { mode: 0o755 });
   const prior = { config: process.env.GRANTTAP_CONFIG_DIR, claude: process.env.GRANTTAP_CLAUDE_BIN };
   process.env.GRANTTAP_CONFIG_DIR = root;

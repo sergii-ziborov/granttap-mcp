@@ -12,14 +12,16 @@ import { runKimi } from "../providers/kimi";
 import { resolveClaudeBinary } from "../providers/claude-bin";
 import { parseClaudeResult } from "./payload/claude-result";
 import { runCodex, runCodexNew } from "./process/codex-headless";
-import { providerEffortArgs, resumedEffort } from "./process/provider-effort";
+import { providerEffortArgs } from "./process/provider-effort";
 import { configDir, isSessionPaused, loadRuntimeConfig, PAUSED_SESSION_REASON } from "../config";
 import { withAttachments, type PreparedAttachments } from "./payload/attachments";
-import { abortProcesses, forceStopProcesses, runProcess } from "./process";
+import { abortProcesses, forceStopProcesses, runProcess, yieldRun } from "./process";
 import { routingPrompt } from "./payload/routing";
 import type { DeliveryOptions, ReplyResult } from "./payload/types";
 import { deliveryIntent } from './payload/identity';
-import { chatRunsUnder, phoneMessagesWaiting, queued } from "./in-flight";
+import { alongside, chatRunsUnder, phoneMessagesWaiting, queued, runKeyFor } from "./in-flight";
+import { NOT_TAKEN, OPEN_INPUT_ARGS, OpenClaudeRun, type RunSettings } from "./open-run";
+import { claudeRunSettings, openRunOf } from "./open-run/settings";
 import { withoutSurvivor } from "./survival";
 import { withQueueNote } from "../task-dispatch/queue-note";
 import { claudeAccountOfSession, rememberChatAccount, type AgentAccount } from "../agent-accounts";
@@ -128,8 +130,29 @@ export function deliverToSession(
       },
     )) ?? { ok: false, error: "The prepared transfer is unavailable." }, phone));
   }
-  return queued(session.sessionId, () => withAttachments(attachments, withQueueNote(text, behind()), (prepared) =>
+  const afterRun = () => queued(session.sessionId, () => withAttachments(attachments, withQueueNote(text, behind()), (prepared) =>
     runDelivery(session, text, timeoutMs, prepared, options)), phone);
+  const running = openRunOf(session, options);
+  return running ? handToRun(running, { session, attachments, text: withQueueNote(text, behind()), options }, afterRun) : afterRun();
+}
+
+/**
+ * Hands the message to the chat's running process, which only background work its last turn left keeps going, so
+ * that work goes on. A process that ended first, or refused the turn's settings, leaves the message to a run of its own.
+ */
+async function handToRun(run: OpenClaudeRun, message: { session: SessionInfo; attachments: UserAttachment[]; text: string;
+  options: DeliveryOptions }, afterRun: () => Promise<ReplyResult>): Promise<ReplyResult> {
+  const { session, attachments, text, options } = message;
+  run.reserve();
+  const handed = await alongside(runKeyFor(session.sessionId) ?? session.sessionId, async () => {
+    try {
+      return await withAttachments(attachments, text, prepared =>
+        run.send(routingPrompt(session, prepared.claudePrompt, options), claudeRunSettings(session, options)));
+    } finally { run.release(); }
+  });
+  if (handed !== NOT_TAKEN) return handed;
+  yieldRun([session.sessionId], session.sessionId);
+  return afterRun();
 }
 
 /** A message from the phone home screen intentionally creates a new task. */
@@ -272,29 +295,28 @@ function runDelivery(
   return Promise.resolve({ ok: false, error: `unknown agent: ${session.agent}` });
 }
 
-function runClaude(
-  session: SessionInfo,
-  text: string,
-  timeoutMs: number,
-  options: DeliveryOptions,
-): Promise<ReplyResult> {
-  const disabled = loadRuntimeConfig().sessionMcpDisabled[session.sessionId] ?? [];
-  const mcpArgs = disabled.length === 0
-    ? []
-    : ["--disallowedTools", disabled.map((name) => `mcp__${name}`).join(",")];
-  const modelArgs = options.model ? ["--model", options.model] : [];
-  const mode = claudeTurnPermissionMode(options.permissionMode, session);
-  const modeArgs = mode ? ["--permission-mode", mode] : [];
-  const effortArgs = providerEffortArgs("claude", resumedEffort("claude", session, options));
-  const args = [
-    "-p", "--resume", session.sessionId, ...mcpArgs, ...modelArgs,
-    ...modeArgs, ...effortArgs,
-    "--output-format", "json", text,
-  ];
+/** A run in an account's pod gets its prompt as an argument: the engine's exec passes no input on. */
+function claudeRun(sessionId: string, text: string, settings: RunSettings, account: AgentAccount | undefined,
+  parse: (stdout: string) => ReplyResult): { args: string[]; open?: OpenClaudeRun } {
+  if (account?.pod) return { args: ["--output-format", "json", text] };
+  return { args: OPEN_INPUT_ARGS, open: new OpenClaudeRun(sessionId, text, settings, parse) };
+}
+
+function runClaude(session: SessionInfo, text: string, timeoutMs: number, options: DeliveryOptions): Promise<ReplyResult> {
+  const settings = claudeRunSettings(session, options);
   // Chosen per delivery: the app may have installed a newer Claude Code since.
   const claude = resolveClaudeBinary();
-  return runProcess(claude.path, args, session.cwd, timeoutMs, (stdout) => parseClaudeResult(stdout, claude),
-    undefined, session.sessionId, undefined, { parser: { kind: "claude" } }, claudeAccountOfSession(session.sessionId));
+  const account = claudeAccountOfSession(session.sessionId);
+  const parse = (stdout: string) => parseClaudeResult(stdout, claude);
+  const run = claudeRun(session.sessionId, text, settings, account, parse);
+  const args = [
+    "-p", "--resume", session.sessionId, ...(settings.disabledMcp ? ["--disallowedTools", settings.disabledMcp] : []),
+    ...(settings.model ? ["--model", settings.model] : []),
+    ...(settings.permissionMode ? ["--permission-mode", settings.permissionMode] : []),
+    ...providerEffortArgs("claude", settings.effort), ...run.args,
+  ];
+  return runProcess(claude.path, args, session.cwd, timeoutMs, parse,
+    undefined, session.sessionId, undefined, { parser: { kind: "claude" }, open: run.open }, account);
 }
 
 function runClaudeNew(
@@ -305,13 +327,14 @@ function runClaudeNew(
   // while the first answer is still being written, instead of a placeholder beside it.
   const sessionId = randomUUID();
   const mode = claudeTurnPermissionMode(permissionMode);
-  const args = ["-p", "--session-id", sessionId, ...(model ? ["--model", model] : []),
-    ...(mode ? ["--permission-mode", mode] : []), ...providerEffortArgs("claude", effort),
-    "--output-format", "json", text];
   const claude = resolveClaudeBinary();
+  const parse = (stdout: string) => parseClaudeResult(stdout, claude, sessionId);
+  const run = claudeRun(sessionId, text, { model, permissionMode: mode, effort }, account, parse);
+  const args = ["-p", "--session-id", sessionId, ...(model ? ["--model", model] : []),
+    ...(mode ? ["--permission-mode", mode] : []), ...providerEffortArgs("claude", effort), ...run.args];
   // Known before the transcript exists, so the chat's next run, or its compaction, finds its account.
   rememberChatAccount(sessionId, account);
   onNativeSession?.(sessionId);
-  return runProcess(claude.path, args, cwd, timeoutMs, (stdout) => parseClaudeResult(stdout, claude, sessionId),
-    undefined, operationKey, undefined, { parser: { kind: "claude-new", sessionId } }, account);
+  return runProcess(claude.path, args, cwd, timeoutMs, parse,
+    undefined, operationKey, undefined, { parser: { kind: "claude-new", sessionId }, open: run.open }, account);
 }

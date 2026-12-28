@@ -117,6 +117,25 @@ export function queued(key: string, run: () => Promise<ReplyResult>, phone = fal
   }) as Promise<ReplyResult>;
 }
 
+/**
+ * A message handed to the process already running under `key` (`open-run`): it starts at once instead of after
+ * that run, and the key stays held until both have settled.
+ */
+export function alongside<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = inFlight.get(key) ?? Promise.resolve(null);
+  depth.set(key, (depth.get(key) ?? 0) + 1);
+  const settled = withinDelivery(key, work).finally(() => {
+    const left = (depth.get(key) ?? 1) - 1;
+    if (left > 0) depth.set(key, left); else depth.delete(key);
+  });
+  const tracked: Promise<null> = Promise.allSettled([previous, settled]).then(() => {
+    if (inFlight.get(key) === tracked) { inFlight.delete(key); startedAt.delete(key); forgetDelivery(key); }
+    return null;
+  });
+  inFlight.set(key, tracked);
+  return settled;
+}
+
 /** A run this monitor took over from the one before holds its chat's key until it ends. */
 export function holdKey(key: string, until: Promise<unknown>, since: number): void {
   void enqueue(key, () => until.then(() => null, () => null), since);

@@ -20,7 +20,10 @@ export function taskDispatchReady(job: TaskDispatch, observation: {
   nativeState?: SessionInfo['state'];
   /** The Codex app holds this Codex chat as its writer (`codex-desktop/writer-lock`). */
   heldElsewhere?: boolean;
+  /** The chat's running process waits only for background work and takes the message itself (`reply/open-run`). */
+  takesMessage?: boolean;
 }, now = Date.now()): boolean {
+  if (observation.takesMessage && !observation.paused) return true;
   if (observation.inFlight || observation.paused) return false;
   // Grok resume cannot enter a turn owned by its native client, nor Codex resume a chat the Codex app holds.
   // Keep the same durable job pending instead of claiming it and returning a retry error.

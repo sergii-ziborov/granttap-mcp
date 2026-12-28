@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createClaudeSession, createCodexSession, createGrokSession, deliverToSession } from "..";
+import { OPEN_INPUT_ARGS } from "../open-run";
 import { providerEffortArgs } from "../process/provider-effort";
 import { resolveGrokBinary } from "../../providers/grok-bin";
 
@@ -45,7 +46,7 @@ test("a chosen Claude model and effort reach the CLI on create and on resume", a
   assert.equal(named.length, 1, "the chat's id is known before its first answer");
   assert.match(named[0]!, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   if (created.ok) {
-    assert.equal(created.text, `-p|--session-id|${named[0]}|--model|opus|--effort|xhigh|--output-format|json|Start`);
+    assert.equal(created.text, `-p|--session-id|${named[0]}|--model|opus|--effort|xhigh|${OPEN_INPUT_ARGS.join('|')}`);
     assert.equal(created.sessionId, "claude-new", "the id Claude reports at the end stands");
   }
   const resumed = await deliverToSession(session("claude", root), "Go on", 5_000, [], { model: "sonnet", effort: "low" });

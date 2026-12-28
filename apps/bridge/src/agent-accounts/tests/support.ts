@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import { CLAUDE_PROMPT } from "../../../../../tests/support/claude-prompt";
 
 export type AccountSandbox = { home: string; config: string; projects: string };
 
@@ -54,6 +55,8 @@ if (args[0] === "auth" && args[1] === "status") {
   process.stdout.write(JSON.stringify({ loggedIn: !!dir && fs.existsSync(path.join(dir, "signed-in")), authMethod: "none" }));
   process.exit(0);
 }
+${CLAUDE_PROMPT}
+if (args.includes("--input-format")) args.push(prompt);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args, configDir: dir ?? null }) + "\\n");
 const id = args.includes("--session-id") ? args[args.indexOf("--session-id") + 1] : args[args.indexOf("--resume") + 1];
 process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done", session_id: id }));

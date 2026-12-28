@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { SessionInfo } from "../../packages/protocol/schema";
 import { runProcess, runningProcessCount } from "../../apps/bridge/src/reply/process";
+import { CLAUDE_PROMPT } from "../support/claude-prompt";
 
 async function script(root: string, name: string, body: string): Promise<string> {
   const path = join(root, name);
@@ -22,7 +23,7 @@ function session(agent: SessionInfo["agent"], id: string, cwd: string): SessionI
 test("Claude delivery preserves JSON errors and bounded plain or empty fallbacks", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "granttap-claude-reply-edges-"));
   const binary = await script(root, "claude.mjs", [
-    "const prompt = process.argv.at(-1);",
+    CLAUDE_PROMPT,
     "if (prompt.includes('json-error')) process.stdout.write(JSON.stringify({is_error:true,result:'blocked'}));",
     "else if (prompt.includes('json-default-error')) process.stdout.write(JSON.stringify({is_error:true}));",
     "else if (prompt.includes('json-ok')) process.stdout.write(JSON.stringify({result:'ok',session_id:'created'}));",

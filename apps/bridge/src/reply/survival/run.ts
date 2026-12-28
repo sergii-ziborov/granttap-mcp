@@ -31,14 +31,14 @@ export type SurvivableRun = {
 
 /** Survival is for chats: a run must have a key to be found by, and a parser for its output. */
 export function prepareSurvivableRun(input: { command: string; abortKey?: string; parser: RunParser; timeoutMs: number;
-  stdin?: string; admission: boolean }): SurvivableRun | undefined {
+  stdin?: string; openInput?: boolean; admission: boolean }): SurvivableRun | undefined {
   const handle = currentSurvivor();
   const key = handle?.key ?? input.abortKey;
   if (!key) return undefined;
   const runId = randomUUID();
   const folder = makeRunFolder(runId);
   let files: RunFiles;
-  try { files = openRunFiles(folder, input.stdin); }
+  try { files = openRunFiles(folder, input.stdin, input.openInput); }
   catch (error) { removeRun(runId); throw error; }
   const out = new FileTail(files.stdoutPath), err = new FileTail(files.stderrPath);
   let record: RunRecord | undefined, untrack = () => {}, admitted = !input.admission, ended = false;
