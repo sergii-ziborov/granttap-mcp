@@ -91,14 +91,18 @@ export function evaluateCreateTask(input: {
   const repository = inspectRepository(input.cwd);
   try {
     const requested = input.projectId?.trim();
+    // On an overloaded computer Git can miss its time limit. A folder this computer already offers for
+    // the Project is then known by its registered path, not refused as somebody else's.
+    const offeredFolder = requested && repository.unanswered && store.hasLocalBinding(requested, input.cwd, endpoint)
+      ? { projectId: requested } : undefined;
     const observedBinding = store.bindingForEndpoint(repository.canonicalRepositoryId, endpoint);
-    const repaired = requested && observedBinding?.projectId !== requested
+    const repaired = requested && !offeredFolder && observedBinding?.projectId !== requested
       ? repairFolderBinding(store, repository, endpoint, requested) : undefined;
     const binding = repaired ?? observedBinding;
     const requestedProjectId = repaired?.projectId ?? requested;
     // A registered checkout can start a task even when this provider has no past chat there.
     // A second checkout with the same remote does not qualify.
-    const boundCheckout = repaired || (requestedProjectId && binding?.projectId === requestedProjectId
+    const boundCheckout = offeredFolder || repaired || (requestedProjectId && binding?.projectId === requestedProjectId
       && binding.available && (binding.localPathHint === input.cwd
         || (repository.worktree !== undefined && binding.localPathHint === repository.root)));
     const sessions = scanSessions().sessions;
@@ -106,7 +110,7 @@ export function evaluateCreateTask(input: {
       (session.agent === input.agent || input.agent === "antigravity" || input.agent === "kimi") && session.cwd === input.cwd);
     if (!known) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
     const resolved = resolveCreateTaskProject({
-      requestedProjectId, endpointBinding: binding,
+      requestedProjectId, endpointBinding: offeredFolder ?? binding,
       inferredProjectId: store.projectIdForRepository(repository.canonicalRepositoryId, endpoint),
     });
     if (!resolved.ok) return resolved;

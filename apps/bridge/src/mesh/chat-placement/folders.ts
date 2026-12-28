@@ -104,7 +104,7 @@ export function meshForFolder(chatFolder: string, folder: string, store: MeshSto
   const offered = dirname(path) === real(chatFolder) || (own !== undefined && path === real(own));
   if (!offered || !existsSync(join(path, ".git"))) return undefined;
   const repository = inspect(path);
-  if (real(repository.root) !== path) return undefined;
+  if (repository.unanswered || real(repository.root) !== path) return undefined;
   const repositoryId = repository.canonicalRepositoryId;
   const projectId = store.projectIdForRepository(repositoryId, computerId) ?? projectIdentity(repositoryId);
   const project = store.project(projectId) ?? { projectId, name: basename(path), repositoryRoot: repository.root,

@@ -173,6 +173,8 @@ function linkSession(input: LinkInput): SessionInfo {
     && folderMeshHoldsRemote(store.project(knownProjectId), repository.canonicalRepositoryId)) {
     ensureObservedRepositoryHome(store, repository, computerId, session.lastActivityAt);
   }
+  // A chat without a Mesh waits for the next reading: placed by its folder alone, it would found a second one.
+  if (repository.unanswered && !knownProjectId) return session;
   // The Mesh the person chose for this chat wins over its folder's and its parent's; its folder binds nothing there.
   const natural = store.projectIdForRepository(repository.canonicalRepositoryId, computerId)
     ?? projectIdentity(repository.canonicalRepositoryId);
@@ -183,7 +185,7 @@ function linkSession(input: LinkInput): SessionInfo {
   if (inheritsParentMesh(session, repository)) return linkStartedChild(input, agent, cwd, knownTaskId);
   // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before, and a chat
   // leaves one it was only drawn into.
-  const kept = knownProjectId && !strayChat(input, knownProjectId, natural, repository) ? knownProjectId : undefined;
+  const kept = knownProjectId && (repository.unanswered || !strayChat(input, knownProjectId, natural, repository)) ? knownProjectId : undefined;
   const projectId = (pin === natural ? natural : undefined) ?? kept ?? natural;
   const knownProject = store.project(projectId);
   const project = knownProject ?? {
@@ -211,7 +213,7 @@ function linkSession(input: LinkInput): SessionInfo {
     updatedAt: session.lastActivityAt,
   };
   store.upsertTask(task);
-  const repositoryId = repository.worktree ? repository.canonicalRepositoryId
+  const repositoryId = repository.worktree && !repository.unanswered ? repository.canonicalRepositoryId
     : previous?.repositoryId ?? repository.canonicalRepositoryId;
   input.placed.set(`${session.agent}\0${session.sessionId}`, { projectId, repositoryId });
   store.linkExecution({

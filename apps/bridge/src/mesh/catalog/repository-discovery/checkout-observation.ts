@@ -32,6 +32,7 @@ export function checkoutObservation(
 export function ensureObservedRepositoryHome(
   store: MeshStore, repository: RepositoryFacts, computerId: string, at: number,
 ): void {
+  if (repository.unanswered) return;
   const repositoryId = repository.canonicalRepositoryId;
   const routed = store.projectIdForRepository(repositoryId, computerId);
   const local = store.bindingForEndpoint(repositoryId, computerId);

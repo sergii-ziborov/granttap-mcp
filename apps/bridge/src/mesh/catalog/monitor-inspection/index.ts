@@ -24,7 +24,7 @@ export function createMonitorInspection(readers: Readers = {
     const next = readers.repository(cwd).then(facts => {
       const observed = Object.freeze({ ...facts }), now = readers.now();
       if (pending.get(cwd) === next && admitted.has(cwd) && (metadata.has(cwd) || metadata.size < 512)) {
-        metadata.set(cwd, { facts: observed, observedAt: now, expiresAt: now + (facts.worktree ? 30_000 : 5_000) });
+        metadata.set(cwd, { facts: observed, observedAt: now, expiresAt: now + (facts.worktree && !facts.unanswered ? 30_000 : 5_000) });
       }
       return observed;
     }).finally(() => { if (pending.get(cwd) === next) pending.delete(cwd); });

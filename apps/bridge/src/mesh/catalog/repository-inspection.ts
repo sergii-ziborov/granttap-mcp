@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../identity";
+import { gitTimedOut } from "./repository-discovery/repository-facts";
 import type { RepositoryFacts } from ".";
 
 let running = 0;
@@ -12,13 +13,14 @@ const pending = new Map<string, Promise<RepositoryFacts>>();
  * slot: behind a queue of catalog and working-tree readings it came after the phone stopped waiting.
  */
 export function readRepositoryGit(cwd: string, args: string[],
-  options: { timeoutMs?: number; maxBuffer?: number; urgent?: boolean } = {}): Promise<string | undefined> {
+  options: { timeoutMs?: number; maxBuffer?: number; urgent?: boolean; onTimeout?: () => void } = {}): Promise<string | undefined> {
   return new Promise(resolve => {
     const run = () => {
       running++;
       const done = (error: Error | null, stdout = "") => {
         running--;
         waiting.shift()?.();
+        if (error && gitTimedOut(error)) options.onTimeout?.();
         resolve(error ? undefined : stdout);
       };
       try {
@@ -34,11 +36,10 @@ export function readRepositoryGit(cwd: string, args: string[],
   });
 }
 
-async function git(cwd: string, args: string[]): Promise<string | undefined> {
-  return (await readRepositoryGit(cwd, args))?.trim() || undefined;
-}
-
 async function inspect(cwd: string): Promise<RepositoryFacts> {
+  let unanswered = false;
+  const git = async (path: string, args: string[]): Promise<string | undefined> =>
+    (await readRepositoryGit(path, args, { onTimeout: () => { unanswered = true; } }))?.trim() || undefined;
   const worktree = await git(cwd, ["rev-parse", "--show-toplevel"]);
   const root = worktree ?? cwd;
   const [rawRemote, revision, branch] = await Promise.all([
@@ -48,7 +49,8 @@ async function inspect(cwd: string): Promise<RepositoryFacts> {
   ]);
   return { root, worktree, revision, branch,
     baseRemote: rawRemote ? sanitizedRepositoryRemote(rawRemote) : undefined,
-    canonicalRepositoryId: canonicalRepositoryIdentity(rawRemote, root) };
+    canonicalRepositoryId: canonicalRepositoryIdentity(rawRemote, root),
+    ...(unanswered ? { unanswered } : {}) };
 }
 
 /** Share only in-flight observations; a later refresh verifies the checkout again. */

@@ -26,6 +26,8 @@ import type { RepositoryFacts } from "./repository-facts";
 export function bindSessionRepository(
   store: MeshStore, project: Project, repository: RepositoryFacts, computerId: string, lastSeenAt: number,
 ): void {
+  // Without its remote a checkout looks like a plain folder and would get a second Mesh.
+  if (repository.unanswered) return;
   const { projectId } = project;
   const repositoryId = repository.canonicalRepositoryId;
   if (folderMeshHoldsRemote(project, repositoryId)) {
