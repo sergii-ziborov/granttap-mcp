@@ -96,7 +96,17 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.259:
+Available now, with GrantTap MCP 0.8.260:
+
+- **A message no longer waits for background work.** A Claude chat that has answered and only waits for
+  a test run or an agent takes the next message at once, and that work goes on. Before, the message
+  waited up to ten minutes and the work was then stopped.
+- **Kimi Code and Google Antigravity in agent pods.** An account of either can run in a Podman or Docker
+  container with its own sign-in, as Claude Code already could.
+- **Computer details appear sooner.** The version and the installed agents are sent first; sign-in and
+  cache checks follow.
+- **New tasks start on a busy computer.** A registered project folder is known by its path while Git is
+  too slow to answer.
 
 - **Answers of a busy chat arrive.** Claude Code writes pictures and copies of its requests between
   the replies, so a phone could get a page with no reply in it. A page now reads on until it holds
