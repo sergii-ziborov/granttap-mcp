@@ -17,3 +17,5 @@ Set `GRANTTAP_STATUS_DIAGNOSTICS=1` to log processing times and delivery stages 
 Repeating an identical status request while checks run returns its current progress. A repeated
 mutation still waits for the original operation. The [first status test](tests/status/first-status.test.ts)
 holds the update registry open and checks both answers without a live pairing.
+
+Licensed under the GrantTap Commercial Source License. See LICENSE and NOTICE.
