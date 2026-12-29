@@ -12,7 +12,9 @@ import { ClaudeOutput, messageIdFrom, ownAnswer } from '../output';
 
 /**
  * Claude Code 2.1.357 as measured on 28 December 2026: a turn whose text says "background" leaves a task that
- * ends when the file `finish` appears, and a message on the input is answered meanwhile.
+ * ends when the file `finish` appears, and a message on the input is answered meanwhile. Measured on 29 December:
+ * a turn of several commands (here "steps") reads a message after the command it is at, answers it and goes on,
+ * and has one result; a turn without commands reads it once it ended.
  */
 const FAKE = String.raw`#!/usr/bin/env node
 const fs = require('node:fs'), readline = require('node:readline');
@@ -32,11 +34,22 @@ const turn = row => {
   if (/crash/.test(text)) process.exit(3);
   if (/background/.test(text)) { tasks = 1; out({ type: 'system', subtype: 'background_tasks_changed', tasks: [{}] }); }
   if (/forever/.test(text)) return;
+  if (/steps/.test(text)) {
+    const step = setInterval(() => {
+      for (const next of queue.splice(0)) { log('took ' + next.message.content); out({ type: 'user', isReplay: true, uuid: next.uuid, message: next.message }); }
+      if (!fs.existsSync('done')) return;
+      clearInterval(step);
+      busy = false;
+      out({ type: 'result', is_error: false, result: 'answer to: ' + text, session_id: 'chat' });
+      leave();
+    }, 30);
+    return;
+  }
   setTimeout(() => {
     busy = false;
     out({ type: 'result', is_error: false, result: 'answer to: ' + text, session_id: 'chat' });
     if (queue.length) turn(queue.shift()); else leave();
-  }, 30);
+  }, /slowly/.test(text) ? 800 : 30);
 };
 const lines = readline.createInterface({ input: process.stdin });
 lines.on('line', line => {
@@ -77,7 +90,7 @@ function fixture(t: test.TestContext) {
   const session: SessionInfo = { sessionId: `open-run-${number += 1}`, agent: 'claude', cwd: root, state: 'idle', startedAt: 1,
     lastActivityAt: 1, tokensSession: 0, tokensLastTurn: 0 };
   const log = () => { try { return readFileSync(join(root, 'log'), 'utf8').trim().split('\n'); } catch { return []; } };
-  return { session, log, finish: () => writeFileSync(join(root, 'finish'), ''),
+  return { session, log, finish: () => writeFileSync(join(root, 'finish'), ''), done: () => writeFileSync(join(root, 'done'), ''),
     starts: () => log().filter(line => line.startsWith('start')).length };
 }
 
@@ -109,6 +122,38 @@ test('a message reaches a chat at once while its background work goes on, in the
   assert.equal(text(await first), 'answer to: background tests', 'the run answers its own message, not the later ones');
   await until(() => !isDeliveryInFlight(session.sessionId), 'the chat is free');
   assert.deepEqual(log().slice(-3), ['turn notification', 'eof', 'exit']);
+});
+
+test('a message sent with Send now reaches a turn that is going on, and the turn goes on', { skip }, async t => {
+  const { session, log, done, starts } = fixture(t);
+  const chosen = { model: 'opus', permissionMode: 'acceptEdits' };
+  const first = deliverToSession(session, 'steps', 20_000, [], { ...chosen, messageId: 'm1' });
+  await until(() => !!openRunOf(session, chosen, true), 'the turn is going on');
+  assert.equal(openRunOf(session, chosen), undefined, 'a queued message still waits for the turn to end');
+  assert.equal(openRunOf(session, { ...chosen, permissionMode: 'manual' }, true), undefined, 'another mode waits as well');
+  assert.equal(openRunOf(session, { ...chosen, model: 'sonnet' }, true), undefined, 'and another model');
+
+  for (const [words, messageId] of [['one more thing', 'm2'], ['and another', 'm3']] as const) {
+    const result = await deliverToSession(session, words, 20_000, [], { ...chosen, messageId });
+    assert.deepEqual(result, { ok: true, text: '', sessionId: session.sessionId, delivery: 'native' });
+    assert.ok(log().includes(`took ${words}`));
+  }
+  assert.equal(isDeliveryInFlight(session.sessionId), true, 'the turn still holds its chat');
+  assert.ok(!log().some(line => line.startsWith('control')), 'the turn keeps the settings it runs with');
+  done();
+  assert.equal(text(await first), 'answer to: steps', 'the one result of the turn is its own answer');
+  assert.equal(starts(), 1);
+  await until(() => !isDeliveryInFlight(session.sessionId), 'the chat is free');
+});
+
+test('a message the turn did not read is answered in a turn of its own', { skip }, async t => {
+  const { session, starts } = fixture(t);
+  const first = deliverToSession(session, 'slowly', 20_000, [], { messageId: 'm1' });
+  await until(() => !!openRunOf(session, {}, true), 'the turn is going on');
+  const second = deliverToSession(session, 'late', 20_000, [], { messageId: 'm2' });
+  assert.equal(text(await second), 'answer to: late');
+  assert.equal(text(await first), 'answer to: slowly');
+  assert.equal(starts(), 1);
 });
 
 test('without background work the process ends with its turn', { skip }, async t => {
@@ -177,6 +222,8 @@ test("a run's own answer is found in both output formats, whole or in pieces", (
   assert.match(id, /^[0-9a-f]{8}-1111-4111-8111-111111111111$/);
   const stream = [replay('aaaaaaaa-0000-4000-8000-000000000000'), result('mine'), replay(id), result('theirs'), ''].join('\n');
   assert.equal(ownAnswer(stream), result('mine'));
+  assert.equal(ownAnswer([replay('aaaaaaaa-0000-4000-8000-000000000000'), replay(id), result('both'), result('later'), ''].join('\n')),
+    result('both'), 'a message read within the run\'s own turn shares its result');
   assert.equal(ownAnswer('{"result":"old format"}'), '{"result":"old format"}');
   const pieces = new ClaudeOutput();
   for (const char of stream) pieces.take(char);

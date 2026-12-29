@@ -13,7 +13,10 @@ export function claudeRunSettings(session: SessionInfo, chosen: Chosen): RunSett
     effort: resumedEffort('claude', session, chosen), disabledMcp: disabled.map(name => `mcp__${name}`).join(',') || undefined };
 }
 
-/** The chat's own process, when its turn has ended and only background work keeps it going. */
-export function openRunOf(session: SessionInfo | undefined, chosen: Chosen): OpenClaudeRun | undefined {
-  return session?.agent === 'claude' ? openRunFor(session.sessionId, claudeRunSettings(session, chosen)) : undefined;
+/**
+ * The chat's own process, when its turn has ended and only background work keeps it going; with `midTurn`, for a
+ * message the person sent with Send now, also while a turn is going on.
+ */
+export function openRunOf(session: SessionInfo | undefined, chosen: Chosen, midTurn = false): OpenClaudeRun | undefined {
+  return session?.agent === 'claude' ? openRunFor(session.sessionId, claudeRunSettings(session, chosen), midTurn) : undefined;
 }

@@ -27,7 +27,7 @@ export class ClaudeOutput {
   private others = false;
   /** Output in no known form (an error in plain words, an older JSON object), kept until the stream shows itself. */
   private raw = '';
-  /** The run's own answer: its last `result` line before the first message handed to it while it ran. */
+  /** The run's own answer: its last `result` line before a message handed to it began a turn of its own. */
   own = '';
 
   constructor(private readonly onRow: (row: ClaudeRow, line: string) => void = () => {}) {}
@@ -47,7 +47,8 @@ export class ClaudeOutput {
     this.streaming = true;
     this.raw = '';
     if (row.type === 'user' && row.isReplay && row.uuid?.startsWith(MESSAGE_ID)) this.others = true;
-    if (row.type === 'result' && !this.others) this.own = line;
+    // A message taken in the middle of the run's own turn shares that turn's one result.
+    if (row.type === 'result' && (!this.others || !this.own)) this.own = line;
     this.onRow(row, line);
   }
 

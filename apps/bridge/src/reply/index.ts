@@ -132,13 +132,14 @@ export function deliverToSession(
   }
   const afterRun = () => queued(session.sessionId, () => withAttachments(attachments, withQueueNote(text, behind()), (prepared) =>
     runDelivery(session, text, timeoutMs, prepared, options)), phone);
-  const running = openRunOf(session, options);
+  // The durable queue hands over a waiting message only when its chat is free, or when the person chose Send now.
+  const running = openRunOf(session, options, phone);
   return running ? handToRun(running, { session, attachments, text: withQueueNote(text, behind()), options }, afterRun) : afterRun();
 }
 
 /**
- * Hands the message to the chat's running process, which only background work its last turn left keeps going, so
- * that work goes on. A process that ended first, or refused the turn's settings, leaves the message to a run of its own.
+ * Hands the message to the chat's running process: background work its last turn left goes on, and so does a turn
+ * the person sent it into. A process that ended first, or refused the settings, leaves the message to a run of its own.
  */
 async function handToRun(run: OpenClaudeRun, message: { session: SessionInfo; attachments: UserAttachment[]; text: string;
   options: DeliveryOptions }, afterRun: () => Promise<ReplyResult>): Promise<ReplyResult> {

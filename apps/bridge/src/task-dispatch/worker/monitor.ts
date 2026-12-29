@@ -163,7 +163,8 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
         inFlight: isDeliveryInFlight(job.sessionId
           ?? newTaskDeliveryKey(job.operation.agent ?? 'codex', newTaskOperationKey(job.operation))),
         paused: !!job.sessionId && isSessionPaused(job.sessionId),
-        takesMessage: job.operation.type === 'user.message' && !!openRunOf(session, job.operation),
+        takesMessage: job.operation.type === 'user.message'
+          && !!openRunOf(session, job.operation, job.deliveryMode === 'immediate'),
         heldElsewhere: session?.agent === 'codex' && !!job.sessionId && codexChatHeldElsewhere(job.sessionId, { idle }) };
       const ready = taskDispatchReady(job, observation);
       if (!ready) {

@@ -44,7 +44,8 @@ temporary directories. This module does not grant provider or project access.
 
 An authenticated `deliveryMode: immediate` is an explicit controller release.
 It takes precedence over waiting follow-ups and skips the idle requirement only;
-pause, an in-flight native submission and provider policy still win. Normal jobs
+pause, an in-flight native submission and provider policy still win. A Claude chat this
+monitor runs takes it in the middle of its turn ([`reply/open-run`](../reply/open-run/README.md)). Normal jobs
 use a catalog observed within 60 seconds rather than rescanning all native logs
 for every pending message on each receiver tick.
 

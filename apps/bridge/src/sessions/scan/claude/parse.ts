@@ -5,6 +5,7 @@ import type { ChildThreadInfo, SessionInfo } from "../../../../../../packages/pr
 import { aggregateChildThreads, childTitle } from "../../support/child-threads";
 import { plainPreview } from '../../plain-preview';
 import { rememberCapabilityObservation } from "../../telemetry";
+import { withMidTurnMessage } from "./mid-turn-message";
 import { claudeWaits, observeClaudeTurn, withClaudeWaits, type ClaudeTurnClock } from "./turn-state";
 import { claudeContextReport } from "../../context-usage";
 import { claudeCompactionOf, compactedContext, noteCompaction, type SeenCompactions } from "../../context-usage/compactions";
@@ -95,7 +96,8 @@ function claudeName(value: unknown): string | undefined {
   return name ? name.slice(0, 120) : undefined;
 }
 
-function applyClaudeLine(d: any, state: ClaudeParseState): void {
+function applyClaudeLine(row: any, state: ClaudeParseState): void {
+  const d = withMidTurnMessage(row);
   if (!claudeTranscriptRecord(d)) return;
   observeClaudeTurn(d, state);
   if (d.isSidechain !== true) {

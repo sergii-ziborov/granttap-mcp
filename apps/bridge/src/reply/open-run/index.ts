@@ -1,6 +1,6 @@
 /**
  * A Claude run whose input stays open, so a message from the phone reaches the chat while only background work
- * its last turn left keeps the process going. See README.md.
+ * its last turn left keeps the process going, or, sent with Send now, in the middle of a turn. See README.md.
  */
 import { randomUUID } from 'node:crypto';
 import type { Writable } from 'node:stream';
@@ -20,12 +20,14 @@ const CONTROL_MS = 10_000;
 export type RunSettings = { model?: string; permissionMode?: string; effort?: string; disabledMcp?: string };
 /** The process never read the message, so it can be sent another way. Compared by identity. */
 export const NOT_TAKEN: ReplyResult = { ok: false, error: 'Claude Code ended before it took this message.' };
-type Pending = { id?: string; taken: boolean; settle?: (result: ReplyResult) => void };
+/** `midTurn`: written while a turn was going on, and that turn has not ended since. */
+type Pending = { id?: string; taken: boolean; midTurn?: boolean; settle?: (result: ReplyResult) => void };
 
 const open = new Map<string, OpenClaudeRun>();
 
 export class OpenClaudeRun {
   private input?: Writable;
+  private begun = false;
   private idle = false;
   private tasks = 0;
   private closed = false;
@@ -61,6 +63,17 @@ export class OpenClaudeRun {
       && (settings.permissionMode !== 'bypassPermissions' || this.settings.permissionMode === 'bypassPermissions');
   }
 
+  /**
+   * A turn is going on and takes a message between two of its steps, with the settings it runs with. A message
+   * that needs another mode, model or MCP choice waits for the turn to end.
+   */
+  acceptsMidTurn(settings: RunSettings): boolean {
+    return !!this.input && !this.closed && this.begun && !this.idle && !this.pending
+      && settings.disabledMcp === this.settings.disabledMcp
+      && (settings.permissionMode ?? 'default') === (this.settings.permissionMode ?? 'default')
+      && (!settings.model || settings.model === this.settings.model);
+  }
+
   /** Keeps the input open for a message being prepared. */
   reserve(): void { this.pending = { taken: false }; clearTimeout(this.timer); }
   /** The message was not prepared after all. */
@@ -71,10 +84,11 @@ export class OpenClaudeRun {
   }
 
   async send(text: string, settings: RunSettings): Promise<ReplyResult> {
-    if (!await this.apply(settings) || this.closed || !this.pending) { this.release(); return NOT_TAKEN; }
+    // A turn going on keeps what it runs with; `acceptsMidTurn` let through only a message that agrees.
+    if (this.idle && !await this.apply(settings) || this.closed || !this.pending) { this.release(); return NOT_TAKEN; }
     const id = messageIdFrom(randomUUID());
     return new Promise(resolve => {
-      this.pending = { id, taken: false, settle: resolve };
+      this.pending = { id, taken: false, midTurn: !this.idle, settle: resolve };
       this.onMessage();
       this.write({ type: 'user', uuid: id, message: { role: 'user', content: text } });
     });
@@ -125,22 +139,31 @@ export class OpenClaudeRun {
       const answer = row.response;
       this.controls.get(answer?.request_id ?? '')?.(answer?.subtype === 'success' ? undefined : answer?.error ?? 'refused');
     } else if (row.type === 'system' && row.subtype === 'init') {
+      this.begun = true;
       this.idle = false;
       clearTimeout(this.timer);
     } else if (row.type === 'system' && row.subtype === 'background_tasks_changed') {
       this.tasks = row.tasks?.length ?? 0;
       if (this.idle) this.rest(SETTLE_MS);
     } else if (row.isReplay) {
-      if (this.pending?.id && row.uuid === this.pending.id) this.pending.taken = true;
+      if (this.pending?.id && row.uuid === this.pending.id) this.taken(this.pending);
     } else if (row.type === 'result') {
       this.idle = true;
       const pending = this.pending;
       if (pending?.taken) {
         this.pending = undefined;
         pending.settle?.(this.parse(line));
-      }
+      } else if (pending) pending.midTurn = false;
       this.rest();
     }
+  }
+
+  /** Read in the middle of a turn, a message is part of it: the chat shows the answer, and the next one may come. */
+  private taken(pending: Pending): void {
+    pending.taken = true;
+    if (!pending.midTurn) return;
+    this.pending = undefined;
+    pending.settle?.({ ok: true, text: '', sessionId: this.sessionId, delivery: 'native' });
   }
 
   /**
@@ -168,8 +191,8 @@ export class OpenClaudeRun {
   }
 }
 
-/** The chat's running process, when it can take a message now. */
-export function openRunFor(sessionId: string, settings: RunSettings): OpenClaudeRun | undefined {
+/** The chat's running process, when it can take a message now; `midTurn` also between the steps of a turn. */
+export function openRunFor(sessionId: string, settings: RunSettings, midTurn = false): OpenClaudeRun | undefined {
   const run = open.get(sessionId);
-  return run?.accepts(settings) ? run : undefined;
+  return run?.accepts(settings) || midTurn && run?.acceptsMidTurn(settings) ? run : undefined;
 }

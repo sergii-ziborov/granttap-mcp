@@ -20,7 +20,7 @@ export function taskDispatchReady(job: TaskDispatch, observation: {
   nativeState?: SessionInfo['state'];
   /** The Codex app holds this Codex chat as its writer (`codex-desktop/writer-lock`). */
   heldElsewhere?: boolean;
-  /** The chat's running process waits only for background work and takes the message itself (`reply/open-run`). */
+  /** The chat's running process takes the message itself: only background work is left, or it was sent with Send now. */
   takesMessage?: boolean;
 }, now = Date.now()): boolean {
   if (observation.takesMessage && !observation.paused) return true;

@@ -1,4 +1,5 @@
 import { claudeMessageIdentity } from "./message-identity";
+import { withMidTurnMessage } from "./mid-turn-message";
 import { claudeCompactionEcho, claudeCompactionNotice } from "../../context-usage/compactions";
 import { createClaudeUsageRecorder } from './recorded-usage';
 import { unlistedClaudeUsage } from './unlisted-usage';
@@ -285,7 +286,7 @@ export function appendClaudeActivity(input: {
   const patches = patchStatsByToolUse(lines, safeParse, redactSecrets);
   const failures = failedToolResults(lines);
   lines.forEach((line, index) => {
-    const d = safeParse(line);
+    const d = withMidTurnMessage(safeParse(line));
     if (!d || !claudeTranscriptRecord(d)) return;
     const createdAt = ts(d.timestamp) || session.lastActivityAt;
     const content = d.message?.content;
