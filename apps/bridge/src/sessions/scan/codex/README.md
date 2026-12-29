@@ -57,3 +57,7 @@ Missing rollout lookups use the bounded [rollout identity index](rollout-identit
 They do not read unrelated large activity tails. Unchanged file identities are
 reused; file changes invalidate them, and the selected chat keeps its existing
 activity window. `tests/rollout-lookup-cost.test.ts` measures the actual read budget.
+
+An open chat is asked for every few seconds. Its agents' newest rows come from [`child-activity/`](child-activity/README.md), which
+does not open the chat's own log and reads an agent's log again only after it changed
+(`child-activity/tests/`). Reading them all each time stopped the monitor for seconds.

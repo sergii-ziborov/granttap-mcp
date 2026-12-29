@@ -1,5 +1,5 @@
 import { safeParse } from "../sessions/support/common";
-import { redactSecrets } from "../sessions/telemetry/command-preview";
+import { shownText } from "./shown-text";
 
 export type ToolCallDetail = { callText: string; resultText?: string; detailTruncated?: boolean };
 function display(value: unknown): { text: string; truncated: boolean } {
@@ -7,8 +7,8 @@ function display(value: unknown): { text: string; truncated: boolean } {
   const raw = typeof value === "string" ? value : Array.isArray(blocks)
     ? blocks.map((block) => typeof block?.text === "string" ? block.text : JSON.stringify(block)).join("\n")
     : JSON.stringify(value ?? "", null, 2);
-  const clean = redactSecrets(raw).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
-  return { text: clean.slice(0, 16_384), truncated: clean.length > 16_384 };
+  const shown = shownText(raw);
+  return { ...shown, text: shown.text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "") };
 }
 
 /** Expanded calls carry readable newlines; timeline labels remain compact. */

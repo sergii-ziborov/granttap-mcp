@@ -30,6 +30,7 @@ import {
   codexLogLines,
   codexSummaryCache,
   readCodexLogWindow,
+  type CodexActivitySource,
 } from "./shared";
 
 function cachedCodexCapabilityUsage(
@@ -243,27 +244,24 @@ export function codexActivity(session: SessionInfo): ActivityEntry[] {
   );
   const out: ActivityEntry[] = [];
   const seen = new Set<string>();
-  for (const source of sources) {
-    let lines: string[];
-    try {
-      lines = readCodexLogWindow(
-        source.path,
-        CODEX_ACTIVITY_HEAD_BYTES,
-        CODEX_ACTIVITY_TAIL_BYTES,
-      );
-    } catch {
-      continue;
-    }
-    if (isCodexGuardianRollout(lines)) continue;
-    const head = source.child ? undefined : codexHeadRequest(source.path);
-    if (head) {
-      const createdAt = head.createdAt || session.startedAt;
-      pushEntry({ out, seen, sessionId: session.sessionId, kind: "user", text: head.text, createdAt, ordinal: -1 });
-    }
-    appendCodexActivity({ out, seen, session, lines, observations, child: source.child,
-      changes: recordedFileChanges(lines), details: recordedToolDetails(lines) });
-  }
+  for (const source of sources) appendCodexSource({ out, seen, session, source, observations });
   // V8 sort is stable: preserve transcript/source order when providers stamp a
   // whole batch with the same millisecond. Source ids are not chronological.
   return out.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** One rollout's rows; a file that went away or is the host's own guard adds nothing. */
+export function appendCodexSource(input: { out: ActivityEntry[]; seen: Set<string>; session: SessionInfo;
+  source: CodexActivitySource; observations: Map<string, CapabilityObservation> }): void {
+  const { out, seen, session, source, observations } = input;
+  let lines: string[];
+  try { lines = readCodexLogWindow(source.path, CODEX_ACTIVITY_HEAD_BYTES, CODEX_ACTIVITY_TAIL_BYTES); } catch { return; }
+  if (isCodexGuardianRollout(lines)) return;
+  const head = source.child ? undefined : codexHeadRequest(source.path);
+  if (head) {
+    const createdAt = head.createdAt || session.startedAt;
+    pushEntry({ out, seen, sessionId: session.sessionId, kind: "user", text: head.text, createdAt, ordinal: -1 });
+  }
+  appendCodexActivity({ out, seen, session, lines, observations, child: source.child,
+    changes: recordedFileChanges(lines), details: recordedToolDetails(lines) });
 }

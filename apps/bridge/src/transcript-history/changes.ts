@@ -2,6 +2,7 @@ import { safeParse } from "../sessions/support/common";
 import { sensitivePath } from "../sessions/support/edit-stats";
 import { statsFromPatchText } from "../sessions/support/edit-stats";
 import { redactSecrets } from "../sessions/telemetry/command-preview";
+import { shownText } from "./shown-text";
 
 export type RecordedFileChange = { path: string; linesAdded: number; linesRemoved: number; diff: string; diffTruncated?: boolean;
   /** Set when a nested agent made the change: its thread and the description it was launched with. */
@@ -19,9 +20,8 @@ export function nativeChanges(item: any): RecordedFileChange[] {
     const diff = typeof change.unified_diff === "string" ? change.unified_diff
       : contentLines.map((line) => (change.type === "delete" ? "-" : "+") + line).join("\n");
     const stats = statsFromPatchText(diff) ?? { linesAdded: 0, linesRemoved: 0 };
-    const clean = redactSecrets(diff);
-    return [{ path: path.slice(0, 2048), ...stats, diff: clean.slice(0, 16_384),
-      ...(clean.length > 16_384 ? { diffTruncated: true } : {}) }];
+    const shown = shownText(diff);
+    return [{ path: path.slice(0, 2048), ...stats, diff: shown.text, ...(shown.truncated ? { diffTruncated: true } : {}) }];
   });
 }
 

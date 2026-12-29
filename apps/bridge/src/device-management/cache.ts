@@ -20,6 +20,16 @@ async function bytes(path: string): Promise<number> {
   } catch { return 0; }
 }
 
+/** An installed version never changes, and holds tens of thousands of files: each is measured once. */
+const versionBytes = new Map<string, number>();
+async function measuredVersion(path: string): Promise<number> {
+  const { ino, mtimeMs } = await lstat(path).catch(() => ({ ino: 0, mtimeMs: 0 }));
+  const key = `${path}\0${ino}\0${mtimeMs}`;
+  const size = versionBytes.get(key) ?? await bytes(path);
+  versionBytes.set(key, size);
+  return size;
+}
+
 /** Only disposable indexes and obsolete immutable runtime packages. Never chats, credentials or projects. */
 export async function computerCache(root: string, directory = configDir(), processes?: string): Promise<Category[]> {
   const graph = join(directory, 'repository-graph-cache');
@@ -38,7 +48,7 @@ export async function computerCache(root: string, directory = configDir(), proce
   for (const entry of await readdir(versions, { withFileTypes: true }).catch(() => [])) {
     if (!entry.isDirectory() || !stableVersion(entry.name)) continue;
     const path = join(versions, entry.name), packageRoot = join(path, 'node_modules', 'granttap-mcp');
-    const size = await bytes(path); runtime.bytes += size;
+    const size = await measuredVersion(path); runtime.bytes += size;
     if (processes != null && !protectedRoots.includes(resolve(packageRoot)) && !processes.includes(path)) {
       runtime.paths.push(path); runtime.reclaimableBytes += size;
     }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, writeFile, symlink, readFile, lstat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, readFile, lstat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { computerCache, clearComputerCache, createStatusCache } from '../cache';
@@ -57,4 +57,16 @@ test('a slow cache walk does not hold status open and concurrent reads share its
   await new Promise<void>(resolve => setImmediate(resolve));
   const { paths: _paths, ...measured } = category;
   assert.deepEqual(await statusCache('/current', '/isolated'), { cache: [measured], cacheMeasured: true });
+});
+
+test('an installed version is measured once, and again after another install into its folder', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'granttap-cache-version-'));
+  const version = join(directory, 'runtime-updates', 'versions', '0.8.106'), nested = join(version, 'node_modules');
+  await mkdir(nested, { recursive: true }); await writeFile(join(nested, 'file'), 'four');
+  const size = async () => (await computerCache('/current', directory, ''))[1]!.bytes;
+  assert.equal(await size(), 4);
+  await writeFile(join(nested, 'file'), 'eight888');
+  assert.equal(await size(), 4, 'its files are not walked again');
+  await utimes(version, new Date(), new Date(Date.now() + 5_000));
+  assert.equal(await size(), 8);
 });

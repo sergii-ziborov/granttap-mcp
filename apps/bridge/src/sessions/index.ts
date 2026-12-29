@@ -21,7 +21,7 @@ import {
   TOKEN_WINDOW_HOURS,
 } from "./support/common";
 import { claudeCapabilityUsage, claudeTokenHours } from "./scan/claude";
-import { codexCapabilityUsage, codexTokenHoursBySession } from "./scan/codex";
+import { codexCapabilityUsage, codexChildActivity, codexTokenHoursBySession } from "./scan/codex";
 import { cursorCapabilityUsage, cursorTokenHours } from "./cursor";
 import { grokCapabilityUsage, grokTokenHours } from "./scan/grok";
 import { tokenUsageOf, type SessionTokenHours, type TokenHour } from "./token-usage";
@@ -80,7 +80,7 @@ export function pickActivityEntries(all: ActivityEntry[], limit: number): Activi
 export function scanChildActivity(input: SessionInfo): ActivityEntry[] {
   const session = localTaskTransfers().nativeSession(input);
   const entries = session.agent === "claude" ? claudeChildActivity(session)
-    : scanSessionActivity(input).entries;
+    : session.agent === "codex" ? codexChildActivity(session) : scanSessionActivity(input).entries;
   return pickActivityEntries(entries.filter((entry) => entry.childThreadId), MAX_ACTIVITY_ENTRIES);
 }
 
