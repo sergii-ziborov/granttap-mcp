@@ -14,13 +14,12 @@ Cursor (Beta) and Grok Build join where their local integrations support it.
 
 `granttap-mcp` is the part that runs on the computer: the `granttap` CLI, the MCP
 server and connection card, provider hooks and a background helper. Pair it with
-the GrantTap app, a free download on the App Store for iPhone and iPad.
+the GrantTap app from the App Store for iPhone and iPad: one purchase, no subscription.
 
 <a href="https://apps.apple.com/app/id6809739366"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download GrantTap on the App Store" height="40"></a>
 
-**iPhone and iPad:** on the App Store, version 1.0.10 (1.0.11 is in App Review).
-Plans are bought in the app through Apple. **Apple Watch:** a companion to the
-iPhone app. **Mac:** on the Mac App Store, version 1.0.10.
+**iPhone and iPad:** on the App Store. **Apple Watch:** a companion to the
+iPhone app, in the same purchase. **Mac:** on the Mac App Store.
 
 [Website](https://granttap.com) ·
 [App Store](https://apps.apple.com/app/id6809739366) ·
@@ -61,10 +60,10 @@ granttap setup
    account it is added to that account, or, when it belongs to an account you
    already have, the automatic account is merged into that one. Once a phone or
    another computer shares the automatic account, add the passkey or login on
-   the phone: entered on this computer it moves only this computer. GrantTap's relay needs a subscription for the account this computer
-   is in. An automatic account has none until the phone subscribes, or until you
-   scan with a phone signed in to your subscribed account, which moves this
-   computer there. With your own relay a QR alone is enough, and no account is
+   the phone: entered on this computer it moves only this computer. GrantTap's
+   relay serves an account that holds the app purchase. An automatic account has
+   it once the phone with the purchased app joins it, or once you scan with a
+   phone signed in to your account, which moves this computer there. With your own relay a QR alone is enough, and no account is
    involved. A phone already signed in to this computer's account also links it
    by itself, without a QR.
 3. Add the plugin for your coding app (see [Install](#install)) to get the
@@ -300,7 +299,7 @@ computer (requires GrantTap MCP 0.8.223 or later).
 
 - [What the runtime does](#what-the-runtime-does)
 - [Connect your computer and devices](#account-mesh-and-devices)
-- [Choose a connection mode and plan](#plans-and-what-you-pay-for)
+- [What you pay for, and the limit of our server](#what-you-pay-for-and-the-limit-of-our-server)
 - [Provider support](#supported-providers)
 - [Install provider integrations](#install)
 - [Messages, queues and decisions](#messages-queues-and-decisions)
@@ -343,48 +342,47 @@ Managed service use requires authorized GrantTap account access; official TestFl
 access remains free. Earlier releases through 0.8.75 retain their Apache-2.0
 permissions. The Apple apps, Engine, relay, and website have their own terms.
 
-## Plans and what you pay for
+## What you pay for, and the limit of our server
 
-US prices, sold through Apple in GrantTap for iPhone and iPad:
+**GrantTap is one purchase on the [App Store](https://apps.apple.com/app/id6809739366)**:
+$7.99 in the US, the local price elsewhere, for iPhone, iPad, Mac and the Apple
+Watch companion. There is no subscription, no in-app purchase and no trial. This
+computer runtime is on npm at no extra charge. Models, AI tokens and
+coding-provider plans are purchased separately.
 
-| Plan | Monthly price | Managed publishing computers |
-| --- | ---: | ---: |
-| Personal | $4.99 | 2 |
-| Personal Plus | $7.99 | 5 |
-| Fleet | $13.99 | 15 |
+**GrantTap does not depend on our server.** Your agents run on your computers and
+your chats are kept on your devices: when our server is slow or offline, the
+agents keep working and what you have received stays readable. The server lets the
+phone and the computer find and trust each other, and you choose which one does it:
 
-The same core GrantTap features are included in every monthly plan. A computer
-running several supported agents still uses one publishing-computer seat.
-iPhone, iPad, Apple Watch and Macs used only as controllers do not use additional
-execution-computer seats. Fleet is a larger personal allowance, without an
-enterprise SLA or a per-person license.
+| | GrantTap's server | [Your own server](https://github.com/sergii-ziborov/granttap-relay) |
+| --- | --- | --- |
+| Setup | none | Docker and a domain name |
+| Devices with the app | up to 2 per account (a paired Apple Watch is not counted) | not limited by an account |
+| Computers with agents | up to 2 per account | not limited by an account |
+| Account | GrantTap account | none, a QR code pairs |
+| Speed | a test server: it can be slow or briefly unavailable | your server's |
+| Wakes a closed app | yes | no, messages arrive when you open GrantTap |
 
-A plan covers the computers of the GrantTap account it was bought in. An
-automatic account, which a computer creates for itself the first time it shows
-a pairing QR, has no plan: GrantTap's relay refuses it (`no_subscription`) until
-a scan moves the computer into a subscribed account or the phone subscribes. A
-plan bought while the phone is in an automatic account stays valid when that
-account is later merged into another.
+A computer running several supported agents counts once. To move to your own
+server, start it on any machine with Docker:
 
-An eligible new Apple subscription starts with **7 days free**, then renews
-monthly at the price shown by Apple. To avoid renewal, cancel at least 24 hours
-before the trial ends in Apple's subscription settings.
-A local cache is not deleted when managed access ends.
+```bash
+git clone https://github.com/sergii-ziborov/granttap-relay.git
+cd granttap-relay/selfhost
+echo "RELAY_DOMAIN=relay.example.com" > .env
+docker compose up -d
+```
 
-**GrantTap for iPhone and iPad is a free download on the
-[App Store](https://apps.apple.com/app/id6809739366)**; subscriptions are bought
-in the app through Apple. GrantTap for Mac is a free download on the Mac App
-Store. Official TestFlight builds include all
-features without a purchase or subscription; a trial and TestFlight access are
-different forms of access. The App Store purchase sheet determines availability,
-localized prices, eligibility and terms.
-Models, AI tokens and coding-provider plans are purchased separately.
+then add it to GrantTap MCP on every computer:
 
-**Mac Local is a separate $39.99 one-time purchase** in the Mac app from the Mac
-App Store, for local control and an own relay. Hosted managed delivery is not included in that purchase. An active
-Personal subscription already covers a managed Mac client; both purchases are
-not required for the same managed mode. npm distributes the computer runtime;
-it does not sell an independent subscription or unlock a hosted entitlement.
+```bash
+granttap relay set wss://relay.example.com
+```
+
+and enter the same address on every phone in **Computers → the computer →
+Details → Relay**. Pairings, keys and history stay as they are, and
+`granttap relay default` goes back to our server.
 
 See [current pricing](https://granttap.com/pricing),
 [terms](https://granttap.com/terms) and [Help / FAQ](https://granttap.com/support).
@@ -431,7 +429,7 @@ or on this computer with `granttap sign-in`, `sign_in`, or **Add a passkey or
 login** on the connection card (shown next to "Signed in automatically · no
 passkey or login yet."). If it belongs to
 an existing account and is entered on the phone, the phone's automatic account
-is merged into it: its computers, phones and subscription move there, and each
+is merged into it: its computers, phones and purchase move there, and each
 computer keeps its machine identity. Entered on this computer, it merges the
 automatic account only when it holds nothing but this computer; otherwise this
 computer moves alone, and a first passkey or login can be added on this computer
@@ -469,18 +467,18 @@ and the Mac app's desktop status all report the same `accountLink.state`: `ok`,
 it was removed from the account: show a new QR with `granttap phone reconnect`
 or on the card and scan it; the computer gets a fresh automatic account and the
 scan signs it in again), `seat_limit` or `no_subscription` (signed in, but the
-subscription does not cover this computer, or its automatic account has none;
-an automatic account moves into your subscribed account when its QR is scanned
-with a phone signed in to that account;
+account does not hold the app purchase or does not cover this computer; the codes
+keep their earlier names. An automatic account moves into your account when its
+QR is scanned with a phone signed in to it;
 [Managed computers](https://granttap.com/account#managed-computers) shows which
-computers a plan covers), or `unreachable`. They also say when the
+computers are covered), or `unreachable`. They also say when the
 account is automatic, with no passkey or login yet. The state comes from the
 account service's own answers and is logged once per change in the helper log
 (`[account] …`). A tool that cannot reach the phone because of it says so and
 what fixes it, instead of "not paired": a new QR for `none` or `revoked`, the
-plan for `seat_limit` or `no_subscription`. On a paired computer on GrantTap's
+account for `seat_limit` or `no_subscription`. On a paired computer on GrantTap's
 relay the card shows **Show a QR** for `none`, `revoked` and an automatic
-account with no subscription (**Sign in** instead while the QR on the card
+account without the purchase (**Sign in** instead while the QR on the card
 carries no sign-in), a Managed computers link for the other coverage refusals,
 and **Sign in again** while the account service is unreachable.
 When a phone's scan or a merge moves this computer into another account, the
@@ -569,7 +567,7 @@ local access using the runtime's bounded PKCE consent flow and authenticated
 loopback desktop bridge. The MCP forwards bounded requests to its same-user
 runtime IPC. Mac Settings can configure encrypted address discovery or
 install/start/stop the pinned personal relay. Runtime code remains outside the
-Apple sandbox. Mac purchase terms, optional Personal subscriptions and required
+Apple sandbox. The purchase terms and required
 TLS/VPN reachability are documented in the Apple client repository.
 The local HTTP MCP OAuth flow can be approved with a fresh GrantTap account
 passkey on Mac. This authorizes the selected coding app to use this computer's
@@ -1038,7 +1036,9 @@ phones stay, and nothing goes to GrantTap's relay or address directory any more.
 Each phone then needs the same address, in Computers → this computer → Details →
 Relay or by scanning `granttap phone reconnect`. `granttap relay default` goes
 back to GrantTap's relay. An own relay has no Apple push key, so a closed app
-receives its messages when it is opened.
+receives its messages when it is opened. GrantTap's relay is a test server for up
+to 2 devices and 2 computers per account and can be slow; your own has no account
+limit ([comparison](#what-you-pay-for-and-the-limit-of-our-server)).
 
 `granttap sign-in` is optional. It prints a one-time granttap.com page, opens it
 in the browser (on macOS, Windows and Linux) unless `--no-open`, and waits. On
@@ -1411,11 +1411,10 @@ complete boundary and reporting instructions.
   `granttap sign-in`), then check Devices in the controller. The phone and the
   computer must be in the same GrantTap account; a display name or IP address is
   not a computer identity.
-- **Not covered right after the scan:** an automatic account has no
-  subscription. Scan this computer's QR with a phone signed in to your
-  subscribed account (a GrantTap app with QR sign-in) to move it there, or run
-  `granttap sign-in` and use that account's passkey or login. A phone that
-  joined this computer's automatic account can also subscribe in GrantTap.
+- **Not covered right after the scan:** an automatic account does not hold the
+  app purchase yet. Scan this computer's QR with the phone that has GrantTap
+  signed in to your account to move it there, or run `granttap sign-in` and use
+  that account's passkey or login.
 - **"This computer is signed in to another GrantTap account":** the phone and
   the computer are in different accounts that both have a passkey or login, so
   the scan paired them and changed neither. Run `granttap sign-in` and use the

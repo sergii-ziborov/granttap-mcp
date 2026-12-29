@@ -37,6 +37,7 @@ test("granttap relay shows, changes and restores the relay", async (t) => {
     granttap(["relay", "set", "ws://127.0.0.1:9"], root),
   ]);
   assert.match(shown.stdout, /wss:\/\/relay\.granttap\.com \(GrantTap's relay\)/);
+  assert.match(shown.stdout, /up to 2 devices and 2 computers per account[\s\S]*granttap relay set wss:\/\/relay\.example\.com/);
   assert.match(help.stdout, /Usage: granttap relay/);
   assert.equal(wrong.code, 1);
   assert.equal(dead.code, 1);
@@ -45,6 +46,7 @@ test("granttap relay shows, changes and restores the relay", async (t) => {
   const changed = await granttap(["relay", "set", own], root);
   assert.equal(changed.code, 0, changed.stderr);
   assert.ok(changed.stdout.includes(`${own} (your own relay)`));
+  assert.doesNotMatch((await granttap(["relay"], root)).stdout, /2 computers per account/);
   assert.match(changed.stdout, /A phone cannot reach this address/);
   assert.match(changed.stdout, /no Apple push key/);
   assert.match(changed.stdout, /granttap phone add/);

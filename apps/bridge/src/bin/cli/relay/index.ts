@@ -17,6 +17,16 @@ function describe(relay: RelayAddress): string {
   return `Relay               ${relay.address} (${NAMES[relay.kind]})`;
 }
 
+/** What GrantTap's own relay is for, and the way past it. */
+function hostedLimits(relay: RelayAddress): string[] {
+  if (relay.kind !== "granttap") return [];
+  return [
+    "A test server: up to 2 devices and 2 computers per account, and it can be slow.",
+    "For more, run your own and enter it here: granttap relay set wss://relay.example.com",
+    "How to: https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost",
+  ];
+}
+
 function same(before: RelayAddress, after: RelayAddress): boolean {
   return before.kind === after.kind && before.address === after.address;
 }
@@ -42,7 +52,8 @@ async function main(args: string[]): Promise<number> {
   const [action, address] = args;
   if (args.length === 1 && ["--help", "-h"].includes(action!)) { process.stdout.write(USAGE); return 0; }
   if (args.length === 0) {
-    process.stdout.write(`${describe(currentRelay())}\n`);
+    const relay = currentRelay();
+    process.stdout.write(`${[describe(relay), ...hostedLimits(relay)].join("\n")}\n`);
     return 0;
   }
   if (!(action === "set" && address && args.length === 2) && !(action === "default" && args.length === 1)) {
