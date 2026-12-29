@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../identity";
 import { gitTimedOut } from "./repository-discovery/repository-facts";
+import { createCheckoutFacts } from "./checkout-facts";
 import type { RepositoryFacts } from ".";
 
 let running = 0;
@@ -53,11 +54,13 @@ async function inspect(cwd: string): Promise<RepositoryFacts> {
     ...(unanswered ? { unanswered } : {}) };
 }
 
-/** Share only in-flight observations; a later refresh verifies the checkout again. */
+const checkoutFacts = createCheckoutFacts(inspect);
+
+/** Shares work in flight; a later look asks Git again only when the checkout's own files changed. */
 export function inspectRepositoryAsync(cwd: string): Promise<RepositoryFacts> {
   const active = pending.get(cwd);
   if (active) return active;
-  const next = inspect(cwd).finally(() => { pending.delete(cwd); });
+  const next = checkoutFacts(cwd).finally(() => { pending.delete(cwd); });
   pending.set(cwd, next);
   return next;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMonitorInspection } from '..';
+import { createMonitorInspection, inspectedDirectories } from '..';
+import type { SessionInfo } from '../../../../../../../packages/protocol/schema';
 
 test('stable metadata is shared across catalog ticks while uncommitted work is freshly observed', async () => {
   let metadataReads = 0, statusReads = 0, dirty = false;
@@ -72,4 +73,36 @@ test('nested chat directories share one fresh worktree reading and its canonical
   assert.equal(snapshot.workingTree('/repository'), true);
   assert.equal(snapshot.repository('/repository').revision, 'HEAD');
   assert.equal(statusReads, 1);
+});
+
+test('a checkout only finished chats use is looked at every two minutes, one a current chat uses every time', async () => {
+  let now = 1_000;
+  const looked: string[] = [];
+  const prepare = createMonitorInspection({ now: () => now,
+    repository: async root => ({ root, canonicalRepositoryId: root, worktree: root, revision: 'HEAD' }),
+    workingTree: async root => { looked.push(root); return false; } });
+  const settled = new Set(['/old']);
+  await prepare(['/old', '/now'], false, settled);
+  await prepare(['/now'], false, new Set());
+  await prepare(['/old', '/now'], false, settled);
+  assert.deepEqual(looked.filter(root => root === '/old').length, 1, 'A catalog without history must not forget it');
+  assert.equal(looked.filter(root => root === '/now').length, 3);
+  await prepare(['/old'], true, settled);
+  assert.equal(looked.filter(root => root === '/old').length, 2, 'An explicit refresh looks again');
+  now += 121_000;
+  await prepare(['/old'], false, settled);
+  assert.equal(looked.filter(root => root === '/old').length, 3);
+  await prepare(['/old'], false, new Set());
+  assert.equal(looked.filter(root => root === '/old').length, 4, 'A chat that starts again is watched at once');
+});
+
+test('a directory counts as finished only when every chat in it finished a while ago', () => {
+  const chat = (patch: Partial<SessionInfo>): SessionInfo => ({ sessionId: 'chat', agent: 'codex', state: 'idle',
+    startedAt: 1, lastActivityAt: 1, tokensSession: 0, tokensLastTurn: 0, ...patch });
+  const now = 3_600_000;
+  const { paths, settled } = inspectedDirectories([chat({ cwd: '/old' }), chat({ cwd: '/shared' }),
+    chat({ cwd: '/shared', state: 'working' }), chat({ cwd: '/fresh', lastActivityAt: now - 60_000 }),
+    chat({ cwd: '/background', backgroundTasks: 1 })], now);
+  assert.deepEqual([...settled], ['/old']);
+  assert.deepEqual(new Set(paths), new Set(['/old', '/shared', '/fresh', '/background']));
 });

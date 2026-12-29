@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { ActivityEntry, SessionInfo } from "../../../../../packages/protocol/schema";
 import {
@@ -47,14 +47,16 @@ function recentSummaries(root: string, limit: number): string[] {
   const found: Array<{ path: string; mtime: number }> = [];
   const walk = (dir: string, depth: number): void => {
     if (depth > 3) return;
-    let names: string[];
-    try { names = readdirSync(dir); } catch { return; }
-    for (const name of names) {
-      const path = join(dir, name);
+    let entries: Dirent[];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(path, depth + 1); continue; }
+      if (entry.name !== "summary.json" && !entry.isSymbolicLink()) continue;
       let stat;
       try { stat = statSync(path); } catch { continue; }
       if (stat.isDirectory()) walk(path, depth + 1);
-      else if (name === "summary.json" && Date.now() - stat.mtimeMs <= HISTORY_RETENTION_MS) {
+      else if (entry.name === "summary.json" && Date.now() - stat.mtimeMs <= HISTORY_RETENTION_MS) {
         found.push({ path, mtime: stat.mtimeMs });
       }
     }

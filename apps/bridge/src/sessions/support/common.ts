@@ -1,7 +1,7 @@
 /**
  * Shared helpers for reading agent session logs on disk.
  */
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SessionState } from "../../../../../packages/protocol/schema";
@@ -81,14 +81,18 @@ export function recentLogsAcross(roots: readonly string[], depth = 4, limit = MA
   const out: { path: string; mtime: number }[] = [];
   const walk = (dir: string, level: number): void => {
     if (level > depth) return;
-    let entries: string[];
+    let entries: Dirent[];
     try {
-      entries = readdirSync(dir);
+      entries = readdirSync(dir, { withFileTypes: true });
     } catch {
       return;
     }
-    for (const name of entries) {
-      const full = join(dir, name);
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full, level + 1); continue; }
+      const log = entry.name.endsWith(".jsonl");
+      // Only a log's age matters; a link may stand for a folder.
+      if (!log && !entry.isSymbolicLink()) continue;
       let st;
       try {
         st = statSync(full);
@@ -96,7 +100,7 @@ export function recentLogsAcross(roots: readonly string[], depth = 4, limit = MA
         continue;
       }
       if (st.isDirectory()) walk(full, level + 1);
-      else if (name.endsWith(".jsonl") && Date.now() - st.mtimeMs <= HISTORY_RETENTION_MS) {
+      else if (log && Date.now() - st.mtimeMs <= HISTORY_RETENTION_MS) {
         out.push({ path: full, mtime: st.mtimeMs });
       }
     }

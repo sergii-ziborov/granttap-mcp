@@ -1,6 +1,8 @@
 import {
   artifactImages, artifactImageChunk, canOfferWorkspaceImage, isOutsideWorkspace, workspaceArtifactChunk,
+  type ArtifactImage,
 } from "./artifacts";
+export { workspaceArtifactChunk } from "./artifacts";
 import { desktopTaskActivity } from "../task-activity";
 import type { ActivityEntry, SessionInfo, SessionActivity } from '../../../../../packages/protocol/schema';
 import { nativeTranscriptImage, nativeTranscriptEntry } from '../../../../bridge/src/transcript-history';
@@ -52,10 +54,19 @@ export function sessionImageChunk(session: SessionInfo, activity: SessionActivit
     const picture = nativeTranscriptImage(session, imageId, offset, cursor);
     if (picture) return picture;
   }
-  const artifact = sessionArtifact(session, activity, imageId, cursor);
-  if (!artifact) return undefined;
-  const workspace = sessionArtifactWorkspace(session, storePath);
-  return workspace ? workspaceArtifactChunk(workspace, artifact, offset) : undefined;
+  const located = locateWorkspaceImage(session, activity, { imageId, cursor, storePath });
+  return located ? workspaceArtifactChunk(located.workspace, located.image, offset) : undefined;
+}
+
+export type LocatedWorkspaceImage = { workspace: string; image: ArtifactImage };
+
+/** The picture this chat's own answer links to, and the one workspace it may be read from. */
+export function locateWorkspaceImage(session: SessionInfo, activity: SessionActivity,
+  wanted: { imageId: string; cursor?: string; storePath?: string }): LocatedWorkspaceImage | undefined {
+  if (activity.sessionId !== session.sessionId) return undefined;
+  const image = sessionArtifact(session, activity, wanted.imageId, wanted.cursor);
+  const workspace = image ? sessionArtifactWorkspace(session, wanted.storePath) : undefined;
+  return image && workspace ? { workspace, image } : undefined;
 }
 
 function sessionArtifactWorkspace(session: SessionInfo, storePath?: string): string | undefined {

@@ -10,6 +10,10 @@ pictures are read only from that conversation's provider transcript.
 A picture kept from a helper run (`helper-image:` ids) is read from the run
 picture store in `../helper-runs`, for the chat that started the run only.
 
+`located.ts` remembers for a minute where a workspace picture was found, so its next
+pieces skip the transcript and the Mesh file. Every piece still opens the file with the
+same workspace checks.
+
 Unavailable sources produce an explicit reply; they do not change pairing or
 account state. Apple clients retain validated original bytes locally and use
 their scoped copy when offline. Tests live in `tests/`.

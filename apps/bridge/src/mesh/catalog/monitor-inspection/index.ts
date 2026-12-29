@@ -7,6 +7,10 @@ type Readers = { repository: (cwd: string) => Promise<RepositoryFacts>;
   workingTree: (cwd: string) => Promise<boolean | undefined>; now: () => number };
 export type CatalogInspection = { repository: (cwd: string) => RepositoryFacts;
   workingTree: (cwd: string) => boolean | undefined };
+/** Uncommitted work of a checkout no recent chat works in is looked at this often. */
+const SETTLED_STATUS_MS = 2 * 60_000;
+/** A chat counts as recent for this long after its last activity. */
+const RECENT_CHAT_MS = 10 * 60_000;
 type Observation = { facts: RepositoryFacts; observedAt: number; expiresAt: number };
 
 /** Observation only. Explicit Git and transfer operations continue to inspect native state freshly. */
@@ -15,7 +19,17 @@ export function createMonitorInspection(readers: Readers = {
 }) {
   const metadata = new Map<string, Observation>();
   const pending = new Map<string, Promise<RepositoryFacts>>();
+  const statuses = new Map<string, { dirty: boolean | undefined; observedAt: number }>();
   let admitted = new Set<string>();
+  const workingTree = async (root: string, reuse: boolean): Promise<boolean | undefined> => {
+    const known = statuses.get(root), at = readers.now();
+    if (reuse && known && at >= known.observedAt && at - known.observedAt < SETTLED_STATUS_MS) return known.dirty;
+    const dirty = await readers.workingTree(root);
+    statuses.delete(root);
+    if (statuses.size >= 512) statuses.delete(statuses.keys().next().value!);
+    statuses.set(root, { dirty, observedAt: at });
+    return dirty;
+  };
   const repository = (cwd: string, force: boolean): Promise<RepositoryFacts> => {
     const cached = metadata.get(cwd);
     if (!force && cached && readers.now() >= cached.observedAt && readers.now() < cached.expiresAt) return Promise.resolve(cached.facts);
@@ -31,12 +45,15 @@ export function createMonitorInspection(readers: Readers = {
     pending.set(cwd, next);
     return next;
   };
-  return async (directories: string[], force = false): Promise<CatalogInspection> => {
+  /** `settled` names the directories only finished chats use; their uncommitted work may be two minutes old. */
+  return async (directories: string[], force = false, settled?: ReadonlySet<string>): Promise<CatalogInspection> => {
     admitted = new Set(directories);
     for (const cwd of metadata.keys()) if (!admitted.has(cwd)) metadata.delete(cwd);
     const facts = new Map(await Promise.all([...admitted].map(async cwd => [cwd, await repository(cwd, force)] as const)));
     const roots = new Set([...facts.values()].flatMap(value => value.worktree ? [value.worktree] : []));
-    const workingTrees = new Map(await Promise.all([...roots].map(async root => [root, await readers.workingTree(root)] as const)));
+    const watched = new Set([...facts].flatMap(([cwd, value]) => value.worktree && !settled?.has(cwd) ? [value.worktree] : []));
+    const workingTrees = new Map(await Promise.all([...roots].map(async root =>
+      [root, await workingTree(root, !force && !watched.has(root))] as const)));
     const values = new Map([...facts].map(([cwd, value]) => [cwd, { repository: value,
       workingTree: value.worktree ? workingTrees.get(value.worktree) : undefined }] as const));
     for (const value of [...values.values()]) {
@@ -50,8 +67,19 @@ export function createMonitorInspection(readers: Readers = {
 export const prepareMonitorInspection = createMonitorInspection();
 
 export function prepareMonitorSessionInspection(sessions: SessionInfo[], force = false): Promise<CatalogInspection> {
-  const paths = sessions.flatMap(session => [
-    session.worktree, session.cwd, ...sessionEditedWorktrees(session),
-  ].filter((path): path is string => !!path));
-  return prepareMonitorInspection(paths, force);
+  const { paths, settled } = inspectedDirectories(sessions);
+  return prepareMonitorInspection(paths, force, settled);
+}
+
+/** Every directory the chats use, and those used only by chats that finished a while ago. */
+export function inspectedDirectories(sessions: SessionInfo[], now = Date.now()) {
+  const settled = new Set<string>(), watched = new Set<string>();
+  for (const session of sessions) {
+    const quiet = session.state === "idle" && !session.backgroundTasks && now - session.lastActivityAt > RECENT_CHAT_MS;
+    for (const path of [session.worktree, session.cwd, ...sessionEditedWorktrees(session)]) {
+      if (path) (quiet ? settled : watched).add(path);
+    }
+  }
+  for (const path of watched) settled.delete(path);
+  return { paths: [...watched, ...settled], settled };
 }

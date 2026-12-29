@@ -42,8 +42,10 @@ test("overlapping repository inspections share current work and bound native sub
   assert.equal(active, 0);
   assert.ok(maximum <= 2, `Observed ${maximum} simultaneous Git subprocesses`);
   assert.equal(events.filter(event => event === "start").length, 8);
-  const before = events.length;
-  await inspectRepositoryAsync(repo);
-  assert.ok(readFileSync(calls, "utf8").trim().split("\n").length > before,
-    "A completed lookup is not reused after the repository may have changed");
+  const asked = () => readFileSync(calls, "utf8").trim().split("\n").length;
+  assert.deepEqual(await inspectRepositoryAsync(repo), facts);
+  assert.equal(asked(), events.length, "An unchanged checkout costs no more Git processes");
+  execFileSync("/usr/bin/git", ["-C", repo, "remote", "add", "origin", "https://github.com/example/changed.git"]);
+  assert.match((await inspectRepositoryAsync(repo)).baseRemote ?? "", /example\/changed/);
+  assert.ok(asked() > events.length, "A completed lookup is not reused after the repository changed");
 });

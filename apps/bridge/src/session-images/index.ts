@@ -6,9 +6,12 @@ import { readTranscriptHistory } from '../transcript-history';
 import { publishedSession } from '../session-catalog';
 import { cachedSessionActivity } from '../monitor/support/session-activity';
 import { findSessionCooperatively } from '../sessions';
-import { sessionImageChunk, transcriptImages } from '../../../mcp/src/desktop/image';
+import { locateWorkspaceImage, sessionImageChunk, transcriptImages } from '../../../mcp/src/desktop/image';
 import { helperRunPictureChunk, isHelperRunImageId } from '../helper-runs/pictures/store';
 import { withChatPictures } from '../helper-runs/pictures/chats';
+import { createLocatedImages } from './located';
+
+const locatedImages = createLocatedImages();
 
 /** Pictures a message links to in its workspace, and those the computer kept from the chat's own answers. */
 export function activityWithImages(activity: SessionActivity, session?: SessionInfo, storePath?: string): SessionActivity {
@@ -37,9 +40,16 @@ export async function publishSessionImage(client: RelayClient, query: SessionIma
 }
 
 async function transcriptImageChunk(client: RelayClient, query: SessionImageQuery) {
+  const known = locatedImages.chunk(query.sessionId, query.imageId, query.offset);
+  if (known) return known;
   const session = publishedSession(client, query.sessionId)
     ?? await findSessionCooperatively(query.sessionId);
   const activity = session ? readTranscriptHistory(session, query.historyCursor)
     ?? cachedSessionActivity(session) : undefined;
-  return session && activity ? readSessionImage(query, session, activity) : undefined;
+  if (!session || !activity) return undefined;
+  const located = query.imageId.includes(':image:')
+    ? locateWorkspaceImage(session, activity, { imageId: query.imageId, cursor: query.historyCursor }) : undefined;
+  if (located) locatedImages.remember(session, query.imageId, located);
+  return (located && locatedImages.chunk(query.sessionId, query.imageId, query.offset))
+    ?? readSessionImage(query, session, activity);
 }
