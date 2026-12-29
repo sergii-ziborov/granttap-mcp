@@ -43,9 +43,9 @@ signs in with no passkey: this computer joins the phone's GrantTap account, the
 phone joins this computer's, or both share the automatic account this computer
 created. With an older GrantTap app the scan only pairs; `granttap sign-in`
 then signs this computer in with your account's passkey or login. GrantTap's
-relay needs a subscription for that account; an automatic account has none
-until the phone subscribes or a scan with a phone in a subscribed account moves
-this computer there. With your own relay the scan only pairs. For another
+relay serves an account that holds the app purchase; an automatic account has it
+once a phone with the purchased app joins it, or once a scan with a phone signed
+in to your account moves this computer there. With your own relay the scan only pairs. For another
 iPhone or iPad, choose **Add another phone**; for the same phone after
 reinstall, **Reconnect a phone**. If GrantTap later signs this computer out,
 the card says so and offers **Show a QR**. An automatic account reads "Signed

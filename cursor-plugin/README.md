@@ -18,7 +18,7 @@ keeps each phone response tied to the exact originating chat and prompt.
 Install the supported CLI on this computer, then run:
 
 ```bash
-npm install -g granttap-mcp@0.8.260
+npm install -g granttap-mcp@0.8.261
 granttap setup
 granttap status
 ```
@@ -37,7 +37,7 @@ GrantTap app that has QR sign-in, the scan also signs in, with no passkey: this
 computer joins the phone's GrantTap account, the phone joins this computer's,
 or both share the automatic account this computer created. With an older
 GrantTap app the scan only pairs; `granttap sign-in` then signs this computer
-in. GrantTap's relay then needs a subscription for that account.
+in. GrantTap's relay serves an account that holds the app purchase.
 If Cursor does not render or operate the card, run `granttap phone add`
 in your own interactive terminal; it never prints the QR to an agent log, waits
 for the scan, and says whether this computer moved into the phone's account.

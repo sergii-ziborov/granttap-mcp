@@ -95,7 +95,13 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.260:
+Available now, with GrantTap MCP 0.8.261:
+
+- **`granttap relay` says what our server is for.** It takes up to two devices and two computers per
+  account and can be slow. The command now names that limit and shows how to move to a relay you run
+  yourself, where the limit does not apply.
+- **What you pay for, in one place.** This page describes the single purchase of the app instead of
+  the plans that are no longer sold.
 
 - **A message no longer waits for background work.** A Claude chat that has answered and only waits for
   a test run or an agent takes the next message at once, and that work goes on. Before, the message

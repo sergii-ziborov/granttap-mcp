@@ -175,7 +175,8 @@ test("README does not offer QR sign-in as available in the released runtime or a
 test("README describes QR sign-in, relay coverage and the MCP contract rows", () => {
   const readme = readText("README.md");
   assert.match(readme, /computer signed in, phone not: the phone joins this computer's account/);
-  assert.match(readme, /GrantTap's relay needs a subscription for the account this\s+computer\s+is\s+in/);
+  assert.match(readme, /GrantTap's\s+relay serves an account that holds the app purchase/);
+  assert.doesNotMatch(readme, /needs a subscription/, "the app is one purchase; the plans are retired");
   assert.match(readme, /With your own relay a QR alone is enough/);
   assert.match(readme, /granttap phone add\|reconnect/);
   assert.match(readme, /`granttap sign-in` is optional/);

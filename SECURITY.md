@@ -37,9 +37,9 @@ saved like any other, marked `"automatic": true`. A computer whose sign-in was
 revoked gets a fresh automatic account the same way. If that fails (the rate
 limit, an older account service, no answer), the QR still pairs but carries no
 account grant; a later QR, or the sign-in page below, signs the computer in. An
-automatic account has no subscription, so GrantTap's
-relay refuses it until it is moved into a subscribed account or the phone
-subscribes. Automatic accounts with no credential, no purchase, no live session
+automatic account holds no app purchase, so GrantTap's
+relay refuses it until a phone with the purchased app joins it or it is moved
+into an account that holds the purchase. Automatic accounts with no credential, no purchase, no live session
 and no computer seen for 30 days are deleted. With your own relay no account is
 created.
 
@@ -59,7 +59,7 @@ account is automatic (no passkey and no password):
   this computer; one that also holds another computer, a live session, a
   purchase, a tester grant, a sign-in token or a web key stays where it is, so a
   person who scans a QR they saw never receives the owner's other devices or
-  subscription;
+  purchase;
 - the phone's account is automatic and the computer's is not: when the
   phone's account holds nothing but this phone, it is merged into the
   computer's. When it also holds a computer or a purchase, the account service
