@@ -87,14 +87,19 @@ function localWorkspaces(projectId: string, endpointId: string): Array<string | 
     ? snapshot.project.repositoryRoot : undefined, ...bindings.map(binding => binding.localPathHint)];
 }
 
+/** Whether this key is one of the computer's own paired phones; a Mesh member's device is not. */
+export function isOwnPhone(client: RelayClient, peerPublicKey: string | undefined): boolean {
+  if (!peerPublicKey) return false;
+  const machine = loadConfig(machineConfigPath());
+  return machine.role === "machine" && machine.room === client.room
+    && (machine.peerPublicKey === peerPublicKey || machine.extraPeerPublicKeys?.includes(peerPublicKey) === true);
+}
+
 /** `skill.share` from one of this computer's own paired phones; a Mesh member's device is not asked. */
 export async function handleSkillShare(client: RelayClient, request: SkillShare, peerPublicKey: string | undefined,
   publish: () => Promise<void>): Promise<boolean> {
-  if (!peerPublicKey) return false;
   try {
-    const machine = loadConfig(machineConfigPath());
-    if (machine.role !== "machine" || machine.room !== client.room
-      || (machine.peerPublicKey !== peerPublicKey && !machine.extraPeerPublicKeys?.includes(peerPublicKey))) return false;
+    if (!peerPublicKey || !isOwnPhone(client, peerPublicKey)) return false;
     const endpointId = observedComputerId();
     if (request.endpointId !== endpointId) return false;
     const outcome = request.action === "share"

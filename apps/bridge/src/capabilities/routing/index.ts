@@ -1,3 +1,4 @@
+import { isSkillOff } from "../skill-manage/ledger";
 import type { SessionInfo } from "../../../../../packages/protocol/schema";
 import { loadRuntimeConfig } from "../../config";
 import type { DeliveryOptions } from "../../reply/payload/types";
@@ -20,6 +21,7 @@ export function deliveryRoutingError(target: SessionInfo, options: DeliveryOptio
     if (!workspaceSkills(target.cwd).some(skill => skill.name === options.skill)) {
       return "The selected project skill is no longer available in this task's folder.";
     }
+    if (isSkillOff(options.skill)) return "This skill is turned off on this computer.";
     if ((runtime.sessionSkillsDisabled[target.sessionId] ?? []).includes(options.skill)) {
       return "The selected project skill is disabled for this task.";
     }

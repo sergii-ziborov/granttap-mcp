@@ -5,6 +5,7 @@ import { handleTaskAutomations } from '../../task-automations';
 import { handleTaskQueueEdit, handleTaskQueueReorder } from '../../task-dispatch/order';
 import { handleProjectTransportConfiguration } from '../../task-network/runtime';
 import { handleHookTrust } from "../../codex-hook-trust";
+import { handleSkillManage } from "../../capabilities/skill-manage";
 import { handleSkillShare } from "../../capabilities/skill-share";
 import { handleMeshChatFolders, handleMeshChatMove } from "../../mesh/chat-placement";
 import { handleConfigurationCommand } from "../../configuration-delivery";
@@ -197,6 +198,7 @@ function handlePeerConfiguration(client: RelayClient, payload: Payload, peerPubl
     return handleHookTrust(client, payload, peerPublicKey, publish);
   }
   if (payload.type === 'skill.share') return handleSkillShare(client, payload, peerPublicKey, publish);
+  if (payload.type === 'skill.manage') return handleSkillManage(client, payload, peerPublicKey, publish);
   if (payload.type === 'mesh.chat.move') return handleMeshChatMove(client, payload, peerPublicKey, publish);
   if (payload.type === 'mesh.chat.folders') return handleMeshChatFolders(client, payload, peerPublicKey);
   if (payload.type.startsWith('voice.') || payload.type === 'signin.result') return voiceInboxMessage(payload, peerPublicKey);

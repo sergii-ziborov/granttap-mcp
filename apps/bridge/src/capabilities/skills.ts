@@ -181,7 +181,7 @@ function sharedSkillsIn(root: string): SharedSkill[] {
 function clipSkillText(value: string | undefined, max: number): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  return trimmed.length > max ? trimmed.slice(0, max) : trimmed;
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
 }
 
 function skillDescription(header: string): string | undefined {
@@ -200,13 +200,14 @@ function skillDescription(header: string): string | undefined {
   return clipSkillText(parts.join(scalar.startsWith(">") ? " " : "\n"), 500);
 }
 
-export function readSkillFile(path: string): {
+/** A SKILL.md's header; `isText` when the text itself is given instead of its path. */
+export function readSkillFile(path: string, isText = false): {
   name: string;
   description?: string;
   version?: string;
 } | undefined {
   try {
-    const body = readFileSync(path, "utf8");
+    const body = isText ? path : readFileSync(path, "utf8");
     if (!body.startsWith("---")) return undefined;
     const end = body.indexOf("\n---", 3);
     if (end < 0) return undefined;

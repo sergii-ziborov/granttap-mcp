@@ -9,6 +9,7 @@ import type { Payload, SessionInfo, SessionsStatus } from "../../../../../packag
 import { approvalCatalogStatus, loadRuntimeConfig } from "../../config";
 import { monitorLeadership } from "./leadership";
 import { mcpServersForSession, workspaceSkills, refreshCodexMcpDescriptors } from "../../capabilities";
+import { skillsOff } from "../../capabilities/skill-manage/ledger";
 import { prepareMonitorSessionInspection, type CatalogInspection } from "../../mesh/catalog";
 import { inspectAgentIntegrations } from "../../install";
 import { withCloudRunners } from "../../cloud-runners";
@@ -78,6 +79,7 @@ function decorateSessions(
     runtime.providerSettings[session.agent as keyof typeof runtime.providerSettings] !== false
   );
   const coordinated = runtime.meshEnabled ? meshCatalog(visible, inspection) : visible;
+  const off = new Set(skillsOff().map(row => row.name));
   return coordinated.map((session) => {
     const base: SessionInfo = {
       ...session,
@@ -94,7 +96,7 @@ function decorateSessions(
           ...base,
           skills: workspaceSkills(session.cwd).map((skill) => ({
             ...skill,
-            allowed: !(runtime.sessionSkillsDisabled[session.sessionId] ?? []).includes(skill.name),
+            allowed: ![...off, ...(runtime.sessionSkillsDisabled[session.sessionId] ?? [])].includes(skill.name),
           })),
         }
       : base;

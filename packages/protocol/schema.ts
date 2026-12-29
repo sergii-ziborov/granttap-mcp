@@ -35,6 +35,8 @@ export { SessionImageQuery, SessionImageChunk } from './messages/session-images'
 import { ProviderHookTrust, ProviderHookTrustResult } from "./messages/provider-hooks";
 import { SkillShare, SkillShareResult } from "./messages/skill-share";
 export * from "./messages/skill-share";
+import { SkillManage, SkillManageResult } from "./messages/skill-manage";
+export * from "./messages/skill-manage";
 import { MeshChatFolders, MeshChatFoldersResult, MeshChatMove, MeshChatMoveResult } from "./messages/mesh/chat-move";
 export * from "./messages/mesh/chat-move";
 import { SignInRequest, SignInResult } from "./messages/sign-in";
@@ -163,6 +165,8 @@ export const MachineHeartbeat = z.object({
   taskQueueEdit: z.boolean().optional(),
   /** Makes a repository's Skill one every project here can use, or writes a new one (`skill.share`). */
   skillShare: z.boolean().optional(),
+  /** Turns a Skill off for every agent here and back on, removes or edits a personal one (`skill.manage`). */
+  skillManage: z.boolean().optional(),
   /** Force-restarts a chat whose run hangs (`session.control` with `restart`). */
   sessionRestart: z.boolean().optional(),
   /** Puts a chat in the Mesh the phone names (`mesh.chat.move`). */
@@ -253,6 +257,8 @@ export const Payload = z.union([
   ProviderHookTrustResult,
   SkillShare,
   SkillShareResult,
+  SkillManage,
+  SkillManageResult,
   MeshChatMove,
   MeshChatMoveResult,
   MeshChatFolders,

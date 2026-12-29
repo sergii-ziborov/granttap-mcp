@@ -5,6 +5,7 @@ import {
   loadRuntimeConfig,
   saveRuntimeConfig,
 } from "../runtime";
+import { isSkillOff } from "../../capabilities/skill-manage/ledger";
 
 export function setSessionMcpAllowed(
   rawSessionId: string,
@@ -97,6 +98,11 @@ function mcpBlock(server: string): SessionCapabilityBlock {
   };
 }
 
+function skillOffBlock(skill: string): SessionCapabilityBlock {
+  return { kind: "skill", name: skill,
+    reason: `The person turned skill “${skill}” off on this computer from GrantTap. Do not use it or work around it` };
+}
+
 function skillBlock(skill: string): SessionCapabilityBlock {
   return {
     kind: "skill",
@@ -125,6 +131,7 @@ export function blockedSessionSkill(
   const sessionId = capabilitySessionId(rawSessionId);
   const skill = capabilityName(rawSkillName);
   if (!sessionId || !skill) return null;
+  if (isSkillOff(skill)) return skillOffBlock(skill);
   const runtime = loadRuntimeConfig();
   return (runtime.sessionSkillsDisabled[sessionId] ?? []).includes(skill)
     ? skillBlock(skill)
@@ -181,6 +188,7 @@ export function blockedSessionCapability(
     return mcpBlock(server);
   }
   const skill = skillFromTool(toolName, toolInput);
+  if (skill && isSkillOff(skill)) return skillOffBlock(skill);
   if (skill && (runtime.sessionSkillsDisabled[sessionId] ?? []).includes(skill)) {
     return skillBlock(skill);
   }
