@@ -4,28 +4,31 @@
 [![CI](https://github.com/sergii-ziborov/granttap-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/sergii-ziborov/granttap-mcp/actions/workflows/ci.yml)
 [![License: Commercial](https://img.shields.io/badge/license-Commercial-orange.svg)](LICENSE)
 
-> **Remote control for your AI coding agents: from iPhone, iPad and Apple Watch.**
+> **Remote control for your AI coding agents. This is the part that runs on your computer.**
 
-GrantTap puts the coding agents running on your computer in your pocket. Approve
-a tool call, answer a question, read the latest reply and send the next message
-from iPhone, iPad or Apple Watch, while the agents and your provider sign-ins
-stay on the computer. Claude Code and Codex have the full control path;
-Cursor (Beta) and Grok Build join where their local integrations support it.
+Your agents work on your own computer. GrantTap brings their questions and progress to iPhone,
+iPad, Mac and Apple Watch: approve a command, answer a question, read the reply and send the next
+message from anywhere. The agents and their sign-ins stay on the computer.
 
-`granttap-mcp` is the part that runs on the computer: the `granttap` CLI, the MCP
-server and connection card, provider hooks and a background helper. Pair it with
-the GrantTap app from the App Store for iPhone and iPad: one purchase, no subscription.
+`granttap-mcp` is the `granttap` command, the MCP server with its connection card, the hooks for
+your agents and a background helper. It works with the
+[GrantTap app](https://github.com/sergii-ziborov/granttap): one purchase, no subscription.
 
 <a href="https://apps.apple.com/app/id6809739366"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download GrantTap on the App Store" height="40"></a>
 
-**iPhone and iPad:** on the App Store. **Apple Watch:** a companion to the
-iPhone app, in the same purchase. **Mac:** on the Mac App Store.
-
 [Website](https://granttap.com) ·
+[Guide](https://granttap.com/guide) ·
 [App Store](https://apps.apple.com/app/id6809739366) ·
 [npm](https://www.npmjs.com/package/granttap-mcp) ·
 [Security model](SECURITY.md) ·
-[Relay source](https://github.com/sergii-ziborov/granttap-relay)
+[Relay source](https://github.com/sergii-ziborov/granttap-relay) ·
+[Changelog](CHANGELOG.md)
+
+| What needs you | Every chat, live | Watch an agent work |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/now-dark.webp"><img src="docs/images/now-light.webp" width="230" alt="Now: a command waits for Allow or Deny, a question waits for a reply"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-dark.webp"><img src="docs/images/chat-light.webp" width="230" alt="A chat with an agent, its request and the message field"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/livemap-dark.webp"><img src="docs/images/livemap-light.webp" width="230" alt="Live map of a working chat with its tools, files and agents"></picture> |
+
+<p align="center"><em>GrantTap 1.0.15 with sample work. No private task is shown.</em></p>
 
 ## Quick start
 
@@ -36,39 +39,22 @@ npm install -g granttap-mcp
 granttap setup
 ```
 
-1. `granttap setup` finds Claude Code, Codex, Cursor and Grok Build on this
+1. `granttap setup` finds the supported coding agents on this
    computer, installs or repairs their GrantTap hooks and starts the background
    helper. In an interactive terminal, a computer with no phone yet also gets a
    one-time pairing QR.
 2. Open [GrantTap from the App Store](https://apps.apple.com/app/id6809739366)
    on your iPhone and scan the QR (**Devices → Add a device (Scan QR)**; the same
-   QR comes from `granttap phone add` or the connection card). The scan pairs the
-   phone. With the next GrantTap MCP release and a GrantTap app that has QR
-   sign-in (a later iPhone and iPad update), the scan also signs in, with no
-   passkey:
-   - phone signed in, computer not: this computer joins the phone's GrantTap
-     account;
-   - computer signed in, phone not: the phone joins this computer's account;
-   - neither signed in: both end up in the automatic account this computer
-     created for itself.
-
-   With an older GrantTap app the scan only pairs: then run `granttap sign-in`
-   and use your account's passkey or login to sign this computer in.
-
-   Otherwise a passkey or login is optional and can come later, in the app or
-   with `granttap sign-in`. While this computer is alone in its automatic
-   account it is added to that account, or, when it belongs to an account you
-   already have, the automatic account is merged into that one. Once a phone or
-   another computer shares the automatic account, add the passkey or login on
-   the phone: entered on this computer it moves only this computer. GrantTap's
-   relay serves an account that holds the app purchase. An automatic account has
-   it once the phone with the purchased app joins it, or once you scan with a
-   phone signed in to your account, which moves this computer there. With your own relay a QR alone is enough, and no account is
-   involved. A phone already signed in to this computer's account also links it
-   by itself, without a QR.
+   QR comes from `granttap phone add` or the connection card). With GrantTap 1.0.9 or
+   newer the scan pairs the phone and signs both devices in to one account. No
+   passkey or password is needed. With your own relay no account is involved at
+   all.
 3. Add the plugin for your coding app (see [Install](#install)) to get the
    connection card and the tools in chat, and run `granttap status` at any time
    for a read-only readiness check.
+
+A passkey or login is optional. [Account Mesh and devices](#account-mesh-and-devices)
+explains which account a scan joins and how to add a passkey or login later.
 
 `npx granttap-mcp` only starts the stdio MCP server that the plugins launch. Run
 `granttap setup` from the global install: the background helper and the local MCP
@@ -78,8 +64,8 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ```text
  Your computer                         GrantTap Relay              Your devices
- Claude Code · Codex · Cursor ·  <=>   ciphertext only:     <=>    GrantTap for iPhone and iPad
- Grok Build + granttap-mcp             routes, queues, wakes        Apple Watch through iPhone
+ coding agents + granttap-mcp    <=>   ciphertext only:     <=>    GrantTap for iPhone, iPad, Mac
+                                       routes, queues, wakes        Apple Watch through iPhone
 ```
 
 - **GrantTap app** — where you see the work and decide: Now, Tasks, chats,
@@ -95,211 +81,21 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-Available now, with GrantTap MCP 0.8.261:
+GrantTap MCP 0.8.261 is on npm. The latest changes, in short:
 
-- **`granttap relay` says what our server is for.** It takes up to two devices and two computers per
-  account and can be slow. The command now names that limit and shows how to move to a relay you run
-  yourself, where the limit does not apply.
-- **What you pay for, in one place.** This page describes the single purchase of the app instead of
-  the plans that are no longer sold.
+- **Replies arrive from a busy computer.** Pictures and answers reach the phone even while the
+  computer is loaded, and new tasks start there.
+- **A message no longer waits for background work.** A Claude chat that only waits for a test run or
+  an agent takes the next message at once.
+- **Skills from the phone.** Turn a Skill off for every agent, edit its text or delete it.
+- **Two more agents.** Kimi Code CLI and Google Antigravity CLI: sign in, update, start and continue
+  tasks. Either can run in its own Podman or Docker container.
+- **Quiet when nobody is looking.** Close the app and the computer soon stops sending updates; opening
+  it wakes the computer. Agents, queued messages and automations keep going.
+- **Your own relay in one command.** `granttap relay set wss://your-relay` moves this computer to a
+  server you run, and `granttap relay` names the limit of ours.
 
-- **A message no longer waits for background work.** A Claude chat that has answered and only waits for
-  a test run or an agent takes the next message at once, and that work goes on. Before, the message
-  waited up to ten minutes and the work was then stopped.
-- **Kimi Code and Google Antigravity in agent pods.** An account of either can run in a Podman or Docker
-  container with its own sign-in, as Claude Code already could.
-- **Computer details appear sooner.** The version and the installed agents are sent first; sign-in and
-  cache checks follow.
-- **New tasks start on a busy computer.** A registered project folder is known by its path while Git is
-  too slow to answer.
-
-- **Answers of a busy chat arrive.** Claude Code writes pictures and copies of its requests between
-  the replies, so a phone could get a page with no reply in it. A page now reads on until it holds
-  them, and finished subagents are no longer read again on every refresh.
-
-- **The computer's page names what runs.** Claude Code installed by its newest installer is counted
-  as Claude again, not shown with no running process, as are Antigravity, Kimi Code and Cursor's CLI;
-  the versions of Claude Code, Codex and Kimi Code are shown next to their Update.
-
-- **Fewer questions to the relay.** A message waiting for a busy chat is asked about every five
-  minutes and before it starts, not every two seconds.
-
-- **Quiet when nobody is looking.** Close the app and this computer looks for your phone ten
-  times every 30 seconds and ten times every five minutes, then sends nothing. Opening the app
-  wakes it at once. Agents, queued messages, automations and limit continuations keep going, and
-  approvals and questions are always sent.
-
-- **Opening the app costs little.** The list of older chats, Project maps and tool counts go to the
-  relay when they change, not on every refresh: the relay already keeps the last copy for your phone.
-
-- **Less memory.** Usage of an old chat with a transcript of hundreds of megabytes is read in
-  small pieces and once, and a list of many chats is written to disk once instead of once a chat.
-
-- **The phone hears that a message arrived.** A message waiting for a busy chat no longer
-  shows "Computer receipt not confirmed": the notice cannot be dropped for other traffic, and
-  it is sent again when it was lost. This computer also stops resending Project maps that did
-  not change.
-
-- **Waiting messages no longer load the relay.** A message that waits for a busy chat was looked up on
-  the relay every two seconds. Now it is looked up when it is about to start and otherwise every five minutes.
-
-- **Your own relay.** `granttap relay set wss://your-relay` connects this computer through a
-  relay you run yourself, and `granttap relay default` goes back. The relay's
-  [self-hosting guide](https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost)
-  has a ready image with automatic HTTPS.
-
-- **Kimi Code CLI (Beta).** Install, sign in and update Kimi Code from Coding agents on the
-  phone, then start a task with it or continue one GrantTap started. Kimi Code runs every
-  action without asking in this mode, so a Task or Project with GrantTap rules refuses it.
-
-- **Voice Inbox knows Antigravity and Kimi.** "Задача для Антигравити" or "Task for Kimi"
-  sends the card to that agent.
-
-- **The phone keeps Voice Inbox up to date without listing it all again.** After a change,
-  or when you come back to the app, it asks this Mac only for the cards changed since the
-  last one it has, the newest five.
-
-- **A Voice Inbox card keeps what you said around the request.** "We have Crabrix, and its
-  build fails" said just before the request goes into the card, so the agent knows what it
-  is about and the Project named there is found; a next line that takes the request up
-  again joins the same card.
-
-- **Voice Inbox opens on "Task for Claude".** A recording may also start with
-  "Задача для Клода" or "Task for Codex" (Claude, Codex, Cursor or Grok), and its cards go
-  to that agent, even when the recorder misheard the name.
-
-- **Voice Inbox finds Projects you name in Russian.** Say "в Крабриксе" and the card goes
-  to the `crabrix` folder, even though the phone knows it by its Latin name. Cards read
-  before the phone sent its Projects pick one up as soon as it does.
-
-- **Voice Inbox from PLAUD.** Start a PLAUD recording with a start phrase and ask for
-  tasks out loud. The Mac reads only the transcript of that recording, never the audio,
-  and turns each request into a card on the phone with the agent, Project, computer and
-  model it heard. Nothing reaches an agent until you tap Run. Connect PLAUD from the
-  phone in Settings, Agents & Mesh; the sign-in stays in the Mac's Keychain.
-
-- **Current Codex models.** The model picker and local Codex turns use the newer
-  stable CLI already installed on the computer, including the desktop bundle.
-
-- **Antigravity App and IDE in the task catalog.** GrantTap shows local conversations
-  from the Antigravity App and IDE. Explicit, recent provider activity shows the
-  conversation as working. Open discovered conversations in Antigravity to reply.
-
-- **Claude Code in a pod.** From a computer's Add on the phone, an extra Claude
-  Code account can run in a Podman or Docker container with its own
-  subscription. It sees only the project folders chosen for it and its own;
-  the computer installs Podman, starts its machine, creates the container and
-  installs Claude Code itself (Mac and Linux).
-
-- **Antigravity limits.** A chat with Google Antigravity shows the 5-hour and
-  weekly limits that `agy usage` reports: Gemini models, and Claude and GPT
-  models under their own name. The phone said no limits had arrived.
-
-- **Antigravity ring on the Lock Screen card.** The card shows Antigravity's
-  remaining limit after Claude, Codex, Grok and Cursor (iPhone build 385 or
-  later; earlier builds keep their rings and ignore it).
-
-- **Allow all actions for Antigravity.** A chat with Google Antigravity can
-  let it approve every action itself (`--dangerously-skip-permissions`,
-  still in its terminal sandbox). With Approve for me it can still refuse an
-  action it wants reviewed, and nobody can review one on a headless turn
-  (iPhone build 388 or later).
-
-- **Antigravity in your repositories.** A task for Google Antigravity CLI in a
-  repository that belongs to a Mesh Project starts. It was refused as needing
-  Project rules, though the Project had none.
-
-- **Lock Screen card.** A computer's update lists the Tasks working now first,
-  counts them, and names each chat by the person's latest request, as the
-  phone's list does. It also carries how much of each agent's account limit
-  is left, which the card shows as a ring per agent.
-- **Windows coding agents.** Sign-in, sign-in status, updates and chats sent
-  from the phone start Claude Code, Codex and the other agents on Windows, and
-  the MCP updates itself there. Computers on an earlier MCP need one manual
-  `npm install -g granttap-mcp@latest`.
-- **Claude desktop app on Windows.** The app's `claude.exe` shortcut in
-  `WindowsApps` is no longer taken for Claude Code. A PC with only the app
-  shows Claude Code as not installed, and the phone offers to install it.
-- **Install a missing agent.** Coding agents on the phone can run the vendor's
-  own installer for an agent the computer does not have yet.
-- **Antigravity CLI sign-in and update.** Coding agents shows whether `agy` is
-  signed in, signs it in through Google's page and the code Google shows, and
-  updates it with `agy update`.
-- **Chat whose folder is gone.** A message to a chat whose last folder was
-  deleted, a temporary folder cleared by a restart say, continues in the
-  closest folder that still exists instead of failing to start.
-- **Loaded skills.** A skill or command text Claude Code adds to a chat is no
-  longer shown on the phone as the person's own message or chat title.
-- **Permission mode kept.** A Claude chat continued from the phone keeps the
-  permission mode chosen on the computer, and the phone shows that mode.
-- **Longer approval wait.** A hook waits 110 seconds for the phone's decision
-  instead of 60.
-- **Claude Code accounts.** A computer can carry a second Claude Code account
-  and run each chat in its own account.
-
-- **Computer status.** Linked computers report MCP status while cache size is
-  measured in the background.
-- **Agent restart.** GrantTap reports a restart as complete once the provider
-  accepts the replacement turn.
-
-- **Antigravity model and effort.** GrantTap 1.0.12 (356) can show the models
-  that the Mac's Antigravity CLI lists, with the effort levels for each model.
-  Approval options apply to the selected turn in Antigravity and Codex.
-
-- **Automatic launch retry.** If the computer runs out of memory, disk space,
-  or process slots before the agent starts, GrantTap explains the wait and
-  retries the original launch automatically.
-- **Google Antigravity CLI (Beta).** Start or continue a task with attached
-  files on a paired computer with `agy` installed and signed in. The iPhone
-  and iPad picker requires GrantTap 1.0.12 (build 353) or later.
-- **Delayed responses.** After 30 minutes without a final answer, the
-  computer reports the delay. On a compatible app, a turn that also has
-  no recent activity offers a restart.
-
-Previous releases include:
-
-- **Video for the agent (app 1.0.10).** Choose Photos or Videos in the composer,
-  or record up to 60 seconds with the camera. The phone shrinks the video and
-  attaches up to six frames with their times, so Claude, Codex or Grok can see
-  what is in it; a long video goes as its start, and its name says so.
-- **Chat key for browsers (app 1.0.10).** Devices always offers it: scan the QR
-  at granttap.com/account and granttap.com/control can read and answer your
-  end-to-end encrypted chats. Read the warning first: with the key in your
-  account, any browser signed in to it can read your chats.
-- **The pairing QR signs in (app 1.0.9 or newer, MCP 0.8.216 or newer).** On
-  GrantTap's relay a computer without a GrantTap account creates an automatic
-  one, and the QR's sealed mailbox carries a one-time account grant: the
-  computer joins the phone's account, or the phone joins the computer's. A
-  passkey or login (`sign_in`, `granttap sign-in`) is optional and can come
-  later; the Mac app uses the same grant to sign in in one step (0.8.225).
-- **Runs linked to the chat that started them.** A `codex exec`, `claude -p` or
-  `grok -p` run, a Claude subagent, or a run a script starts from a prompt file
-  names the chat that started it and sits under it on the phone, with its end
-  spelled out (`Codex stopped: …`, `Picture saved: …`). A chat the phone
-  started is never guessed under another chat that only named its folder
-  (0.8.228), and a chat that was goes to its repository's Mesh with the runs it
-  started there (0.8.232).
-- **Each repository in its own Mesh.** A chat that works in another repository
-  with its own remote no longer brings it into its Mesh; only you add one
-  repository to another's Mesh. Moving a chat to another Mesh offers a new Mesh
-  for the repository the chat works in (0.8.232).
-- **Tokens by tool.** The helper counts the tokens each MCP server, tool, skill
-  and command was sent and gave back (0.8.222). The app shows them from 1.0.11.
-- **Codex delivery that survives the Codex app.** When the desktop Codex app no
-  longer serves its old connection, phone messages continue the chat through the
-  Codex CLI instead of being refused (0.8.230). While the Codex app holds a chat
-  open, its phone messages wait in the queue and go once the app lets go, instead
-  of being refused; a resumed chat keeps its own model (0.8.233).
-- **Automatic runtime updates.** The helper checks for a new version every hour
-  and switches when running work allows, usually taking a chat's running turn
-  along and never dropping a waiting message. Switch it off on the connection
-  card.
-- **End-to-end encrypted relay.** Messages, approvals and catalogs travel as
-  ciphertext; a relay wake carries no task content.
-
-GrantTap 1.0.11 for iPhone and iPad also includes Mesh → Skills for each project
-on a computer and reordering or editing queued messages after they reach the
-computer (requires GrantTap MCP 0.8.223 or later).
+[The full list of changes](CHANGELOG.md)
 
 ## Start here
 
@@ -495,6 +291,23 @@ service or a chat's MCP server holds the computer's lease, answers phones
 signing in with the account, so a phone is answered whenever any of them runs.
 See [account link state](apps/bridge/src/account-link-state/README.md).
 
+### Which account a scan joins
+
+With GrantTap 1.0.9 or newer and GrantTap MCP 0.8.216 or newer, on GrantTap's relay:
+
+- phone signed in, computer not: this computer joins the phone's GrantTap account;
+- computer signed in, phone not: the phone joins this computer's account;
+- neither signed in: both end up in the automatic account this computer created for itself.
+
+With an older GrantTap app the scan only pairs: then run `granttap sign-in` and
+use your account's passkey or login to sign this computer in.
+
+GrantTap's relay serves an account that holds the app purchase. An automatic
+account has it once the phone with the purchased app joins it, or once you scan
+with a phone signed in to your account, which moves this computer there. A phone
+already signed in to this computer's account links it by itself, without a QR.
+With your own relay a QR alone is enough, and no account is involved.
+
 ## Phones paired with a computer
 
 Every phone or iPad that scanned a QR for a computer keeps a key there until someone removes it, so test and
@@ -544,18 +357,11 @@ folder, with its chats and sign-in, on the computer. Up to 8 accounts per comput
 
 ## Mac, iPhone, iPad, and Apple Watch
 
-<p align="center">
-  <img src="docs/images/iphone-command-center.png" width="230" alt="GrantTap Now with Needs You and at-risk tasks">
-  <img src="docs/images/iphone-chat.png" width="230" alt="GrantTap live task timeline and composer">
-  <img src="docs/images/iphone-mcp-usage.png" width="230" alt="GrantTap actionable usage overview">
-</p>
+| Start a task | Tokens and limits | Tools and Skills |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/newtask-dark.webp"><img src="docs/images/newtask-light.webp" width="230" alt="New Task: project, computer, agent, model and effort"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/usage-dark.webp"><img src="docs/images/usage-light.webp" width="230" alt="Tokens, chats, tool calls and the limits that are left"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/skills-dark.webp"><img src="docs/images/skills-light.webp" width="230" alt="Tools and Skills of a project"></picture> |
 
-<p align="center">
-  <img src="docs/images/apple-watch-inbox.png" width="180" alt="GrantTap Needs You on Apple Watch">
-  <img src="docs/images/apple-watch-approval.png" width="180" alt="GrantTap approval on Apple Watch">
-</p>
-
-<p align="center"><em>GrantTap iPhone and Apple Watch screens with deterministic sample work; no private user tasks are shown.</em></p>
+<p align="center"><img src="docs/images/watch.webp" width="180" alt="A command waits for Deny or Allow on Apple Watch"><br><em>Approve from Apple Watch. All screens show sample work.</em></p>
 
 ## Supported providers
 
@@ -563,6 +369,11 @@ folder, with its chats and sign-in, on the computer. Up to 8 accounts per comput
 - Cursor (Beta): Task visibility and supported local controls, with narrower coverage.
 - Grok Build: local history and headless follow-ups through an installed,
   authenticated CLI; provider hook and scoped Mesh coverage remain narrower.
+- Google Antigravity CLI (Beta): start and continue tasks, models, effort and limits
+  through the installed `agy`. Chats of the Antigravity app and IDE are shown; reply to
+  them in Antigravity.
+- Kimi Code CLI (Beta): start and continue tasks. It runs every action without asking in
+  this mode, so a Task or Project with GrantTap rules refuses it.
 
 GrantTap reports the depth each provider actually exposes. Visibility does not
 imply deterministic remote blocking or full mobile continuation.
@@ -626,22 +437,9 @@ unidentified Cursor decision is not assigned to an invented call. Script and
 `SKILL.md` fingerprints include a content hash when the local file is readable,
 separate from their path identity. Missing content evidence remains unknown.
 
-<p align="center">
-  <img src="docs/images/iphone-projects-shared.png" width="200" alt="Projects: one owned by this phone, one shared by another">
-  <img src="docs/images/iphone-linked-projects.png" width="200" alt="Two linked Projects with separate access scopes">
-  <img src="docs/images/iphone-project-mesh.png" width="200" alt="A Project: Governance, members and computers, Mesh status, repositories, Tasks">
-  <img src="docs/images/iphone-task-route.png" width="200" alt="A Task: executions, Runtime history, and resource claims">
-  <img src="docs/images/iphone-handoff.png" width="200" alt="Task handoff: destination, push, and readiness checks">
-</p>
-
-<p align="center"><em>Shared Projects · linked repository bindings with separate Project access · Project management · Task execution history · handoff readiness</em></p>
-
-<p align="center">
-  <img src="docs/images/iphone-weavatrix-graph.png" width="200" alt="Full-screen architecture graph with sample evidence">
-  <img src="docs/images/iphone-health-code-towers.png" width="200" alt="Full-screen Health code towers with sample evidence">
-</p>
-
-<p align="center"><em>These are deterministic simulator fixtures, not reports from a live customer repository.</em></p>
+| A project and its tasks | The code on one plan |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mesh-dark.webp"><img src="docs/images/mesh-light.webp" width="230" alt="A Mesh with its tasks and repositories"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-dark.webp"><img src="docs/images/graph-light.webp" width="230" alt="The code of a project drawn as a plan of files and folders"></picture> |
 
 Health and Graph share one architecture build state. With Engine enabled,
 active repository bindings schedule missing or changed analysis automatically;
@@ -660,13 +458,6 @@ measurements with the selected thresholds. Green means within those checks; red
 means review a threshold; unmeasured code remains unknown. Correctness, test
 coverage and runtime performance are not inferred. Analysis uses this computer's
 verified Git checkout roots, observed revision and local Git exclusions.
-
-<p align="center">
-  <img src="docs/images/iphone-chat-work-summary.png" width="200" alt="Files and Agents above the composer with deterministic sample work">
-  <img src="docs/images/iphone-chat-files.png" width="200" alt="Saved Task checkout folder tree">
-</p>
-
-<p align="center"><em>Native build181 captures with deterministic sample data.</em></p>
 
 An authenticated controller can request a separate, one-time device credential
 for another iPhone or iPad from each Live linked computer. The phone packages
@@ -762,6 +553,9 @@ of a topic it produces, the caller of an API it changes), and the scoped
 
 ### Members, roles, and computers of their own
 
+> GrantTap 1.0.8 and later no longer offers inviting other people. This section describes how the
+> runtime treats Projects shared before that.
+
 A Project is shared from the phone that owns it, and that phone stays the
 hub: nothing a member does reaches a computer without passing through it.
 The owner manages **company accounts** and repository grants separately from
@@ -784,18 +578,6 @@ a message, a pause, a handoff, or a release is forwarded, and a refusal comes
 back to the member's phone as a message of its own, naming the rule. Changing
 a role takes effect at once; removing a member stops the forwarding at once,
 though nothing already seen can be recalled.
-
-<p align="center">
-  <img src="docs/images/iphone-company-accounts.png" width="200" alt="Company accounts separate from Mesh device links">
-  <img src="docs/images/iphone-company-repositories.png" width="200" alt="Selected repository IDs for one company account">
-  <img src="docs/images/iphone-company-device-invite.png" width="200" alt="Controller device code before any Mesh Project grant">
-  <img src="docs/images/iphone-members.png" width="200" alt="Members and computers of a Project, seen by its owner">
-  <img src="docs/images/iphone-invite.png" width="200" alt="Invite a person: name, role, and the four answers under it">
-  <img src="docs/images/iphone-join-project.png" width="200" alt="Join a Project from another phone: scan the invite or paste it">
-  <img src="docs/images/iphone-members-shared.png" width="200" alt="A shared Project on the member's phone, with a computer of their own to add">
-</p>
-
-<p align="center"><em>Company accounts and repository grants · separate Mesh members and device links · joining from another phone</em></p>
 
 A member works in the Project with computers of their own. Adding one hands
 it the Project's mesh key over the pairing the member's phone already trusts,
@@ -852,10 +634,6 @@ the phone can leave it out of New Task and keep its tasks visible. See
 [folder Meshes](apps/bridge/src/mesh/local-remote/README.md).
 
 ### Task reports
-
-<p align="center">
-  <img src="docs/images/iphone-report.png" width="200" alt="A Task report: figures first, then every table, as PDF or CSV">
-</p>
 
 A Task is reported from the phone as a PDF to read and forward, or a CSV with
 every table: tokens, tool calls, wrong turns, CPU time, peak memory, and wall
@@ -1342,13 +1120,6 @@ still apply; a selected mode is distinct from a confirmed policy receipt.
 
 ## Project Governance
 
-<p align="center">
-  <img src="docs/images/iphone-governance.png" width="200" alt="Project Governance: one answer per kind of capability, and the enforcement it reached">
-  <img src="docs/images/iphone-member-detail.png" width="200" alt="A member: role, answers, and removal">
-</p>
-
-<p align="center"><em>Governance for the whole Project · a member's answers, changed at once</em></p>
-
 Capabilities are decided per Project, not per task. A policy names an effect —
 `allow`, `ask`, or `deny` — for each kind (skills, MCP servers, shell and
 scripts, file writes, deploy, network), and may name one capability alone: one
@@ -1496,7 +1267,7 @@ GrantTap MCP, its CLI, and bundled plugins are distributed under the
 Third-party dependencies retain their own terms; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-GrantTap is not affiliated with Anthropic, OpenAI, Apple, Anysphere, or xAI.
+GrantTap is not affiliated with Anthropic, OpenAI, Apple, Anysphere, Google, Moonshot AI, or xAI.
 
 ## Repository facts and execution checkout
 

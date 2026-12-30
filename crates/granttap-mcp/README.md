@@ -24,7 +24,7 @@ Node LaunchAgent failures often come from a missing `node` on `PATH`. A single s
 ## Build
 
 ```bash
-cd /Users/serhiirihgt/dev/granttap-mcp
+cd granttap-mcp
 cargo build -p granttap-mcp --release
 ```
 
@@ -34,7 +34,7 @@ cargo build -p granttap-mcp --release
 {
   "mcpServers": {
     "granttap": {
-      "command": "/Users/serhiirihgt/dev/granttap-mcp/target/release/granttap-mcp",
+      "command": "/path/to/granttap-mcp/target/release/granttap-mcp",
       "args": []
     }
   }

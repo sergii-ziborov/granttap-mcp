@@ -163,13 +163,12 @@ test("docs name one phone-app path for scanning a computer's QR, and the card's 
   }
 });
 
-test("README does not offer QR sign-in as available in the released runtime or app", () => {
+test("README names the releases QR sign-in needs and what an older app does", () => {
   const readme = readText("README.md");
-  const availableNow = readme.slice(readme.indexOf("Available now,"), readme.indexOf("Coming with the next GrantTap MCP release"));
-  assert.ok(availableNow.length > 0, "both sections exist");
-  assert.doesNotMatch(availableNow, /QR scan signs in/);
+  assert.match(readme, /With GrantTap 1\.0\.9 or\s+newer the scan pairs the phone and signs both devices in/);
+  assert.match(readme, /GrantTap 1\.0\.9 or newer and GrantTap MCP 0\.8\.216 or newer/);
   assert.match(readme, /With an older GrantTap app the scan only pairs: then run `granttap sign-in`/);
-  assert.doesNotMatch(readme, /Coming in the next iPhone and iPad update \(1\.0\.3\)/, "1.0.3 is on the App Store");
+  assert.doesNotMatch(readme, /next GrantTap MCP release|a later iPhone and iPad update/, "QR sign-in is released");
 });
 
 test("README describes QR sign-in, relay coverage and the MCP contract rows", () => {
