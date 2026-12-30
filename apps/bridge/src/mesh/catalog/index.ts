@@ -134,6 +134,7 @@ function linkSessions(
     linked[index] = linkSession({ store, session: visible[index]!, computerId, inspect: inspectOnce, inspectWorkingTree, placed,
       phoneMeshes });
   }
+  if (typeof inspect !== "function" && inspect.folders) store.recordFolders(computerId, inspect.folders);
   return linked;
 }
 
@@ -175,6 +176,7 @@ function linkSession(input: LinkInput): SessionInfo {
   }
   // A chat without a Mesh waits for the next reading: placed by its folder alone, it would found a second one.
   if (repository.unanswered && !knownProjectId) return session;
+  const unread = repository.unanswered || repository.missing;
   // The Mesh the person chose for this chat wins over its folder's and its parent's; its folder binds nothing there.
   const natural = store.projectIdForRepository(repository.canonicalRepositoryId, computerId)
     ?? projectIdentity(repository.canonicalRepositoryId);
@@ -185,9 +187,11 @@ function linkSession(input: LinkInput): SessionInfo {
   if (inheritsParentMesh(session, repository)) return linkStartedChild(input, agent, cwd, knownTaskId);
   // A chat the person took back to its folder's Mesh leaves the Task it had in the Mesh they chose before, and a chat
   // leaves one it was only drawn into.
-  const kept = knownProjectId && (repository.unanswered || !strayChat(input, knownProjectId, natural, repository)) ? knownProjectId : undefined;
+  const kept = knownProjectId && (unread || !strayChat(input, knownProjectId, natural, repository)) ? knownProjectId : undefined;
   const projectId = (pin === natural ? natural : undefined) ?? kept ?? natural;
   const knownProject = store.project(projectId);
+  // A folder that is gone gets no Mesh of its own.
+  if (repository.missing && !knownProject) return session;
   const project = knownProject ?? {
     projectId,
     name: basename(repository.root) || "Project",

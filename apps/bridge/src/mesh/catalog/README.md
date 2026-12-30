@@ -52,6 +52,16 @@ Pythilo chats begun from the phone in `~/dev` stayed in GrantTap's Mesh after
 (`tests/stray-repositories.test.ts`). A chat the person drives keeps its Task
 wherever it works.
 
+A folder can be deleted while its Mesh lives on: a cleaned temporary folder, a
+removed worktree, an unplugged disk. The monitor asks about every folder this
+computer offers on each reading ([`folder-presence`](folder-presence/index.ts)).
+One that is gone has its binding marked unavailable, so the phone no longer
+offers it for a new Task, and a Task sent there is refused with the choice of
+another folder. Its Mesh keeps its tasks, and the folder is offered again when it
+is back. A folder that cannot be read is not taken for gone. A chat in a folder
+that is gone founds no Mesh. A phone was offered `/private/tmp/…` checkouts days
+after they were cleaned away (31 December 2026).
+
 Git facts are shared only within one catalog batch. The next reading refreshes
 the root, origin, worktree, and revision, including a workspace which becomes an
 empty Git repository before its first commit or later gains an origin. Neither

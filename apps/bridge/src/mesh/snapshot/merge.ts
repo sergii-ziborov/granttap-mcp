@@ -23,6 +23,10 @@ export function mergeSnapshotState(state: StoreState, input: SnapshotValue): voi
   };
   candidate.projects = mergeBy(candidate.projects, [project], (item) => item.projectId);
   for (const binding of snapshot.bindings ?? []) {
+    // Only a computer itself says that its folder is back; a copy another one still carries does not.
+    const known = candidate.bindings.find((item) => item.bindingId === binding.bindingId);
+    if (known && !known.available && binding.available && snapshot.publisherEndpointId
+      && binding.endpointId !== snapshot.publisherEndpointId) continue;
     candidate.bindings = upsertBinding(candidate, binding).bindings;
   }
   candidate.peers = mergeBy(candidate.peers, snapshot.peers ?? [], integrationPeerKey)

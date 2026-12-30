@@ -89,6 +89,8 @@ export function evaluateCreateTask(input: {
   const endpoint = input.localEndpointId ?? computerId();
   const store = localMeshStore();
   const repository = inspectRepository(input.cwd);
+  // Every version of the phone offers another folder for this refusal; an agent cannot start in one that is gone.
+  if (repository.missing) return { ok: false, reason: "unknown_workspace", detail: DETAILS.unknown_workspace };
   try {
     const requested = input.projectId?.trim();
     // On an overloaded computer Git can miss its time limit. A folder this computer already offers for

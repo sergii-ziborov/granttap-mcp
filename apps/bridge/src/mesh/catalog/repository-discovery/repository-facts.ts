@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../../identity";
+import { folderGone } from "../folder-presence";
 
 export type RepositoryFacts = {
   root: string;
@@ -10,6 +11,8 @@ export type RepositoryFacts = {
   branch?: string;
   /** Git was too slow to answer: a missing remote or root here says nothing about the checkout. */
   unanswered?: true;
+  /** The folder is no longer on this computer. */
+  missing?: true;
 };
 
 /** A command stopped at its time limit, unlike one Git answered with "no". */
@@ -62,13 +65,15 @@ export function inspectRepository(cwd: string): RepositoryFacts {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
   const rawRemote = git(root, ["remote", "get-url", "origin"]);
   const baseRemote = rawRemote ? sanitizedRepositoryRemote(rawRemote) : undefined;
+  const worktree = git(root, ["rev-parse", "--show-toplevel"]);
   const facts = {
     root,
     baseRemote,
     canonicalRepositoryId: canonicalRepositoryIdentity(rawRemote, root),
-    worktree: git(root, ["rev-parse", "--show-toplevel"]),
+    worktree,
     revision: git(root, ["rev-parse", "HEAD"]),
     branch: git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
+    ...(!worktree && folderGone(cwd) ? { missing: true as const } : {}),
   };
   return unanswered ? { ...facts, unanswered } : facts;
 }

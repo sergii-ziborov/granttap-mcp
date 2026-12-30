@@ -1,12 +1,15 @@
 import type { SessionInfo } from "../../../../../../packages/protocol/schema";
 import { sessionEditedWorktrees } from "../../../sessions/support/repository-checkout/edit-worktrees";
+import { readFolderPresence, type FolderPresence } from '../folder-presence';
 import { inspectRepositoryAsync, inspectWorkingTreeAsync } from '../repository-inspection';
 import { inspectRepository, hasUncommittedWork, type RepositoryFacts } from '..';
 
 type Readers = { repository: (cwd: string) => Promise<RepositoryFacts>;
   workingTree: (cwd: string) => Promise<boolean | undefined>; now: () => number };
 export type CatalogInspection = { repository: (cwd: string) => RepositoryFacts;
-  workingTree: (cwd: string) => boolean | undefined };
+  workingTree: (cwd: string) => boolean | undefined;
+  /** Which of the folders this computer offers in its Meshes are still there. */
+  folders?: FolderPresence };
 /** Uncommitted work of a checkout no recent chat works in is looked at this often. */
 const SETTLED_STATUS_MS = 2 * 60_000;
 /** A chat counts as recent for this long after its last activity. */
@@ -66,9 +69,13 @@ export function createMonitorInspection(readers: Readers = {
 
 export const prepareMonitorInspection = createMonitorInspection();
 
-export function prepareMonitorSessionInspection(sessions: SessionInfo[], force = false): Promise<CatalogInspection> {
+/** `offered` are the folders this computer's Meshes offer, whether or not a chat still works there. */
+export async function prepareMonitorSessionInspection(sessions: SessionInfo[], force = false,
+  offered: readonly string[] = []): Promise<CatalogInspection> {
   const { paths, settled } = inspectedDirectories(sessions);
-  return prepareMonitorInspection(paths, force, settled);
+  const [inspection, folders] = await Promise.all([
+    prepareMonitorInspection(paths, force, settled), readFolderPresence(offered)]);
+  return { ...inspection, folders };
 }
 
 /** Every directory the chats use, and those used only by chats that finished a while ago. */

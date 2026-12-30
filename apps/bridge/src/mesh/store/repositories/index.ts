@@ -7,6 +7,7 @@ import type { ProjectBindingSummary as BindingValue } from "../../../../../../pa
 import { upsertBinding } from "../../catalog/binding-state";
 import { folderMeshHoldsRemote, otherRepositoryMesh } from "../../local-remote/folder-meshes";
 import { MeshPreparedStore } from "../receipts/prepared-availability";
+import type { FolderPresence } from "../../catalog/folder-presence";
 import { bindingRemoved, MAX_REMOVED_BINDINGS, type RemovedBinding } from "../state";
 
 export type RepositoryBindOutcome =
@@ -28,6 +29,25 @@ export class MeshRepositoryStore extends MeshPreparedStore {
   endpointBindings(endpointId: string): BindingValue[] {
     this.sync();
     return this.state.bindings.filter((item) => item.endpointId === endpointId).map((item) => ({ ...item }));
+  }
+
+  /**
+   * Take in which of this endpoint's folders are there. One that is gone stops being offered for new Tasks and
+   * keeps its history; it is offered again when it is back, as a folder on an unplugged disk may be.
+   */
+  recordFolders(endpointId: string, folders: FolderPresence): number {
+    this.sync();
+    let changed = 0;
+    const bindings = this.state.bindings.map((binding) => {
+      const there = binding.endpointId === endpointId && binding.localPathHint ? folders.get(binding.localPathHint) : undefined;
+      if (there === undefined || there === binding.available) return binding;
+      changed++;
+      return { ...binding, available: there };
+    });
+    if (changed === 0) return 0;
+    this.state.bindings = bindings;
+    this.save();
+    return changed;
   }
 
   /** Whether the person took this repository out of the Project on this endpoint. */

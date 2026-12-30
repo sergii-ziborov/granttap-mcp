@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { canonicalRepositoryIdentity, sanitizedRepositoryRemote } from "../identity";
 import { gitTimedOut } from "./repository-discovery/repository-facts";
 import { createCheckoutFacts } from "./checkout-facts";
+import { readFolderPresence } from "./folder-presence";
 import type { RepositoryFacts } from ".";
 
 let running = 0;
@@ -48,10 +49,11 @@ async function inspect(cwd: string): Promise<RepositoryFacts> {
     git(root, ["rev-parse", "HEAD"]),
     git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
   ]);
+  const gone = !worktree && (await readFolderPresence([cwd])).get(cwd) === false;
   return { root, worktree, revision, branch,
     baseRemote: rawRemote ? sanitizedRepositoryRemote(rawRemote) : undefined,
     canonicalRepositoryId: canonicalRepositoryIdentity(rawRemote, root),
-    ...(unanswered ? { unanswered } : {}) };
+    ...(unanswered ? { unanswered } : {}), ...(gone ? { missing: true } : {}) };
 }
 
 const checkoutFacts = createCheckoutFacts(inspect);

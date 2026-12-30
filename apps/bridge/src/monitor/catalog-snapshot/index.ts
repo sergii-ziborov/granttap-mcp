@@ -8,6 +8,7 @@ import { skillsOff } from "../../capabilities/skill-manage/ledger";
 import { prepareMonitorSessionInspection, type CatalogInspection } from "../../mesh/catalog";
 import { inspectAgentIntegrations } from "../../install";
 import { withCloudRunners } from "../../cloud-runners";
+import { computerId } from "../../mesh/identity/computer";
 import { localMeshStore } from "../../mesh/local-remote/local";
 import { meshCatalog } from "../../mesh/runtime";
 import { scanSessionHistoryCooperatively, scanSessionsCooperatively, TOKEN_WINDOW_HOURS } from "../../sessions";
@@ -63,7 +64,8 @@ export async function monitorSnapshot(input: {
   const all = [...sessions, ...(historical ?? [])].filter(session =>
     runtime.providerSettings[session.agent as keyof typeof runtime.providerSettings] !== false);
   if (all.some(session => session.agent === 'codex')) await refreshCodexMcpDescriptors();
-  const inspection = runtime.meshEnabled ? await prepareMonitorSessionInspection(all, forceHistory) : undefined;
+  const inspection = runtime.meshEnabled ? await prepareMonitorSessionInspection(all, forceHistory,
+    localMeshStore().endpointBindings(computerId()).flatMap(binding => binding.localPathHint ?? [])) : undefined;
   return {
     type: "sessions.status",
     machine: computerDisplayName(),

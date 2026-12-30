@@ -22,12 +22,15 @@ import type { RepositoryFacts } from "./repository-facts";
  * it, and it keeps its own Mesh. A chat begun for GrantTap that went on to work
  * in Pythilo bound Pythilo to GrantTap's Mesh, and every Pythilo chat followed.
  * Only the person puts it there; a binding they made is kept up to date.
+ *
+ * A folder that is gone is not bound: nothing can start there. A binding it already has stays, as
+ * `recordFolders` last found it.
  */
 export function bindSessionRepository(
   store: MeshStore, project: Project, repository: RepositoryFacts, computerId: string, lastSeenAt: number,
 ): void {
   // Without its remote a checkout looks like a plain folder and would get a second Mesh.
-  if (repository.unanswered) return;
+  if (repository.unanswered || repository.missing) return;
   const { projectId } = project;
   const repositoryId = repository.canonicalRepositoryId;
   if (folderMeshHoldsRemote(project, repositoryId)) {
