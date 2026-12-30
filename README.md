@@ -81,8 +81,10 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-GrantTap MCP 0.8.261 is on npm. The latest changes, in short:
+GrantTap MCP 0.8.262 is on npm. The latest changes, in short:
 
+- **ZIP archives open on the phone.** An archive in a chat opens like a folder; pictures, PDF and
+  documents open too, and any of them can be saved.
 - **Replies arrive from a busy computer.** Pictures and answers reach the phone even while the
   computer is loaded, and new tasks start there.
 - **A message no longer waits for background work.** A Claude chat that only waits for a test run or

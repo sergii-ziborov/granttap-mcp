@@ -3,7 +3,7 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
-## Next version
+## 0.8.262
 
 - **ZIP archives open on the phone.** An archive in a chat's workspace is listed like a folder, and only
   the file you open is read from it. Pictures, PDF and office files open too; any of them, or the whole
