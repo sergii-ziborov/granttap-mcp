@@ -1,53 +1,29 @@
-import { antigravityCatalogStatus } from "../../providers/antigravity";
-import { runtimeWorkTracker } from "../../runtime-updates/readiness";
-import { deviceManagementWorkActive, providerLogins } from '../../device-management';
-import { agentAccountsCatalogStatus } from '../../agent-accounts';
 import { refreshCodexHooks } from "../../codex-hook-trust";
-import { computerDisplayName } from "../../../../../packages/core/computer-name";
 import { RelayClient } from "../../../../../packages/core/relay-client";
-import type { Payload, SessionInfo, SessionsStatus } from "../../../../../packages/protocol/schema";
-import { approvalCatalogStatus, loadRuntimeConfig } from "../../config";
+import type { SessionsStatus } from "../../../../../packages/protocol/schema";
+import { approvalCatalogStatus, configDir, loadRuntimeConfig } from "../../config";
 import { monitorLeadership } from "./leadership";
-import { mcpServersForSession, workspaceSkills, refreshCodexMcpDescriptors } from "../../capabilities";
-import { skillsOff } from "../../capabilities/skill-manage/ledger";
-import { prepareMonitorSessionInspection, type CatalogInspection } from "../../mesh/catalog";
-import { inspectAgentIntegrations } from "../../install";
-import { withCloudRunners } from "../../cloud-runners";
-import { localMeshStore } from "../../mesh/local-remote/local";
 import { approvalsStatus } from "../../approvals/state";
 import { primeSessionKeys } from "../../host/session-keys";
-import { meshCatalog } from "../../mesh/runtime";
 import { HEARTBEAT_INTERVAL_MS, publishHeartbeat } from "./heartbeat";
-import { confirmPendingController } from "../../pairing/controllers";
-import { recordControllerName } from "../../pairing/presence";
 import { startPublishLoop } from "./publish-loop";
 import { openChatUpdates, OPEN_CHAT_INTERVAL_MS } from "../../session-catalog/open-chat-updates";
 import { refreshObservedCatalog } from "../../session-catalog/observed-state";
-import { blockingDeliveries } from "../../reply/in-flight";
-import { adoptedRunsSettling } from "../../reply/survival/adoption";
 import type { UpdateBlocker } from "../../runtime-updates/drain";
 import { singleFlightPublisher } from "./single-flight";
-import { publishedCatalog, rememberPublishedCatalog, resumePublishedChats,
-  publishCatalogHeads, stopCatalogHeads } from "../../session-catalog";
+import { publishedCatalog, rememberPublishedCatalog, resumePublishedChats, publishCatalogHeads, stopCatalogHeads } from "../../session-catalog";
 import { publishStartedChildren, settleRunsBeyondWindow } from "../../session-catalog/started-children";
 import { createMachineLoadPublisher } from "../../machine-load";
 import { startMachineLoadLoop } from "../../machine-load/host/loop";
 import { startWorkstationWatch } from "../../workstation";
 import { captureStartedRunsNow } from "../../machine-load/host/process-sampler";
 import { watchHeadlessRuns } from "../../started-by";
-import { scanSessionHistoryCooperatively, scanSessionsCooperatively, TOKEN_WINDOW_HOURS } from "../../sessions";
-import { boundedCatalogHistory, INTERVAL_MS, publishSessionEvents } from "../handlers/catalog";
-import { sweepAttachments } from "../handlers/receipts";
-import { handleMonitorMessage } from "../handlers/inbound";
-import { lateAnswersSending, lateRunsSettling } from "../message-delivery/acceptance";
+import { INTERVAL_MS, publishSessionEvents } from "../handlers/catalog";
 import { decorateTaskOriginCatalog } from '../../task-origins';
-import { replayNativeQuestions, startQuestionLoop } from '../open-questions';
+import { startQuestionLoop } from '../open-questions';
 import { catalogDue, heartbeatGate, phoneWatch } from '../../phone-watch';
 import { startTaskActivities } from '../../task-activities';
-import { droppedRequestLog } from '../dropped-requests';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
-
-const HISTORY_INTERVAL_MS = 60_000, resumedHeads = new WeakSet<RelayClient>();
 import { observeMeshWork, publishMonitorMeshes, stopMonitorMeshes } from "../mesh-publication";
 import { publishMonitorCapabilities, stopMonitorCapabilities } from "../capability-publication";
 import { annotateLimitContinuations } from "../../limit-continuation";
@@ -55,8 +31,14 @@ import { annotateQueueHolds } from "../../limit-queue-hold";
 import { annotateCompactionCatalog } from "../../context-compaction";
 import { startCatalogFollowUps } from "../catalog-follow-ups";
 import { attachWorkingTrees } from "../../working-tree";
-import { stopLiveMap } from "../../live-map"; import { openChats } from "../../computer-check";
+import { stopLiveMap } from "../../live-map";
+import { openChats } from "../../computer-check";
 import { annotateTaskResponseDelay, publishTaskResponseDelays } from "../../task-response-delay";
+import { watchStorage } from "../relay-link";
+import { catalogHistory, monitorSnapshot } from "../catalog-snapshot";
+import { listenToPhones, monitorWork, updateBlockers } from "../phone-requests";
+
+const HISTORY_INTERVAL_MS = 60_000, resumedHeads = new WeakSet<RelayClient>();
 
 export type SessionMonitor = {
   publish: () => Promise<void>;
@@ -68,76 +50,6 @@ export type SessionMonitor = {
   track: <T>(work: () => Promise<T>) => Promise<T>;
   close: () => void;
 };
-
-function decorateSessions(
-  sessions: SessionsStatus["sessions"],
-  subscriptions: Set<string>,
-  inspection?: CatalogInspection,
-): SessionsStatus["sessions"] {
-  const runtime = loadRuntimeConfig();
-  const visible = sessions.filter((session) =>
-    runtime.providerSettings[session.agent as keyof typeof runtime.providerSettings] !== false
-  );
-  const coordinated = runtime.meshEnabled ? meshCatalog(visible, inspection) : visible;
-  const off = new Set(skillsOff().map(row => row.name));
-  return coordinated.map((session) => {
-    const base: SessionInfo = {
-      ...session,
-      accessLevel: runtime.sessionAccess[session.sessionId] ?? session.accessLevel,
-      mcpServers: mcpServersForSession(
-        session,
-        runtime.sessionMcpDisabled[session.sessionId] ?? [],
-      ),
-      shellAllowed: !runtime.sessionShellDisabled.includes(session.sessionId),
-      ...(runtime.pausedSessions.includes(session.sessionId) ? { paused: true } : {}),
-    };
-    return subscriptions.has(session.sessionId)
-      ? {
-          ...base,
-          skills: workspaceSkills(session.cwd).map((skill) => ({
-            ...skill,
-            allowed: ![...off, ...(runtime.sessionSkillsDisabled[session.sessionId] ?? [])].includes(skill.name),
-          })),
-        }
-      : base;
-  });
-}
-
-async function monitorSnapshot(input: {
-  includeHistory: boolean;
-  forceHistory: boolean;
-  subscriptions: Set<string>;
-  history: (force?: boolean) => Promise<SessionsStatus["sessions"]>;
-}): Promise<SessionsStatus> {
-  const { includeHistory, forceHistory, subscriptions, history } = input;
-  sweepAttachments();
-  if (loadRuntimeConfig().meshEnabled) localMeshStore().flush();
-  const { sessions, tokensRecent } = await scanSessionsCooperatively();
-  const runtime = loadRuntimeConfig();
-  const historical = includeHistory ? boundedCatalogHistory(await history(forceHistory), subscriptions) : undefined;
-  const all = [...sessions, ...(historical ?? [])].filter(session =>
-    runtime.providerSettings[session.agent as keyof typeof runtime.providerSettings] !== false);
-  if (all.some(session => session.agent === 'codex')) await refreshCodexMcpDescriptors();
-  const inspection = runtime.meshEnabled ? await prepareMonitorSessionInspection(all, forceHistory) : undefined;
-  return {
-    type: "sessions.status",
-    machine: computerDisplayName(),
-    sessions: decorateSessions(sessions, subscriptions, inspection),
-    // A finished chat's ring needs only its totals; the breakdown would grow every catalog.
-    history: historical ? decorateSessions(historical.map(({ contextUsage: _detail, ...session }) => session),
-      subscriptions, inspection) : undefined,
-    tokensRecent,
-    tokenWindowHours: TOKEN_WINDOW_HOURS,
-    tokensAllTime: tokensRecent,
-    ...approvalCatalogStatus(runtime),
-    ...antigravityCatalogStatus(runtime.providerSettings),
-    meshEnabled: runtime.meshEnabled,
-    contextCompilerEnabled: runtime.contextCompilerEnabled,
-    agents: withCloudRunners(inspectAgentIntegrations()),
-    ...agentAccountsCatalogStatus(),
-    generatedAt: Date.now(),
-  };
-}
 
 async function publishMonitorTick(input: {
   client: RelayClient;
@@ -212,26 +124,14 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
   const subscriptions = new Set<string>();
   const leadership = monitorLeadership(Date.now, undefined, () => client.isConnected, options.primary === true);
   restoreMonitorState(client);
-  let historyCache: { generatedAt: number; sessions: SessionsStatus["sessions"] } | undefined;
-  let historyRead: Promise<SessionsStatus["sessions"]> | undefined;
+  const history = catalogHistory();
   let lastHistoryPublishedAt = 0;
   let closed = false;
   const work = monitorWork();
+  const storage = options.primary ? watchStorage(client, configDir()) : undefined;
   const loadLoop = monitorLoadLoop(client, leadership);
   const stopActivities = options.config ? startTaskActivities({config: options.config,
     catalog: () => publishedCatalog(client), isLeader: () => !closed && client.isConnected && leadership.acquire()}) : () => {};
-
-  const history = (force = false): Promise<SessionsStatus["sessions"]> => {
-    if (historyRead) return historyRead;
-    if (!force && historyCache && Date.now() - historyCache.generatedAt <= 60_000) {
-      return Promise.resolve(historyCache.sessions);
-    }
-    historyRead = scanSessionHistoryCooperatively().then(sessions => {
-      historyCache = { generatedAt: Date.now(), sessions };
-      return sessions;
-    }).finally(() => { historyRead = undefined; });
-    return historyRead;
-  };
 
   let lastTickAt = 0;
   const publish = singleFlightPublisher(async (forceHistory: boolean): Promise<void> => {
@@ -241,7 +141,7 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
       client, leadership, subscriptions, history, loadLoop, forceHistory,
       active: () => !closed,
       clocks: { lastHistoryPublishedAt },
-    });
+    }).catch(error => { storage?.failed(error); throw error; });
     lastHistoryPublishedAt = next.lastHistoryPublishedAt;
   });
 
@@ -250,9 +150,12 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     void publishHeartbeat(client).catch(() => {});
     void publish().catch(() => {});
   });
-  const off = listenToPhones(client, { leadership, subscriptions, publish, work });
+  const off = listenToPhones(client, { leadership, subscriptions, publish, work, storage });
 
-  const offConnected = client.onConnected?.(() => publish().catch(() => {}));
+  const offConnected = client.onConnected?.(() => {
+    storage?.connected();
+    return publish().catch(() => {});
+  });
 
   const stopCatalog = startPublishLoop({
     connected: () => client.isConnected,
@@ -290,6 +193,7 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
     close: () => {
       closed = true;
       stopActivities();
+      storage?.close();
       offConnected?.();
       offReturn();
       stopCatalog();
@@ -311,57 +215,6 @@ export function startSessionMonitor(client: RelayClient, options: { primary?: bo
 function listDue(client: RelayClient, lastAt: number): boolean {
   const working = publishedCatalog(client)?.sessions.some((session) => session.state !== "idle") === true;
   return catalogDue({ away: phoneWatch.away, working, lastAt, now: Date.now() });
-}
-
-/** Phone payloads go to the monitor's router; a request it drops is said in one line (`dropped-requests`). */
-function listenToPhones(client: RelayClient, input: { leadership: ReturnType<typeof monitorLeadership>;
-  subscriptions: Set<string>; publish: (forceHistory?: boolean) => Promise<void>; work: ReturnType<typeof monitorWork> }) {
-  const { leadership, subscriptions, publish, work } = input;
-  const dropped = droppedRequestLog();
-  // Every MCP server hears the phone too; only the one that routes says what it could not take.
-  const offUnreadable = client.onUnreadable?.((frame) => { if (leadership.acquire()) dropped.unreadable(frame); });
-  const off = client.onMessage((payload: Payload, peerPublicKey) => work.run(async () => {
-    if (peerPublicKey) phoneWatch.heard(peerPublicKey, payload.type === "computer.check" || payload.type === "chats.read");
-    if (payload.type === "hello" && payload.role === "phone") {
-      confirmPendingController(client.room, peerPublicKey);
-      recordControllerName(peerPublicKey, payload.deviceName);
-      if (leadership.acquire()) {
-        await client.send(approvalsStatus(), 'phone', { peerPublicKey, reliable: false, ttlMs: 90_000 })
-          .catch(() => {});
-        await replayNativeQuestions(client, peerPublicKey);
-      }
-    }
-    try {
-      return await handleMonitorMessage(client, payload, { leadership, subscriptions, publish, peerPublicKey });
-    } catch (error) {
-      if (leadership.acquire()) dropped.unanswered(payload.type, error);
-      return false;
-    }
-  }));
-  return () => { offUnreadable?.(); off(); };
-}
-
-/** Work a runtime update waits for. A run a newer monitor can take over is not among it (`reply/survival`). */
-function monitorWork() {
-  return runtimeWorkTracker(() => blockingDeliveries().length > 0 || lateRunsSettling() || adoptedRunsSettling()
-    || approvalsStatus().pending.length > 0 || providerLogins.active() || deviceManagementWorkActive());
-}
-
-const NEW_TASK = /^__new_([a-z]+)_task__/;
-
-function updateBlockers(commands: number): UpdateBlocker[] {
-  const pending = approvalsStatus().pending.length;
-  return [
-    ...blockingDeliveries().map(({ key, since }): UpdateBlocker => {
-      const agent = NEW_TASK.exec(key)?.[1];
-      return agent ? { kind: "run", newTask: agent, since } : { kind: "run", sessionId: key.slice(0, 256), since };
-    }),
-    ...(lateAnswersSending() || adoptedRunsSettling() ? [{ kind: "answer" as const }] : []),
-    ...(pending ? [{ kind: "approval" as const, count: pending }] : []),
-    ...(providerLogins.active() ? [{ kind: "sign-in" as const }] : []),
-    ...(deviceManagementWorkActive() ? [{ kind: "maintenance" as const }] : []),
-    ...(commands ? [{ kind: "command" as const, count: commands }] : []),
-  ];
 }
 
 function restoreMonitorState(client: RelayClient): void {

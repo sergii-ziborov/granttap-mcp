@@ -15,7 +15,14 @@ const WHY: Record<UnreadableFrame["reason"], string> = {
 };
 const KEPT = 64;
 
+export function storageFailure(error: unknown): "ENOSPC" | "EDQUOT" | undefined {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOSPC" || code === "EDQUOT" ? code : undefined;
+}
+
 function reason(error: unknown): string {
+  const storage = storageFailure(error);
+  if (storage) return storage + " (storage unavailable)";
   if (error instanceof ZodError) return "the answer does not fit the protocol";
   const message = error instanceof Error ? error.message : String(error);
   return message.split("\n", 1)[0]!.trim().slice(0, 120) || "an unnamed error";

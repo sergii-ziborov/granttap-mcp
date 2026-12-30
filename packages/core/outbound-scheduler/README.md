@@ -101,3 +101,9 @@ superseded snapshot without a word. The local `urgent` send
 hint is never serialized into relay routing metadata and does not request APNs.
 The image-priority test receives and decrypts both layers and verifies ordering
 while preserving every background frame and the existing six-millisecond pace.
+
+When the transport sets a deadline, a pending write and a queued frame waiting
+for ingress credit each get a progress check. A completed write or usable credit
+ends that wait. Empty queues can remain idle indefinitely. New work, invalid
+receipts and WebSocket pongs cannot extend an existing wait. The deadline yields
+one event loop turn to buffered I/O and belongs only to the current queue.
