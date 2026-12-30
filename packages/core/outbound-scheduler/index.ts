@@ -31,8 +31,10 @@ export class OutboundFrameQueue {
   private ingressWindow?: number;
   private sentFrames = 0;
   private receivedFrames = 0;
+  private deadline?: NodeJS.Timeout;
 
-  constructor(private readonly write: (frame: string) => Promise<void>, private readonly intervalMs = 6) {}
+  constructor(private readonly write: (frame: string) => Promise<void>, private readonly intervalMs = 6,
+    private readonly stall?: { timeoutMs: number; onStall: () => void }) {}
 
   /** Read receipts bound TCP bursts; they never acknowledge application delivery. */
   enableIngressWindow(window: number | undefined): void {
@@ -81,6 +83,7 @@ export class OutboundFrameQueue {
 
   cancel(): void {
     this.closed = true;
+    this.stopDeadline();
     clearTimeout(this.timer);
     this.timer = undefined;
     this.inFlight?.reject(CLOSED());
@@ -91,27 +94,50 @@ export class OutboundFrameQueue {
     this.bytes = 0;
   }
 
+  private stopDeadline(): void {
+    clearTimeout(this.deadline);
+    this.deadline = undefined;
+  }
+
+  /** Pongs do not advance either a socket write or a blocked ingress window. Let buffered receipts run first. */
+  private watchProgress(): void {
+    if (!this.stall || this.deadline || this.closed) return;
+    const deadline = setTimeout(() => {
+      setImmediate(() => {
+        if (this.closed || this.deadline !== deadline) return;
+        this.stall?.onStall();
+      });
+    }, this.stall.timeoutMs);
+    deadline.unref();
+    this.deadline = deadline;
+  }
+
   private schedule(): void {
-    if (this.closed || this.running || this.timer || !this.hasIngressCredit
-      || (!this.answers.length && !this.controls.length && !this.snapshots.length)) return;
+    if (this.closed || this.running || this.timer) return;
+    if (!this.answers.length && !this.controls.length && !this.snapshots.length) return;
+    if (!this.hasIngressCredit) { this.watchProgress(); return; }
+    this.stopDeadline();
     this.timer = setTimeout(() => { this.timer = undefined; void this.pump(); },
       Math.max(0, this.nextAt - performance.now()));
   }
 
   private async pump(): Promise<void> {
-    if (this.closed || !this.hasIngressCredit) return;
+    if (this.closed) return;
+    if (!this.hasIngressCredit) { this.schedule(); return; }
     const job = this.answers.shift() ?? this.controls.shift() ?? this.snapshots.shift();
     if (!job) return;
     this.running = true;
     this.inFlight = job;
     this.bytes -= job.bytes;
     this.sentFrames += 1;
+    this.watchProgress();
     try {
       await this.write(job.frame);
       if (this.closed) throw CLOSED();
       job.resolve();
     } catch (error) { job.reject(error instanceof Error ? error : CLOSED()); }
     finally {
+      this.stopDeadline();
       if (this.inFlight === job) this.inFlight = undefined;
       this.running = false;
       this.nextAt = performance.now() + this.intervalMs;

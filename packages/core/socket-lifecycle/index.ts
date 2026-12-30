@@ -4,3 +4,4 @@ export { RelayReconnectBackoff } from "./reconnect-backoff";
 export { RelayConnectionNotifications } from "./connection-notifications";
 
 export { relayUpgradeHeaders } from "./upgrade-headers";
+export { RelayTransport } from "./transport";

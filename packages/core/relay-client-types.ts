@@ -40,6 +40,8 @@ export type RelayClientOptions = {
    */
   pingIntervalMs?: number;
   pongTimeoutMs?: number;
+  /** How long queued writes can be blocked without progress, independently of WebSocket pongs. */
+  outboundStallMs?: number;
   /** Durable ciphertext fingerprints so a restart cannot replay a consumed box. */
   replayPath?: string;
   /** Refuse a revoked or expired controller before handling or sending payloads. */

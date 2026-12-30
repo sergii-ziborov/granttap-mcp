@@ -21,3 +21,5 @@ export function claimLinkRestart(now = Date.now(), spacingMs = 60 * 60_000): boo
   try { writePrivateFile(recordPath(), JSON.stringify({ at: now })); } catch { return false; }
   return true;
 }
+
+export { watchStorage } from "./storage-recovery";

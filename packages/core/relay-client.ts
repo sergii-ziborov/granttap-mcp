@@ -2,9 +2,8 @@ import { retainedPayloadOptions } from "./retained-state";
 import { repeatedWhole, RetainedStateLedger } from "./retained-state/ledger";
 /** Shared authenticated relay transport. See README.md for delivery and encryption boundaries. */
 import WebSocket from "ws";
-import { ManagedRelayLease, RelaySocketHealth, RelayReconnectBackoff, RelayConnectionNotifications, relayUpgradeHeaders } from "./socket-lifecycle";
-import { RelayLinkWatch, type LinkStuckReport } from "./socket-lifecycle/link-watch";
-import { OutboundFrameQueue, sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, heldForAbsence, PeerAudience,
+import { RelayTransport } from "./socket-lifecycle";
+import { sendEncryptedPayload, priorityControlPayload, directLane, broadcastReach, heldForAbsence, PeerAudience,
   phoneWakeOptions }
   from "./outbound-scheduler";
 import { openRelayMessage, parseRelayControl, waitForRelayPayload, type UnreadableFrame } from "./relay-inbound";
@@ -19,26 +18,12 @@ export { sealEnvelope } from "./relay-envelope";
 /** Return true only after this consumer has durably accepted the payload. */
 type Listener = (p: Payload, peerPublicKey: string) => boolean | void | Promise<boolean | void>;
 
-export class RelayClient {
-  private ws?: WebSocket;
+export class RelayClient extends RelayTransport {
   private recipientRouting = false;
   private retainedState = false;
-  private frames?: OutboundFrameQueue;
   private listeners = new Set<Listener>();
-  private readonly connections = new RelayConnectionNotifications();
   private taskDispatchListeners = new Set<TaskDispatchListener>();
   private taskOfferListeners = new Set<(control: unknown) => void | Promise<void>>();
-  private intentionalClose = false;
-  private connectPromise?: Promise<void>;
-  private reconnectTimer?: NodeJS.Timeout;
-  private readonly reconnect: RelayReconnectBackoff;
-  private readonly socketHealth = new RelaySocketHealth();
-  private readonly admissionLease = new ManagedRelayLease();
-  private readonly linkStuckListeners = new Set<(report: LinkStuckReport) => void>();
-  private readonly linkWatch = new RelayLinkWatch({ onStuck: report => {
-    for (const listener of this.linkStuckListeners) { try { listener(report); } catch { /* the watch outlives a listener */ } }
-  } });
-  private readonly refusalLoggedAt = new Map<string, number>();
   private readonly unreadableListeners = new Set<(frame: UnreadableFrame) => void>();
   private readonly sessionKeys = new Map<string, string>();
   private readonly replay: RelayMessageAcceptance;
@@ -49,11 +34,8 @@ export class RelayClient {
     peers: () => peerPublicKeys(this.cfg.peerPublicKey, this.cfg.extraPeerPublicKeys),
     presence: () => this.opts.peerPresence?.(), joined: () => this.retainedSent.forget() });
 
-  constructor(
-    private readonly cfg: PeerConfig,
-    private readonly opts: RelayClientOptions = {},
-  ) {
-    this.reconnect = new RelayReconnectBackoff(opts.minReconnectMs, opts.maxReconnectMs);
+  constructor(cfg: PeerConfig, opts: RelayClientOptions = {}) {
+    super(cfg, opts);
     if (opts.onTaskDispatch) this.taskDispatchListeners.add(opts.onTaskDispatch);
     this.replay = new RelayMessageAcceptance(opts.replayPath);
   }
@@ -77,90 +59,23 @@ export class RelayClient {
     return peerPublicKeys(this.cfg.peerPublicKey, this.cfg.extraPeerPublicKeys).filter(key => this.peerIsAllowed(key));
   }
 
-  connect(timeoutMs = 10_000): Promise<void> {
-    if (this.isConnected) return Promise.resolve();
-    if (this.connectPromise) return this.connectPromise;
-    if (this.reconnectTimer) return Promise.reject(new Error('Relay reconnect is waiting for its retry window.'));
-
-    this.intentionalClose = false;
+  protected resetNegotiation(): void {
     this.recipientRouting = false;
     this.retainedState = false;
-    const pending = Promise.resolve().then(() => this.opts.upgradeHeaders?.() ?? {})
-      .catch(error => { this.noteAdmissionRefusal(error); throw error; })
-      .then(headers => new Promise<void>((resolve, reject) => {
-      // The room rides in the URL: the Cloudflare relay must pick a Durable
-      // Object before the socket upgrades. The Node relay simply ignores it.
-      const url = new URL(this.cfg.relayUrl);
-      url.searchParams.set("room", this.cfg.room);
-      const ws = new WebSocket(
-        url.toString(),
-        { headers: relayUpgradeHeaders(this.cfg, headers, this.taskDispatchListeners.size > 0 || this.taskOfferListeners.size > 0) },
-      );
-      this.ws = ws;
-      const frames = new OutboundFrameQueue(frame => new Promise((resolve, reject) => {
-        if (ws.readyState !== WebSocket.OPEN) { reject(new Error("relay not connected")); return; }
-        ws.send(frame, error => error ? reject(error) : resolve());
-      }));
-      this.frames = frames;
-      this.retainedSent.forget();
-      let opened = false, openedAt: number | undefined;
-      const timer = setTimeout(() => {
-        ws.terminate();
-        reject(new Error(`relay connect timeout (${this.cfg.relayUrl})`));
-      }, timeoutMs);
-
-      ws.on("open", () => {
-        opened = true;
-        this.linkWatch.opened();
-        clearTimeout(timer);
-        openedAt = Date.now();
-        this.socketHealth.start(ws, this.opts.pingIntervalMs ?? 20_000, this.opts.pongTimeoutMs);
-        this.admissionLease.start(ws, this.opts);
-        // Announce ourselves. The envelope's cleartext (room, from) is what the
-        // relay uses to register this socket; the Hello body stays encrypted.
-        void this
-          .send(
-            { type: "hello", role: this.cfg.role, deviceName: this.cfg.deviceName, createdAt: Date.now() },
-            "all",
-          )
-          .catch(() => {});
-        resolve();
-        this.connections.connected();
-      });
-      // One frame that fails to apply must not end the process; an unacknowledged one is redelivered.
-      ws.on("message", (data: WebSocket.RawData) => void this.onRaw(data.toString()).catch(() => {}));
-      ws.on('unexpected-response', (_request, response) => {
-        this.reconnect.defer(response.headers['retry-after']);
-        this.noteRefusal(response.statusCode, response.headers['x-hostwatch-client-limit']);
-        response.resume(); ws.terminate();
-        clearTimeout(timer); reject(new Error('Relay upgrade was not accepted.'));
-      });
-      ws.on("error", (err) => {
-        clearTimeout(timer);
-        if (!opened) { this.linkWatch.failed((err as NodeJS.ErrnoException).code ?? "connect error"); reject(err); }
-      });
-      ws.on("close", (code, reason) => {
-        frames.cancel();
-        clearTimeout(timer);
-        this.socketHealth.stop(ws);
-        this.admissionLease.stop(ws);
-        if (this.ws === ws) { this.reconnect.closed(openedAt, code, reason.toString()); this.ws = undefined; }
-        if (opened) this.linkWatch.closed(code, reason.toString().slice(0, 80));
-        // The relay names why it closed; without this a refusal loop looked like an idle, online computer.
-        if (opened && code !== 1000 && code !== 1001 && code !== 1005) {
-          process.stderr.write(`[relay] connection closed: ${code} ${reason.toString().slice(0, 80)}\n`);
-        }
-        if (!opened) reject(new Error(`relay connection closed (${this.cfg.relayUrl})`));
-        this.scheduleReconnect();
-      });
-    })).catch(error => { this.scheduleReconnect(); throw error; });
-    this.connectPromise = pending.finally(() => {
-      this.connectPromise = undefined;
-    });
-    return this.connectPromise;
+    this.retainedSent.forget();
   }
 
-  private async onRaw(raw: string): Promise<void> {
+  protected receivesTasks(): boolean {
+    return this.taskDispatchListeners.size > 0 || this.taskOfferListeners.size > 0;
+  }
+
+  protected announce(): void {
+    // The relay registers this socket from the envelope. The hello itself remains encrypted.
+    void this.send({ type: "hello", role: this.cfg.role, deviceName: this.cfg.deviceName,
+      createdAt: Date.now() }, "all").catch(() => {});
+  }
+
+  protected async onRaw(raw: string): Promise<void> {
     const control = parseRelayControl(raw) as { type?: string; recipientRouting?: boolean; retainedState?: boolean;
       retainedStateGroups?: boolean; ingressWindow?: number; received?: number } | null;
     if (control?.type === "relay.capabilities" && control.recipientRouting === true) {
@@ -314,42 +229,6 @@ export class RelayClient {
     return () => { this.taskOfferListeners.delete(listener); };
   }
 
-  /** Told when this computer cannot stay on the relay; see `RelayLinkWatch`. */
-  onLinkStuck(listener: (report: LinkStuckReport) => void): () => void {
-    this.linkStuckListeners.add(listener);
-    return () => { this.linkStuckListeners.delete(listener); };
-  }
-
-  /** A refused upgrade is a failure for the watch, and its reason is logged once per ten minutes. */
-  private noteRefusal(status: number | undefined, limit: string | string[] | undefined): void {
-    const reason = `${status ?? "?"} ${typeof limit === "string" && /^[a-z-]{1,40}$/.test(limit) ? limit : ""}`.trim();
-    this.linkWatch.failed(reason);
-    this.logRefusalOnce(reason, `[relay] upgrade refused: ${reason}`);
-  }
-
-  /**
-   * An admission that failed before a socket existed (a signed-out or uncovered computer, an unreachable
-   * account service) goes the same way as a refused upgrade: a failure for the watch, logged once per ten
-   * minutes. It used to vanish, and every tool then said the computer was not paired.
-   */
-  private noteAdmissionRefusal(error: unknown): void {
-    const said = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 160);
-    const reason = `admission: ${said}`;
-    this.linkWatch.failed(reason);
-    this.logRefusalOnce(reason, `[relay] admission refused: ${said}`);
-  }
-
-  private logRefusalOnce(reason: string, line: string): void {
-    const now = Date.now();
-    if (now - (this.refusalLoggedAt.get(reason) ?? -Infinity) < 10 * 60_000) return;
-    this.refusalLoggedAt.set(reason, now);
-    process.stderr.write(`${line}\n`);
-  }
-
-  onConnected(listener: () => void | Promise<void>): () => void {
-    return this.connections.subscribe(listener);
-  }
-
   /** Told of each frame an allowed peer sealed for this side that no consumer could read; see `UnreadableFrame`. */
   onUnreadable(listener: (frame: UnreadableFrame) => void): () => void {
     this.unreadableListeners.add(listener);
@@ -368,33 +247,10 @@ export class RelayClient {
 
   close(): void {
     clearSharedBoxKeys();
-    this.frames?.cancel();
-    this.socketHealth.stop();
-    this.admissionLease.stop();
-    this.intentionalClose = true;
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = undefined;
-    this.ws?.close();
-    this.ws = undefined;
+    super.close();
   }
 
   get supportsRetainedState(): boolean {
     return this.retainedState;
-  }
-
-  get isConnected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN;
-  }
-
-  private scheduleReconnect(): void {
-    if (!this.opts.autoReconnect || this.intentionalClose || this.reconnectTimer) return;
-    const delay = this.reconnect.delay();
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = undefined;
-      void this.connect().catch(() => {
-        this.scheduleReconnect();
-      });
-    }, delay);
-    this.reconnectTimer.unref?.();
   }
 }
