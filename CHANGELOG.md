@@ -3,6 +3,14 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
+## Next version
+
+- **ZIP archives open on the phone.** An archive in a chat's workspace is listed like a folder, and only
+  the file you open is read from it. Pictures, PDF and office files open too; any of them, or the whole
+  archive up to 100 MB, can be saved. The app needs this version on the computer for that.
+- **A stalled relay link and a full disk no longer stop the computer.** The monitor reconnects by itself
+  and goes on when there is space again.
+
 ## Up to 0.8.261
 
 - **`granttap relay` says what our server is for.** It takes up to two devices and two computers per

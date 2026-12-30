@@ -10,7 +10,7 @@ export function desktopTaskWorkspace(input: unknown, storePath = join(configDir(
     const query = input as Record<string, unknown>;
     const { project_id: projectId, task_id: taskId, session_id: sessionId, mode, path, offset } = query;
     if (typeof projectId !== 'string' || typeof taskId !== 'string' || typeof sessionId !== 'string'
-        || !['directory', 'file'].includes(String(mode)) || typeof path !== 'string' || path.length > 4096
+        || !['directory', 'file', 'data'].includes(String(mode)) || typeof path !== 'string' || path.length > 4096
         || offset !== undefined && (!Number.isSafeInteger(offset) || Number(offset) < 0))
         return undefined;
     const loaded = readStoreState(storePath);
@@ -25,6 +25,6 @@ export function desktopTaskWorkspace(input: unknown, storePath = join(configDir(
     const execution = executions[0]!;
     const session: SessionInfo = { sessionId, agent: execution.provider, cwd: execution.workspace,
         state: 'idle', startedAt: execution.startedAt, lastActivityAt: execution.updatedAt ?? execution.startedAt, tokensSession: 0, tokensLastTurn: 0 };
-    const result = readTaskWorkspace(session, { mode: mode as 'directory' | 'file', path, offset: offset as number | undefined });
+    const result = readTaskWorkspace(session, { mode: mode as 'directory' | 'file' | 'data', path, offset: offset as number | undefined });
     return result ? { operation: 'desktop.task_workspace', ...result } : undefined;
 }
