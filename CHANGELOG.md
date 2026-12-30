@@ -3,7 +3,7 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
-## Next version
+## 0.8.263
 
 - **A deleted folder leaves the choice.** The computer checks that the folders of its Meshes are still
   there. One that is gone is no longer offered for a new task or a move, and comes back when it does.
