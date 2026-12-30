@@ -11,3 +11,5 @@ A new subscription gives the relay a chance to deliver outstanding requests
 within their original lifetimes. This code never submits a user message,
 changes an acknowledgement or restarts an agent. Expired attachments can
 still require a new upload. The ordinary link restart budget remains separate.
+
+This module uses the repository GrantTap Commercial Source License.
