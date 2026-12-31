@@ -26,6 +26,7 @@ import {
   machineConfigPath,
   shouldAutoAcceptTool,
 } from "../../config";
+import { chatIdOf } from "../../task-transfer";
 import { recordAttributedCall } from "../../mesh/identity/call-scope";
 import { classifyAction } from "../../policy";
 import {
@@ -70,6 +71,9 @@ async function handlePreToolUse(input: HookInput): Promise<void> {
     toolName: input.tool_name,
     args: input.tool_input,
   });
+
+  // From here on the call belongs to the chat the person sees: its mode, its rules and its questions.
+  input = { ...input, session_id: chatIdOf("claude", input.session_id) };
 
   const blocked = blockedSessionCapability(
     input.session_id,

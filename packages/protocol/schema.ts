@@ -171,6 +171,8 @@ export const MachineHeartbeat = z.object({
   sessionRestart: z.boolean().optional(),
   /** Puts a chat in the Mesh the phone names (`mesh.chat.move`). */
   meshChatMove: z.boolean().optional(),
+  /** Starts a moved Task with the comment of the move, and takes `targetEffort` for it (`mesh.handoff.prepare`). */
+  handoffStart: z.boolean().optional(),
   /** Lists the repositories in a chat's folder with no Mesh, and makes one for a move that names it (`mesh.chat.folders`). */
   meshChatFolders: z.boolean().optional(),
   /** Can read a recording source into Voice Inbox cards and answers `voice.*`. */

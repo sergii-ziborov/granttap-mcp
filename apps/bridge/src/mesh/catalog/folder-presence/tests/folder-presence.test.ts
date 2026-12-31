@@ -88,7 +88,8 @@ test("only what the system calls missing counts as gone", async t => {
   writeFileSync(file, "");
   assert.deepEqual([folderGone(dev), folderGone(file), folderGone(join(dev, "none")), folderGone(join(file, "in"))],
     [false, true, true, true]);
-  assert.deepEqual([...await readFolderPresence([dev, dev, file, join(dev, "none")])],
-    [[dev, true], [file, false], [join(dev, "none"), false]]);
+  // The answers come in the order the disk gives them.
+  assert.deepEqual(Object.fromEntries(await readFolderPresence([dev, dev, file, join(dev, "none")])),
+    { [dev]: true, [file]: false, [join(dev, "none")]: false });
   assert.equal(folderGone(`${dev}\0`), false, "a folder that cannot be asked about is left as it was");
 });

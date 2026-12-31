@@ -149,7 +149,7 @@ export function attributedScope(tool: string, args: unknown): TaskInteractionSco
   if (!live || live.execution.provider !== attributed.provider) return undefined;
   return {
     provider: attributed.provider,
-    sessionId: attributed.sessionId,
+    sessionId: live.execution.sessionId,
     projectId: live.snapshot.projectId,
     taskId: live.execution.taskId,
     computerId: live.execution.computerId,

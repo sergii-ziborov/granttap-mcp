@@ -224,7 +224,10 @@ export const MeshHandoffPrepare = z.object({
   targetActorId: Identifier.optional(),
   targetComputer: Identifier,
   targetModel: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/).optional(),
+  /** With `prepareOnly`, the prepared chat's first message: its agent starts with it (`handoffStart`). */
   userComment: Detail.optional(),
+  /** How hard the agent thinks on that first message. Sent only to a computer that answers `handoffStart`. */
+  targetEffort: z.enum(["low", "medium", "high", "xhigh", "max", "ultra"]).optional(),
   createdAt: z.number().nonnegative(),
   /**
    * Commit uncommitted work to a checkpoint branch first, so the work travels

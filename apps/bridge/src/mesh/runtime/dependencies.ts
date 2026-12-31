@@ -9,6 +9,7 @@ import type {
 } from "../../../../../packages/protocol/schema";
 import type { createCodexSession, deliverToSession } from "../../reply";
 import type { CloudLaunchInput, CloudLaunchResult } from "../../cloud-runners";
+import type { FirstMessage, FirstMessageQueue } from "../../task-transfer/first-message";
 import type { MeshStore } from "../store";
 import type { createHandoffWorktree } from "./worktree";
 
@@ -22,7 +23,9 @@ export type MeshRuntimeDependencies = {
   captureTransferContext?: typeof import('../../task-transfer').captureTransferContext;
   sourceCaptureCurrent?: (session: SessionInfo, capsule: TaskCapsule) => boolean;
   dispatchPreparedTransfer?: (event: MeshEvent, session: SessionInfo,
-    confirmContext: () => Promise<boolean>) => Promise<boolean>;
+    confirmContext: () => Promise<boolean>, first?: FirstMessage) => Promise<boolean>;
+  /** Puts the comment of a move into the prepared chat's queue; the monitor's own queue when absent. */
+  queueFirstMessage?: FirstMessageQueue;
   sessions: () => SessionInfo[];
   /** Observed native configuration for a session on this endpoint. */
   capabilityInventory?: (session: SessionInfo) => SessionInfo;

@@ -20,6 +20,7 @@ import {
   evaluateEffectiveAction,
   legacyGrantTapFlowAllowed,
 } from "../../policy/effective-action";
+import { chatIdOf } from "../../task-transfer";
 import { cursorRootSessionId } from "../../sessions/cursor";
 import { protectedGrantTapAccess } from "../../host/self-protection";
 import { readStdin, nativeAsk, deny } from "./shared/cursor-output";
@@ -48,7 +49,7 @@ async function handleShell(input: CursorHookInput): Promise<void> {
     return;
   }
   const rawSessionId = input.conversation_id ?? input.session_id;
-  const sessionId = cursorRootSessionId(rawSessionId) ?? rawSessionId;
+  const sessionId = chatIdOf("cursor", cursorRootSessionId(rawSessionId) ?? rawSessionId);
   const blocked = blockedSessionCapability(
     sessionId,
     input.tool_name ?? "Shell",

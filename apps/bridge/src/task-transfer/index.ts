@@ -13,6 +13,8 @@ type TransferProvider = {
   start: (request: { provider: CodingAgent; text: string; cwd: string; attachments: UserAttachment[];
     model?: string; effort?: string; operationKey: string; onNativeSession: (sessionId: string) => void }) => Promise<ReplyResult>;
   resume: (session: SessionInfo, text: string, attachments: UserAttachment[], options: DeliveryOptions) => Promise<ReplyResult>;
+  /** False when the provider holds no conversation under this id: the launch ended before the agent opened it. */
+  opened?: (provider: CodingAgent, nativeSessionId: string) => boolean;
 };
 const interrupted = (): ReplyResult => ({ ok: false,
   error: 'The first transfer turn was interrupted. Inspect the destination provider before starting another execution.' });
@@ -21,7 +23,7 @@ const RESTART_AFTER_MS = 10 * 60_000;
 const interruptedUnopened = (): ReplyResult => ({ ok: false,
   error: 'The first transfer turn was interrupted before the agent opened a chat. Send the message again after ten minutes to start it again.' });
 
-/** Prepared executions are visible immediately and start only with a person's first message. */
+/** Prepared executions are visible immediately and start with a person's first message: the comment of the move, or the one sent after it. */
 export class PreparedTaskTransfers extends TransferPersistence {
   reconcileCatalogOwnership(store: MeshStore, computerId: string): number {
     return store.reconcilePreparedTransfers(this.records().filter(row => row.capsule.targetComputer === computerId), row => {
@@ -61,8 +63,10 @@ export class PreparedTaskTransfers extends TransferPersistence {
         ? { ...current, phase: 'active', nativeSessionId, ownerPid: undefined, updatedAt: Date.now() } : current);
   }
 
-  executionForNative(provider: string, nativeId: string): PreparedTransfer | undefined {
-    return this.records().find(row => row.capsule.targetProvider === provider && row.nativeSessionId === nativeId);
+  /** Without a provider, the id alone names the run: every provider's ids are unique. */
+  executionForNative(provider: string | undefined, nativeId: string): PreparedTransfer | undefined {
+    return this.records().find(row => row.nativeSessionId === nativeId
+      && (provider === undefined || row.capsule.targetProvider === provider));
   }
 
   nativeSession(session: SessionInfo): SessionInfo {
@@ -82,6 +86,11 @@ export class PreparedTaskTransfers extends TransferPersistence {
     if (row.phase === 'active' && row.nativeSessionId) {
       const result = await provider.resume({ ...this.session(row), sessionId: row.nativeSessionId }, message, attachments, options);
       return result.ok ? { ...result, sessionId: id } : result;
+    }
+    if (row.phase === 'uncertain' && row.nativeSessionId
+      && provider.opened?.(row.capsule.targetProvider as CodingAgent, row.nativeSessionId) === false) {
+      // Claude Code is given its id before it starts, so an id alone does not prove that a chat was opened.
+      row = this.update(id, current => current.phase === 'uncertain' ? { ...current, nativeSessionId: undefined } : current);
     }
     if (row.phase === 'uncertain') {
       // The launch that owned this transfer is over, whoever ran it. It used to refuse every later message for good.
@@ -163,7 +172,7 @@ function ownerAlive(pid?: number): boolean {
   if (!pid) return false;
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
-export { localTaskTransfers } from './runtime/local';
+export { chatIdOf, localTaskTransfers } from './runtime/local';
 export { transferHistory, transferredImage } from './projection';
 export type { TransferNotice } from "./continuation";
 export { localTransferContinuations, TransferContinuations } from './continuation';

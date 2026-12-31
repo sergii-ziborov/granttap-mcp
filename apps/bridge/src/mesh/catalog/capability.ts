@@ -18,6 +18,7 @@ import {
 import { configDir } from "../../config";
 import { isProviderEnabled } from "../../config/runtime";
 import { localMeshStore } from "../local-remote/local";
+import { chatIdOf } from "../../task-transfer";
 
 const CAPABILITY_TTL_MS = 12 * 60 * 60_000;
 const MAX_CAPABILITIES = 64;
@@ -83,8 +84,9 @@ export type ExecutionScope = {
   snapshot: MeshSnapshot;
 };
 
-/** The one live, enabled coding-agent execution that owns this native session. */
-export function liveExecutionScope(sessionId: string): ExecutionScope | undefined {
+/** The one live, enabled coding-agent execution that owns this session; a moved Task's agent names its own id. */
+export function liveExecutionScope(session: string): ExecutionScope | undefined {
+  const sessionId = chatIdOf(undefined, session);
   const store = localMeshStore();
   for (const projectId of store.projectIds()) {
     const snapshot = store.snapshot(projectId);
@@ -99,9 +101,10 @@ export function liveExecutionScope(sessionId: string): ExecutionScope | undefine
 
 /** Mint or reuse the capability for one attributed session. */
 export function executionCapabilityFor(
-  sessionId: string,
+  session: string,
   now = Date.now(),
 ): ExecutionCapability | undefined {
+  const sessionId = chatIdOf(undefined, session);
   const scope = liveExecutionScope(sessionId);
   if (!scope) return undefined;
   const live = readCapabilities(now);

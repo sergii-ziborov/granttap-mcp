@@ -20,7 +20,7 @@ function heartbeat(): MachineHeartbeat {
   return { type: "machine.heartbeat", machine: computerDisplayName(), createdAt: Date.now(), taskQueueImmediate: true,
     taskScheduleControls: true, taskActivityPreviews: true, limitAutoContinue: true, taskAutomations: true,
     taskQueueReorder: true, taskQueueEdit: true, skillShare: true, skillManage: true, sessionRestart: true, meshChatMove: true,
-    meshChatFolders: true, voiceInbox: mac, voiceInboxImporter: voiceInboxImporter(), voiceInboxSince: mac,
+    meshChatFolders: true, handoffStart: true, voiceInbox: mac, voiceInboxImporter: voiceInboxImporter(), voiceInboxSince: mac,
     computerCheck: true };
 }
 

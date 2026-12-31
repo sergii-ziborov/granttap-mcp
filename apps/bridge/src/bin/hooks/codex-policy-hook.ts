@@ -6,6 +6,7 @@ import { blockedSessionCapability, isProviderEnabled } from "../../config";
 import { recordCodexProjectAsk } from "../../policy/codex-project-ask";
 import { evaluateEffectiveAction } from "../../policy/effective-action";
 import { protectedGrantTapAccess } from "../../host/self-protection";
+import { chatIdOf } from "../../task-transfer";
 import { recordAttributedCall } from "../../mesh/identity/call-scope";
 
 async function readStdin(): Promise<string> {
@@ -27,6 +28,9 @@ async function main(): Promise<void> {
     return;
   }
   if (!isProviderEnabled("codex")) return;
+  const native = input.session_id;
+  // See claude-hook.ts: decided for the chat the person sees; only the MCP call names the agent's own session.
+  input = { ...input, session_id: chatIdOf("codex", native) };
   const blocked = blockedSessionCapability(
     input.session_id,
     input.tool_name,
@@ -53,7 +57,7 @@ async function main(): Promise<void> {
     return;
   }
   if (decision.effect !== "ask") {
-    recordAttributedCall({ provider: "codex", sessionId: input.session_id,
+    recordAttributedCall({ provider: "codex", sessionId: native,
       toolName: input.tool_name, args: input.tool_input });
     return;
   }

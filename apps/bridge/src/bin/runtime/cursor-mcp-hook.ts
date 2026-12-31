@@ -24,6 +24,7 @@ import {
   evaluateEffectiveAction,
   legacyGrantTapFlowAllowed,
 } from "../../policy/effective-action";
+import { chatIdOf } from "../../task-transfer";
 import { cursorRootSessionId } from "../../sessions/cursor";
 import { protectedGrantTapAccess } from "../../host/self-protection";
 import { readStdin, nativeAsk, deny } from "../hooks/shared/cursor-output";
@@ -52,14 +53,15 @@ async function handleMcp(input: CursorMcpHookInput): Promise<void> {
     return;
   }
   const rawSessionId = cursorConversationId(input);
-  const sessionId = cursorRootSessionId(rawSessionId) ?? rawSessionId;
+  const native = cursorRootSessionId(rawSessionId) ?? rawSessionId;
   // See claude-hook.ts: Mesh events are published only for the calling session.
   recordAttributedCall({
     provider: "cursor",
-    sessionId,
+    sessionId: native,
     toolName: input.tool_name,
     args: input.tool_input,
   });
+  const sessionId = chatIdOf("cursor", native ?? undefined);
   const capability = resolveCursorMcpCapability(input);
   const server = capability.server;
   const blocked = blockedSessionMcpServer(sessionId, server);

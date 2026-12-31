@@ -22,6 +22,7 @@ import { primeSessionKeys, sendSessionPayload } from "../host/session-keys";
 import { controllerRelayOptions } from "../pairing/controllers";
 import { applyNetworkRoute } from "../device-network/settings";
 import { managedAdmissionOptions } from "../managed-admission";
+import { chatIdOf } from "../task-transfer";
 import { attachApprovalCancellation } from "./cancellation";
 
 /**
@@ -46,10 +47,21 @@ export type RequestApprovalOpts = {
   client?: RelayClient;
 };
 
+/** Asked in the chat the person sees; the caller gets its answer under the session id it asked with. */
 export async function requestApproval(
   cfg: PeerConfig,
   req: ApprovalRequest,
   opts: RequestApprovalOpts = {},
+): Promise<ApprovalDecision> {
+  const sessionId = chatIdOf(undefined, req.sessionId);
+  if (sessionId === req.sessionId) return askPhone(cfg, req, opts);
+  return { ...await askPhone(cfg, { ...req, sessionId }, opts), sessionId: req.sessionId };
+}
+
+async function askPhone(
+  cfg: PeerConfig,
+  req: ApprovalRequest,
+  opts: RequestApprovalOpts,
 ): Promise<ApprovalDecision> {
   const timeoutMs = opts.timeoutMs ?? 60_000;
   const routed = applyNetworkRoute(cfg);

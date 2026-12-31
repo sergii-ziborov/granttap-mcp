@@ -515,8 +515,9 @@ one computer: the same Task continues with another agent there, in a worktree
 of its own from the same commit, taken up at once by the computer that
 prepared it.
 The person can select an advertised destination model and add a bounded comment.
-Both travel inside the encrypted capsule; the destination includes the comment
-in the new execution's opening message and starts the selected model. A model
+Both travel inside the encrypted capsule. The comment is the first message of the
+new chat: the agent starts with it at once, on the selected model. Without a
+comment the chat is ready and waits for a message. A model
 change on the same computer and provider is a new execution of the same Task.
 
 ### Pause and resume

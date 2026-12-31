@@ -25,6 +25,7 @@ import { claudeRunSettings, openRunOf } from "./open-run/settings";
 import { withoutSurvivor } from "./survival";
 import { withQueueNote } from "../task-dispatch/queue-note";
 import { claudeAccountOfSession, rememberChatAccount, type AgentAccount } from "../agent-accounts";
+import { claudeTranscriptExists } from "../sessions/scan/claude/shared";
 import { claudeTurnPermissionMode } from "./process/provider-effort";
 import { inExistingFolder } from "./continuation-folder";
 import {
@@ -118,15 +119,18 @@ export function deliverToSession(
             return create(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, nativeId => {
               onNativeSession(nativeId);
               options.onAgentActivity?.(nativeId);
-            });
+            }, options.permissionMode);
           }
           if (provider === "cursor") {
             return createCursorSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort, onNativeSession);
           }
-          return createClaudeSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort);
+          // Bound before the first answer: until 0.8.263 a Claude run was not, and its chat was listed twice.
+          return createClaudeSession(prompt, cwd, timeoutMs, attachments, model, operationKey, effort,
+            onNativeSession, options.permissionMode);
         },
         resume: (native, body, images, settings) => withAttachments(images, body, prepared =>
           runDelivery(native, body, timeoutMs, prepared, settings)),
+        opened: (provider, nativeId) => provider !== "claude" || claudeTranscriptExists(nativeId),
       },
     )) ?? { ok: false, error: "The prepared transfer is unavailable." }, phone));
   }

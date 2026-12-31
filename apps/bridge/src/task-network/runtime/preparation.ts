@@ -1,6 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { CodingAgent, UserMessage, type MeshEvent } from '../../../../../packages/protocol/schema';
+import { randomUUID } from 'node:crypto';
+import type { MeshEvent } from '../../../../../packages/protocol/schema';
 import type { RelayClient } from '../../../../../packages/core/relay-client';
 import { PeerTaskDispatch, PeerTaskResult } from '../../../../../packages/protocol/task-network';
 import type { MeshStore } from '../../mesh/store';
@@ -8,13 +7,12 @@ import type { createMeshRuntime, MeshRuntimeDependencies } from '../../mesh/runt
 import { localMeshStore } from '../../mesh/local-remote/local';
 import { localTaskTransfers, type PreparedTaskTransfers } from '../../task-transfer';
 import { observedComputerId } from '../../mesh/identity/computer';
-import { NativeTaskQueueSender, type NativeQueueScope } from '../../task-dispatch';
-import { configDir, loadConfig, machineConfigPath } from '../../config';
+import { firstMessageId, queueFirstMessage, type FirstMessageQueue } from '../../task-transfer/first-message';
 import { capsuleHash, handoffReceipt } from '../../mesh/handoff';
 
 type Options = { store?: MeshStore; transfers?: PreparedTaskTransfers; endpointId?: string;
   runtime?: (send: MeshRuntimeDependencies['send']) => ReturnType<typeof createMeshRuntime>;
-  queue?: (scope: NativeQueueScope, operation: UserMessage, notBefore: number, createdAt: number) => Promise<unknown> };
+  queue?: FirstMessageQueue };
 
 /** Called only after receiver Project-peer authentication and a durable relay claim. */
 export async function prepareNetworkTransfer(input: PeerTaskDispatch, options: Options = {}): Promise<PeerTaskResult> {
@@ -48,39 +46,17 @@ export async function prepareNetworkTransfer(input: PeerTaskDispatch, options: O
     execution.sessionId === reply?.payload.receipt?.targetSessionId);
   const result = PeerTaskResult.parse({ type: 'mesh.task.result', jobId: job.jobId,
     projectId: operation.projectId, taskId: operation.taskId, event: reply, destination });
-  const receipt = result.event.payload.receipt;
-  if (result.event.eventType === 'HANDOFF_ACCEPTED' && receipt && operation.forward) {
-    await forwardFirstMessage(job, receipt.targetSessionId, transfers, options.queue);
+  if (result.event.eventType === 'HANDOFF_ACCEPTED' && result.event.payload.receipt && operation.forward) {
+    await forwardFirstMessage(job, transfers, options.queue);
   }
   return result;
 }
 
-async function forwardFirstMessage(job: PeerTaskDispatch, targetSessionId: string,
-  transfers: PreparedTaskTransfers, queue?: Options['queue']): Promise<void> {
-  const capsule = job.operation.event.payload.capsule!, forward = job.operation.forward!;
-  const provider = CodingAgent.parse(capsule.targetProvider);
-  const session = transfers.catalog([]).find(value => value.sessionId === targetSessionId);
-  if (!session) throw new Error('The prepared transfer is unavailable for its first message.');
-  // The parent's original due time may be weeks old after an offline computer reconnects.
-  // Use the durable destination preparation time so child admission is fresh and idempotent.
-  const createdAt = session.startedAt, notBefore = Math.max(job.notBefore, createdAt);
-  const messageId = `peer-first-${createHash('sha256').update(job.jobId).digest('hex').slice(0, 48)}`;
-  const scope = { projectId: job.operation.projectId, taskId: job.operation.taskId, sessionId: targetSessionId, provider };
-  const operation = UserMessage.parse({ type: 'user.message', messageId, projectId: job.operation.projectId,
-    sessionId: targetSessionId, agent: provider, cwd: session.worktree ?? session.cwd, text: forward.text,
-    createdAt,
-    ...(forward.attachments?.length ? { attachments: forward.attachments } : {}),
-    model: forward.model ?? capsule.targetModel, effort: forward.effort });
-  const submit = queue ?? (async (scope, message, notBefore, createdAt) => {
-    const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: loadConfig(machineConfigPath()) });
-    try { return await sender.submit(scope, message, notBefore, createdAt); }
-    catch (error) {
-      if (!sender.hasStaged(scope, message, notBefore, createdAt)) throw error;
-      // The persistent sender owns this exact child message now, including retries.
-      return { durable: true };
-    }
-  });
-  await submit(scope, operation, notBefore, createdAt);
+async function forwardFirstMessage(job: PeerTaskDispatch, transfers: PreparedTaskTransfers,
+  queue?: Options['queue']): Promise<void> {
+  const row = transfers.forEvent(job.operation.event.eventId);
+  if (!row) throw new Error('The prepared transfer is unavailable for its first message.');
+  await queueFirstMessage(row, job.operation.forward!, firstMessageId('peer', job.jobId), job.notBefore, queue);
 }
 
 function refusal(job: PeerTaskDispatch, endpointId: string, reason: string): PeerTaskResult {

@@ -57,8 +57,8 @@ const defaultDependencies: MeshRuntimeDependencies = {
   eventId: randomUUID,
   providerEnabled: isProviderEnabled,
   sourceCaptureCurrent: (session, capsule) => sourceCheckoutUnchanged(session.worktree ?? session.cwd, capsule),
-  dispatchPreparedTransfer: async (event, session, confirm) =>
-    (await import('../../task-network/runtime')).submitNetworkTransfer(event, session, confirm),
+  dispatchPreparedTransfer: async (event, session, confirm, forward) =>
+    (await import('../../task-network/runtime')).submitNetworkTransfer(event, session, confirm, forward && { forward }),
   start: async (provider, prompt, cwd, model) => {
     if (provider === "claude") return createClaudeSession(prompt, cwd, 240_000, [], model);
     if (provider === "codex") return createCodexSession(prompt, cwd, 240_000, [], model);

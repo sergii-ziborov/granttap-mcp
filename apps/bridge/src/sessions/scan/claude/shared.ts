@@ -8,7 +8,7 @@ import type { ClaudeWaits } from "./turn-state/waits";
  *   ~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl
  *   assistant entries carry `message.usage` (input/output/cache).
  */
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type {
   ActivityEntry,
@@ -180,6 +180,15 @@ export function claudeLogPath(sessionId: string): string | undefined {
   return recentLogsAcross(claudeTranscriptRoots().map(({ root }) => root), 2).find((path) =>
     path.endsWith(`/${sessionId}.jsonl`),
   );
+}
+
+/** Whether Claude Code holds this chat at all, whatever its age; `claudeLogPath` looks among recent ones only. */
+export function claudeTranscriptExists(sessionId: string): boolean {
+  if (claudeLogPathBySession.has(sessionId)) return true;
+  return claudeTranscriptRoots().some(({ root }) => {
+    try { return readdirSync(root).some((folder) => existsSync(join(root, folder, `${sessionId}.jsonl`))); }
+    catch { return false; }
+  });
 }
 
 export function claudeLogLines(sessionId: string): string[] | undefined {

@@ -23,6 +23,7 @@ import {
   machineConfigPath,
   shouldAutoAcceptTool,
 } from "../../config";
+import { chatIdOf } from "../../task-transfer";
 import { recordAttributedCall } from "../../mesh/identity/call-scope";
 import { classifyAction } from "../../policy";
 import { consumeCodexProjectAsk } from "../../policy/codex-project-ask";
@@ -71,11 +72,9 @@ async function main(): Promise<void> {
     args: input.tool_input,
   });
 
-  const blocked = blockedSessionCapability(
-    input.session_id,
-    input.tool_name,
-    input.tool_input,
-  );
+  // See claude-hook.ts: the rest is asked and decided for the chat the person sees.
+  input = { ...input, session_id: chatIdOf("codex", input.session_id) };
+  const blocked = blockedSessionCapability(input.session_id, input.tool_name, input.tool_input);
   if (blocked) {
     process.stdout.write(denyOutput(blocked.reason));
     return;

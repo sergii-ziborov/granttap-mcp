@@ -7,6 +7,11 @@ The newest changes come first. Versions of the app itself are in the
 
 - **A deleted folder leaves the choice.** The computer checks that the folders of its Meshes are still
   there. One that is gone is no longer offered for a new task or a move, and comes back when it does.
+- **A moved task starts with your comment.** What you write in the transfer form is the first message of
+  the new chat, and the agent starts with it at once. Before, it waited until you wrote again.
+- **A moved task is one chat.** While Claude worked on its first answer, the list showed the task twice,
+  and the agent's questions came from the second one. They now come from the moved chat, and that
+  chat's approval mode and pause apply to the agent.
 
 ## 0.8.262
 

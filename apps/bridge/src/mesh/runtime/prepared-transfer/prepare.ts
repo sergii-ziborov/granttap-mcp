@@ -7,6 +7,7 @@ import { capturePreparedHandoff, preparedHandoffMetadata } from ".";
 import { prepareSourceCapsule } from "./source";
 import { resolveHandoffSource } from "./source-binding";
 import { prepareLocalHandoff } from "./local";
+import type { FirstMessage } from "../../../task-transfer/first-message";
 
 export async function prepareHandoff(
   deps: MeshRuntimeDependencies,
@@ -74,9 +75,10 @@ export async function prepareHandoff(
     expiresAt: createdAt + 60 * 60_000,
     payload: { capsule, transferContext },
   };
+  const first = firstMessage(request);
   if (request.prepareOnly && !local && deps.dispatchPreparedTransfer) {
     try {
-      if (await deps.dispatchPreparedTransfer(event, session, confirmContext!)) {
+      if (await deps.dispatchPreparedTransfer(event, session, confirmContext!, first)) {
         await deps.send(client, preparedHandoffMetadata(event), { ttlMs: 60 * 60_000, wake: true }).catch(() => {});
         return true;
       }
@@ -87,9 +89,15 @@ export async function prepareHandoff(
     return false;
   }
   deps.store().acceptEvent(event);
-  if (local && request.prepareOnly) return prepareLocalHandoff(deps, client, event);
+  if (local && request.prepareOnly) return prepareLocalHandoff(deps, client, event, first);
   await deps.send(client, request.prepareOnly ? preparedHandoffMetadata(event) : event, { ttlMs: 60 * 60_000, wake: true });
   if (local) await acceptHandoff(client, event);
   return true;
 }
 
+
+/** What the person wrote while moving the Task is its first message: the agent starts with it at once. */
+function firstMessage(request: MeshHandoffPrepare): FirstMessage | undefined {
+  const text = request.userComment?.trim();
+  return text ? { text, model: request.targetModel, effort: request.targetEffort } : undefined;
+}

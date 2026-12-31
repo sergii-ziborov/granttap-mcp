@@ -6,7 +6,9 @@ choice; `index.ts` captures and confirms complete visible context.
 
 A missing source chat sends a scoped `TASK_BLOCKED` result so the controller can
 explain the refusal. Preparing does not launch the destination provider. Work
-starts when the person sends the prepared chat its first message.
+starts with the prepared chat's first message: the comment of the move, queued by
+`local.ts` on this computer and carried as `forward` to another one, or the message
+the person sends later.
 
 Catalog batches share a working-tree probe for chats in the same checkout.
 The next batch reads it again, including unknown results, so this never hides
@@ -30,7 +32,7 @@ publishing to the phone. A blocked socket cannot hold the local preparation
 behind a notification. Publication errors retain both durable events for the
 next snapshot; they never replay the transfer or start a provider.
 
-Tests: `tests/metadata.test.ts`, `tests/source-checkout.test.ts`,
+Tests: `tests/first-message/move-comment.test.ts`, `tests/metadata.test.ts`, `tests/source-checkout.test.ts`,
 `tests/mesh/mesh-handoff-safety.test.ts`, and catalog
 `tests/working-tree-batch.test.ts`.
 
