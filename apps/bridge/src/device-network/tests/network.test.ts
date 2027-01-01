@@ -7,6 +7,7 @@ import { generateKeyPair, open } from "../../../../../packages/core/crypto";
 import { applyNetworkRoute, localRelayPort, readNetworkSettings, writeNetworkSettings } from "../settings";
 import { saveConfig } from "../../config/access/pairing";
 import { machineConfigPath } from "../../config/runtime/paths";
+import { saveAccountLink } from "../../account-recovery/link";
 import { rememberPendingController } from "../../pairing/controllers";
 import { publishEndpoint } from "../directory";
 
@@ -56,8 +57,15 @@ test("directory announcements encrypt each controller's endpoint and bound its l
     peerPublicKey: phone.publicKey, extraPeerPublicKeys: [other.publicKey], pushAuth: "cd".repeat(32) };
   process.env.GRANTTAP_CONFIG_DIR = mkdtempSync(join(tmpdir(), "granttap-directory-peers-"));
   saveConfig(machineConfigPath(), config);
+  saveAccountLink({ accountId: "12345678-1234-4123-8123-123456789012",
+    machineId: "22345678-1234-4123-8123-123456789012", machineToken: "A".repeat(43) });
   rememberPendingController(config.room, other.publicKey, Date.now() + 300_000);
   await publishEndpoint(config, async (url, init) => {
+    if (new URL(String(url)).pathname === "/api/account/machine/admission") {
+      return Response.json({ ticket: "fixture-ticket", expiresAt: Date.now() + 60_000 });
+    }
+    assert.equal(init?.redirect, "error");
+    assert.equal(new Headers(init?.headers).get("X-GrantTap-Admission"), "fixture-ticket");
     requests.push({ url: new URL(String(url)), body: JSON.parse(String(init?.body)),
       headers: init?.headers as Record<string, string> });
     return new Response("{}", { status: 200 });
@@ -76,7 +84,9 @@ test("directory announcements encrypt each controller's endpoint and bound its l
     });
     assert.equal(request.body.expiresAt, 1_600_000);
   }
-  await assert.rejects(publishEndpoint(config, async () => new Response("{}", { status: 401 })), /refused/);
+  await assert.rejects(publishEndpoint(config, async url => new URL(String(url)).pathname === "/api/account/machine/admission"
+    ? Response.json({ ticket: "fixture-ticket", expiresAt: Date.now() + 60_000 })
+    : new Response("{}", { status: 401 })), /refused/);
 });
 
 test("this computer's own endpoint needs no supplied address and keeps the monitor on loopback", () => {

@@ -7,6 +7,7 @@ import test from "node:test";
 import { generateKeyPair, open } from "../../../../../packages/core/crypto";
 import { saveConfig } from "../../config/access/pairing";
 import { machineConfigPath } from "../../config/runtime/paths";
+import { saveAccountLink } from "../../account-recovery/link";
 import { rememberPendingController } from "../../pairing/controllers";
 import { directEndpointRecordV2, endpointPublishCycle, publishEndpoint, type LocalAnnouncement } from "../directory";
 
@@ -20,12 +21,19 @@ function pairedMachine() {
     peerPublicKey: phone.publicKey, extraPeerPublicKeys: [other.publicKey], pushAuth: "cd".repeat(32) };
   process.env.GRANTTAP_CONFIG_DIR = mkdtempSync(join(tmpdir(), "granttap-directory-v2-"));
   saveConfig(machineConfigPath(), config);
+  saveAccountLink({ accountId: "12345678-1234-4123-8123-123456789012",
+    machineId: "22345678-1234-4123-8123-123456789012", machineToken: "A".repeat(43) });
   rememberPendingController(config.room, other.publicKey, Date.now() + 300_000);
   return { config, machine, controllers: [phone, other] };
 }
 
 type Sent = { url: URL; body: { nonce: string; box: string; expiresAt: number }; raw: string };
 const recorder = (sent: Sent[]) => async (url: string | URL | Request, init?: RequestInit) => {
+  if (new URL(String(url)).pathname === "/api/account/machine/admission") {
+    return Response.json({ ticket: "fixture-ticket", expiresAt: Date.now() + 60_000 });
+  }
+  assert.equal(new Headers(init?.headers).get("X-GrantTap-Admission"), "fixture-ticket");
+  assert.equal(init?.redirect, "error");
   sent.push({ url: new URL(String(url)), body: JSON.parse(String(init?.body)), raw: String(init?.body) });
   return new Response("{}", { status: 200 });
 };

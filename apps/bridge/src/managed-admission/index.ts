@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PeerConfig, RelayClientOptions } from "../../../../packages/core/relay-client";
 import { loadAccountLink } from "../account-recovery/link";
 import {
@@ -38,9 +39,8 @@ export function admissionOrigin(): string {
 }
 
 /** The account service's answer, kept as this computer's account-link state, then turned into a ticket or a reason. */
-async function admit(config: PeerConfig, request: typeof fetch): Promise<{ ticket: string; expiresAt: number }> {
-  const account = loadAccountLink();
-  if (!account) throw new AccountAdmissionError("none", SIGN_IN_FIRST);
+async function admit(config: Pick<PeerConfig, "myPublicKey" | "room">, request: typeof fetch,
+  account: NonNullable<ReturnType<typeof loadAccountLink>>): Promise<{ ticket: string; expiresAt: number }> {
   let response: Response;
   try {
     response = await request(`${admissionOrigin()}/api/account/machine/admission`, {
@@ -65,7 +65,7 @@ async function admit(config: PeerConfig, request: typeof fetch): Promise<{ ticke
   }
   if (check.kind === "unreachable") throw new Error(UNVERIFIED);
   const body = await response.json() as { ticket?: unknown; expiresAt?: unknown };
-  if (typeof body.ticket !== "string" || body.ticket.length > 2_048
+  if (typeof body.ticket !== "string" || !body.ticket || body.ticket.length > 2_048 || /[^!-~]/.test(body.ticket)
     || typeof body.expiresAt !== "number" || !Number.isSafeInteger(body.expiresAt)
     || body.expiresAt <= Date.now() || body.expiresAt > Date.now() + 360_000) {
     throw new Error("Managed admission returned an invalid lease.");
@@ -80,7 +80,7 @@ export function managedAdmissionOptions(config: PeerConfig,
   let expiresAt: number | null = null;
   return { connectionLeaseExpiresAt: () => expiresAt,
     upgradeHeaders: async (): Promise<Record<string, string>> => {
-      const lease = await admit(config, request);
+      const lease = await roomTicket(config, request, true);
       expiresAt = lease.expiresAt;
       return { "X-GrantTap-Admission": lease.ticket };
     } };
@@ -90,6 +90,78 @@ export function managedAdmissionOptions(config: PeerConfig,
 export function usesManagedRelay(relayUrl: string): boolean {
   try {
     const url = new URL(relayUrl);
-    return url.protocol === "wss:" && url.hostname === "relay.granttap.com";
+    return url.protocol === "wss:" && url.origin === "wss://relay.granttap.com" && !url.username && !url.password;
   } catch { return false; }
+}
+
+type Room = Pick<PeerConfig, "room"> & Partial<Pick<PeerConfig, "role" | "myPublicKey" | "pushAuth">>;
+type Lease = Awaited<ReturnType<typeof admit>>;
+type Entry = { startedAt: number; lease: Promise<Lease>; until?: number };
+const tickets = new WeakMap<typeof fetch, Map<string, Entry>>();
+
+function scopeOf(config: Room, account: NonNullable<ReturnType<typeof loadAccountLink>>): string {
+  return createHash("sha256").update(JSON.stringify([admissionOrigin(), account.accountId, account.machineId,
+    account.machineToken, config.room, config.myPublicKey])).digest("hex");
+}
+
+/** Concurrent requests share an in-flight check. Socket upgrades never reuse a completed check. */
+async function roomTicket(config: Room, request: typeof fetch, socket = false) {
+  const account = loadAccountLink();
+  if (!account) throw new AccountAdmissionError("none", SIGN_IN_FIRST);
+  if (!config.myPublicKey || config.role !== "machine") throw new Error(UNVERIFIED);
+  const key = scopeOf(config, account);
+  const entries = tickets.get(request) ?? new Map<string, Entry>();
+  tickets.set(request, entries);
+  const now = Date.now();
+  let entry = entries.get(key);
+  if (!entry || now < entry.startedAt || (entry.until !== undefined && (socket || now >= entry.until))) {
+    entries.delete(key);
+    if (entries.size >= 16) entries.delete(entries.keys().next().value!);
+    const lease = admit({ room: config.room, myPublicKey: config.myPublicKey }, request, account);
+    entry = { startedAt: now, lease };
+    entries.set(key, entry);
+  }
+  const invalidate = () => { if (entries.get(key) === entry) entries.delete(key); };
+  const lease = await entry.lease.catch(error => {
+    // A burst of queue reads must not turn a single outage into repeated account checks.
+    entry.until ??= Date.now() + (error instanceof AccountAdmissionError ? 30_000 : 5_000);
+    throw error;
+  });
+  try {
+    const current = loadAccountLink();
+    if (!current || scopeOf(config, current) !== key || lease.expiresAt <= Date.now()) throw new Error(UNVERIFIED);
+    // A clock reset or cache eviction can supersede an in-flight account check.
+    if (entries.get(key) !== entry) throw new Error(UNVERIFIED);
+    const margin = Math.min(30_000, (lease.expiresAt - entry.startedAt) / 3);
+    entry.until = Math.min(entry.startedAt + 240_000, lease.expiresAt - margin);
+    return { ...lease, invalidateIfStale: () => { if (Date.now() - entry.startedAt >= 30_000) invalidate(); } };
+  } catch (error) { invalidate(); throw error; }
+}
+
+/** A delegated writer carries public source identity, never a copy of the machine configuration. */
+export type WriterSource = Pick<PeerConfig, "room" | "role" | "myPublicKey">;
+/** Tickets go only to the managed origin. The writer grant belongs to its destination room. */
+export function admittedRoomFetch(config: Room, request: typeof fetch = fetch, source?: WriterSource): typeof fetch {
+  return async (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.protocol !== "https:" || url.origin !== "https://relay.granttap.com") {
+      return request(input, { ...init, redirect: "error" });
+    }
+    const headers = new Headers(init?.headers);
+    const grant = headers.get("authorization");
+    const writer = grant?.startsWith("Bearer writer:");
+    const rooms = url.searchParams.getAll("room");
+    if (url.username || url.password || rooms.length !== 1 || rooms[0] !== config.room) throw new Error(UNVERIFIED);
+    if (!writer && (!config.pushAuth || grant !== "Bearer " + config.pushAuth)) throw new Error(UNVERIFIED);
+    const identity = writer ? source : config;
+    if (!identity?.room) throw new Error(UNVERIFIED);
+    const lease = await roomTicket(identity, request);
+    if (writer) headers.set("X-GrantTap-Source-Room", identity.room);
+    else if (grant !== "Bearer " + config.pushAuth) throw new Error(UNVERIFIED);
+    headers.set("X-GrantTap-Admission", lease.ticket);
+    const response = await request(url, { ...init, headers, redirect: "error" });
+    // A 403 can deny one resource or writer grant. Rechecking the account cannot lift it.
+    if (response.status === 401) lease.invalidateIfStale();
+    return response;
+  };
 }

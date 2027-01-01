@@ -8,7 +8,7 @@ import { capsuleHash } from '../../mesh/handoff';
 import { PeerTransferOutbox, type OutgoingPeerTransfer } from '../storage/outgoing';
 import { networkDigest } from '../storage/private-file';
 import { peerJobBody, openPeerResult } from '../transport/ciphertext';
-import { peerJobRequest, type PeerJobReceipt } from '../transport/http';
+import { peerJobRequest, writerSource, type PeerJobReceipt } from '../transport/http';
 
 type ResultContext = Pick<OutgoingPeerTransfer, 'id' | 'projectId' | 'taskId' | 'sourceSessionId'
   | 'capsule' | 'eventId' | 'createdAt' | 'expiresAt' | 'targetEndpointId'>;
@@ -34,7 +34,11 @@ export class PeerTransferSender {
   private readonly askedAt = new Map<string, number>();
   private readonly remote: typeof peerJobRequest;
   private readonly now: () => number;
-  constructor(private readonly input: Options) { this.remote = input.remote ?? peerJobRequest; this.now = input.now ?? Date.now; }
+  constructor(private readonly input: Options) {
+    this.remote = input.remote ?? ((peer, id, method, body, request) =>
+      peerJobRequest(peer, id, method, body, request, writerSource(input.config)));
+    this.now = input.now ?? Date.now;
+  }
 
   hasDurableRequest(projectId: string, eventId: string): boolean {
     const id = `peer-transfer-${networkDigest([projectId, eventId, this.input.config.myPublicKey]).slice(0, 48)}`;

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, fsyncSync, ftruncateSync, openSync, readFileSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
+import { closeSync, fsyncSync, truncateSync, openSync, readFileSync, writeFileSync, linkSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { InboxState, type InboxState as State } from './records';
 
@@ -28,7 +28,10 @@ export function readRequest(path: string): unknown {
 export function readJournal(path: string, initial: State) {
   let data: Buffer;
   try { data = readFileSync(path); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { state: initial, sequence: 0, previous: '', bytes: 0 }; throw error; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return { state: initial, sequence: 0, previous: '', bytes: 0, partial: false };
+  }
   const bytes = data.lastIndexOf(10) + 1;
   const lines = data.subarray(0, bytes).toString('utf8').split('\n').slice(0, -1);
   let state = initial, sequence = 0, previous = '';
@@ -41,15 +44,17 @@ export function readJournal(path: string, initial: State) {
     state = InboxState.parse(record.event);
     sequence = record.sequence; previous = record.digest;
   }
-  return { state, sequence, previous, bytes };
+  return { state, sequence, previous, bytes, partial: bytes !== data.length };
 }
 
 export function appendState(path: string, initial: State, event: State): void {
   const current = readJournal(path, initial);
   const value = { sequence: current.sequence + 1, previous: current.previous, event };
+  // The caller owns the store lock. Repair a torn tail with write access before opening for append.
+  // Windows can refuse truncation on an append-only handle even when the size would not change.
+  if (current.partial) truncateSync(path, current.bytes);
   const fd = openSync(path, 'a', 0o600);
   try {
-    ftruncateSync(fd, current.bytes);
     writeFileSync(fd, JSON.stringify({ ...value, digest: digest(value) }) + '\n');
     fsyncSync(fd);
   } finally { closeSync(fd); }

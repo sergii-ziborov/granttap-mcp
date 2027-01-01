@@ -10,6 +10,22 @@ The background monitor, MCP tool connection, desktop Task handoff, agent hooks
 and machine-role Mesh connections all use this entry point. Their leases renew
 on the existing socket; the provider conversation and task keys remain intact.
 
+`admittedRoomFetch` adds that ticket to room-owner HTTP requests at the exact origin
+`https://relay.granttap.com`. This includes task jobs, network configuration, resource
+publishing, activity pushes and the managed endpoint directory. Requests keep the room
+credential and refuse redirects. A delegated writer keeps its destination grant
+and identifies the source computer with its own admission ticket and source room. Local and
+self-hosted destinations receive no GrantTap admission ticket.
+
+Concurrent reads and writes share a single account check. Each socket upgrade still asks
+for a fresh lease. HTTP can use that lease for up to four minutes and renews it thirty
+seconds before expiry (earlier in its lifetime for short leases). A change of account,
+sign-in token, account service, source room or machine public key requires a new ticket.
+The room credential is checked on every owner request. Failed checks pause HTTP admission
+for five seconds, or thirty seconds on an account refusal. A relay 401 discards a ticket
+at least thirty seconds old. A resource 403 does not trigger another account check.
+Neither response replays the request.
+
 Missing account links and unavailable admission endpoints fail closed. An HTTP
 404 or 503 never becomes a free transport grant. Every answer is kept as this
 computer's [account-link state](../account-link-state/README.md): 401 (and a 403

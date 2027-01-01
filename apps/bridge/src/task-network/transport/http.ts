@@ -1,3 +1,4 @@
+import { admittedRoomFetch, type WriterSource } from '../../managed-admission';
 import type { Envelope } from '../../../../../packages/protocol/schema';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
 import type { TaskNetworkPeer } from '../../../../../packages/protocol/task-network';
@@ -15,12 +16,15 @@ export class TaskNetworkHttpError extends Error {
 }
 
 export async function networkRequest(input: { relayUrl: string; room: string; credential: string;
+  role?: PeerConfig['role']; myPublicKey?: string; pushAuth?: string; source?: WriterSource;
   path: string; method: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown; maxResponseBytes?: number },
   request: typeof fetch = fetch): Promise<unknown> {
   const url = new URL(input.path, input.relayUrl);
+  if (url.origin !== new URL(input.relayUrl).origin || url.username || url.password) throw new TaskNetworkHttpError(400);
   url.protocol = url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol;
   url.searchParams.set('room', input.room); url.searchParams.set('metadata', '1');
-  const response = await request(url, { method: input.method, redirect: 'error', signal: AbortSignal.timeout(20_000),
+  const transport = admittedRoomFetch(input, request, input.source);
+  const response = await transport(url, { method: input.method, redirect: 'error', signal: AbortSignal.timeout(20_000),
     headers: { authorization: `Bearer ${input.credential}`, accept: 'application/json',
       ...(input.body ? { 'content-type': 'application/json' } : {}) },
     ...(input.body ? { body: JSON.stringify(input.body) } : {}) });
@@ -38,14 +42,18 @@ export async function networkRequest(input: { relayUrl: string; room: string; cr
   return JSON.parse(Buffer.concat(bytes).toString('utf8'));
 }
 
+export function writerSource({ room, role, myPublicKey }: PeerConfig): WriterSource {
+  return { room, role, myPublicKey };
+}
+
 export function peerCredential(peer: TaskNetworkPeer): string {
   return `writer:${peer.outgoing.writerId}:${peer.outgoing.secret}`;
 }
 
 export async function peerJobRequest(peer: TaskNetworkPeer, id: string, method: 'GET' | 'PUT' | 'DELETE',
-  body?: unknown, request?: typeof fetch): Promise<PeerJobReceipt> {
+  body?: unknown, request?: typeof fetch, source?: WriterSource): Promise<PeerJobReceipt> {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,119}$/.test(id)) throw new TaskNetworkHttpError(400);
-  const raw = await networkRequest({ ...peer.outgoing, credential: peerCredential(peer),
+  const raw = await networkRequest({ ...peer.outgoing, credential: peerCredential(peer), source,
     path: `/task-jobs/${id}`, method, body }, request);
   const receipt = z.object({ job: PeerJobReceipt }).parse(raw).job;
   if (receipt.id !== id) throw new TaskNetworkHttpError(502);

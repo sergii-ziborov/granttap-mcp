@@ -1,3 +1,4 @@
+import { admittedRoomFetch } from '../../managed-admission';
 import { createHash, randomBytes } from 'node:crypto';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
 import { sealEnvelope } from '../../../../../packages/core/relay-client';
@@ -11,8 +12,10 @@ export type { NativeQueueScope } from './store';
 export class NativeTaskQueueSender {
   private readonly store: NativeTaskQueueStore;
   private replaying = false;
+  private readonly transport: typeof fetch;
   constructor(private readonly options: { root: string; config: PeerConfig; request?: typeof fetch }) {
     this.store = new NativeTaskQueueStore(options.root, options.config);
+    this.transport = admittedRoomFetch(options.config, options.request);
   }
 
   async submit(scope: NativeQueueScope, operation: UserMessage, notBefore: number, createdAt: number,
@@ -36,7 +39,7 @@ export class NativeTaskQueueSender {
   /** What the relay holds under an id this computer queued; `null` when it holds nothing under it. */
   async lookup(scope: NativeQueueScope, id: string): Promise<TaskJobReceipt | null> {
     this.store.header(id, scope);
-    const receipt = await requestTaskJob(this.options.config, { id, method: 'GET' }, this.options.request);
+    const receipt = await requestTaskJob(this.options.config, { id, method: 'GET' }, this.transport);
     if (receipt) this.retireIfTerminal(receipt);
     return receipt;
   }
@@ -60,7 +63,7 @@ export class NativeTaskQueueSender {
     }
     // Cancellation is atomic on the relay. A slow preflight GET must not hold
     // an explicit Delete or manual release behind a metadata timeout.
-    const receipt = await requestTaskJob(this.options.config, { id, method: 'DELETE' }, this.options.request);
+    const receipt = await requestTaskJob(this.options.config, { id, method: 'DELETE' }, this.transport);
     // A receiver can claim after the caller's observation. Read that race
     // outcome without creating another native operation.
     if (!receipt) return this.status(scope, id);
@@ -91,7 +94,7 @@ export class NativeTaskQueueSender {
 
   private async upload(id: string): Promise<TaskJobReceipt> {
     const record = this.store.record(id);
-    const receipt = await requestTaskJob(this.options.config, { id, method: 'PUT', body: record.body }, this.options.request);
+    const receipt = await requestTaskJob(this.options.config, { id, method: 'PUT', body: record.body }, this.transport);
     if (!receipt) throw new Error('Relay has not confirmed the queued task.');
     this.store.confirm(id); this.retireIfTerminal(receipt);
     return receipt;

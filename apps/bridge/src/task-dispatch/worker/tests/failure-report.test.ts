@@ -22,5 +22,6 @@ test('a network blip stays out of the log; a lasting outage and a storage fault 
   reporter.report(new Error('EACCES: task-dispatch'));
   assert.match(lines[1]!, /needs storage or relay recovery/);
   assert.equal(transientQueueFailure(new TaskJobHttpError(503)), true);
+  assert.equal(transientQueueFailure(new TaskJobHttpError(429)), true);
   assert.equal(transientQueueFailure(new TaskJobHttpError(401)), false);
 });

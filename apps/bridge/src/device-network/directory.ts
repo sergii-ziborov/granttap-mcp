@@ -1,3 +1,4 @@
+import { admittedRoomFetch } from '../managed-admission';
 import { createHash } from "node:crypto";
 import { seal, peerPublicKeys } from "../../../../packages/core/crypto";
 import { phoneWatch } from "../phone-watch";
@@ -64,8 +65,10 @@ export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch 
   if (!config.directoryUrl || config.role !== "machine" || !config.pushAuth) return;
   // Without an announcement a loopback route belongs to a process that does not own the endpoint.
   if (!local && loopback(config.relayUrl)) return;
+  const transport = admittedRoomFetch(config, fetcher);
   const base = new URL(config.directoryUrl);
-  base.protocol = base.protocol === "wss:" ? "https:" : "http:";
+  if (base.protocol === "wss:") base.protocol = "https:";
+  if (base.protocol === "ws:") base.protocol = "http:";
   base.pathname = "/endpoint";
   const expiresAt = now + RECORD_TTL_MS;
   const v2 = local ? directEndpointRecordV2(config.room, expiresAt, local) : null;
@@ -79,7 +82,7 @@ export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch 
       const url = new URL(base);
       url.searchParams.set("room", config.room);
       url.searchParams.set("recipient", recipient);
-      const response = await fetcher(url, { method: "PUT", redirect: "error", signal: AbortSignal.timeout(10_000),
+      const response = await transport(url, { method: "PUT", redirect: "error", signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${config.pushAuth}`, "Content-Type": "application/json" },
         body: sealedBody(payload, peer, config, expiresAt) });
       if (!response.ok) throw new Error("Endpoint directory refused the announcement");

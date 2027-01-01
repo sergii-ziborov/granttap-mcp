@@ -20,7 +20,14 @@ it (`GET /task-jobs/:id`) only when it is first seen, right before it starts, an
 relay's atomic claim still has the last word. Up to 0.8.258 every waiting job was asked about on each
 two-second pass: a dozen waiting messages made about 470 requests a minute. A job that keeps failing on the relay,
 or whose claim is refused, rests 4, 8, 16 and then 30 seconds between attempts.
-Regression cases: `worker/relay-lookups/tests/relay-lookups.test.ts`.
+The monitor makes at most three metadata reads at once. An HTTP 429 or 503 pauses the whole room's
+reads for four seconds, including reads waiting for a slot and those triggered by repeated WebSocket
+offers. Offers still wake the worker so it can notice changes to a waiting chat. Claims and result
+writes use separate requests and the monitor never caches a receipt in this limiter.
+A locally expired offer cannot start. After a relay cancellation, expiry or 404, a blocked
+journal write is retried locally while the job remains pending. Repairing a torn journal
+tail uses a writable file, avoiding truncation on a Windows append-only handle.
+Regression cases are in `worker/relay-lookups/tests/relay-lookups.test.ts` and `worker/tests/arrival.test.ts`.
 
 The first time a message reaches this computer, the phone gets a `delivery.arrival`,
 so it can say the message is here and waiting its turn instead of still on the relay.

@@ -5,7 +5,7 @@ import type { TaskNetworkPeer } from '../../../../../packages/protocol/task-netw
 import { open } from '../../../../../packages/core/crypto';
 import { publicKeyIdentifier } from '../../../../../packages/core/ciphertext-recipient';
 import { networkEnvelope } from '../../task-network/transport/ciphertext';
-import { networkRequest, peerCredential } from '../../task-network/transport/http';
+import { networkRequest, peerCredential, writerSource } from '../../task-network/transport/http';
 import type { RoutingCandidate } from '../index';
 
 export async function publishPeerResources(config: PeerConfig, peer: TaskNetworkPeer,
@@ -14,13 +14,14 @@ export async function publishPeerResources(config: PeerConfig, peer: TaskNetwork
   const envelope = networkEnvelope(config, { publicKey: peer.publicKey, room: config.room,
     body: report, id: `resources-${report.generatedAt}`, expiresAt: report.expiresAt });
   await request({ relayUrl: config.relayUrl, room: config.room, credential: config.pushAuth ?? '',
+    role: config.role, myPublicKey: config.myPublicKey, pushAuth: config.pushAuth,
     path: `/task-resources/${peer.incomingWriterId}`, method: 'PUT', body: { envelope } });
 }
 
 export async function readPeerResources(config: PeerConfig, peer: TaskNetworkPeer,
   expected: { projectId: string; revision: number }, request = networkRequest, now = Date.now()):
   Promise<{ report: TaskResourceReport; receivedAt: number } | undefined> {
-  const raw = await request({ ...peer.outgoing, credential: peerCredential(peer),
+  const raw = await request({ ...peer.outgoing, credential: peerCredential(peer), source: writerSource(config),
     path: `/task-resources/${peer.outgoing.writerId}`, method: 'GET' });
   const parsed = Envelope.safeParse((raw as { envelope?: unknown })?.envelope);
   if (!parsed.success) return undefined;

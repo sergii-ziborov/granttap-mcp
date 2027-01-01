@@ -9,7 +9,7 @@ const OUTAGE_GAP_MS = 35_000;
 
 /** A dropped connection, a timeout or a relay 5xx heals on the next pass; storage errors do not. */
 export function transientQueueFailure(error: unknown): boolean {
-  if (error instanceof TaskJobHttpError) return error.status >= 500;
+  if (error instanceof TaskJobHttpError) return error.status === 429 || error.status >= 500;
   if (!(error instanceof Error)) return false;
   if (error.name === 'TimeoutError' || error.name === 'AbortError') return true;
   return NETWORK.has(String((error.cause as NodeJS.ErrnoException | undefined)?.code));

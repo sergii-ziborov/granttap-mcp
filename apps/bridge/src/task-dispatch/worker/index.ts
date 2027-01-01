@@ -156,13 +156,25 @@ export class TaskDispatchWorker {
     await this.finish(inbox.get(job.jobId));
   }
 
+  /** Keep a terminal answer even if saving it fails. An expired offer can never authorize a launch. */
+  private cancelled(job: TaskDispatch, now: number, state?: string): boolean {
+    const id = job.jobId;
+    if (state === 'expired' || state === 'cancelled' || job.expiresAt <= Math.max(now, Date.now())) {
+      this.lookups.cancelled.add(id);
+    }
+    if (!this.lookups.cancelled.has(id)) return false;
+    if (this.options.inbox.transition(id, 'cancelled')) this.options.inbox.retire(id);
+    return true;
+  }
+
   /** Asks the relay when its last answer is older than `everyMs`; false once the job ended there and left this queue. */
   private async stillQueued(record: StoredTaskDispatch, everyMs: number, now: number): Promise<boolean> {
     const { inbox, remote } = this.options, id = record.job.jobId;
+    if (this.cancelled(record.job, now)) return false;
     if (!this.lookups.due(id, everyMs, now)) return true;
     const state = await remote.get(record.job);
     this.lookups.asked(id, now);
-    if (['cancelled', 'expired'].includes(state)) { inbox.transition(id, 'cancelled'); inbox.retire(id); return false; }
+    if (this.cancelled(record.job, now, state)) return false;
     if (state !== 'completed' && state !== 'failed') return true;
     // A server terminal state cannot authorize a new native invocation.
     inbox.transition(id, 'failed', { code: 'already_finished' });
@@ -184,12 +196,12 @@ export class TaskDispatchWorker {
    * seconds was only load; a held job is asked again before it starts.
    */
   private async settleWaiting(record: StoredTaskDispatch, now: number): Promise<void> {
-    const { inbox, remote } = this.options, id = record.job.jobId;
+    const { remote } = this.options, id = record.job.jobId;
     if (!this.lookups.due(id, REFUSED_LOOKUP_MS, now)) return;
     this.lookups.asked(id, now);
     const work = (async () => {
-      if (!['cancelled', 'expired'].includes(await remote.get(record.job))) return;
-      inbox.transition(id, 'cancelled'); inbox.retire(id);
+      if (this.cancelled(record.job, now)) return;
+      this.cancelled(record.job, now, await remote.get(record.job));
     })().catch(error => { this.options.onError?.(error); }).finally(() => { this.active.delete(id); });
     this.active.set(id, work);
     await work;

@@ -31,17 +31,24 @@ test('a queued message reports its arrival once, while its chat keeps it waiting
     send: async (payload: unknown, _to: string, options: { peerPublicKey?: string }) => {
       sent.push({ payload, peer: options.peerPublicKey });
     } };
-  let claims = 0;
+  let claims = 0, reads = 0;
+  const remote = relayTaskJobRemote(config, async (_url, init) => {
+    if (init?.method === 'GET') reads++;
+    else claims++;
+    return new Response(null, { status: 503 });
+  });
   stop = startTaskDispatchMonitor({ config, client: client as never, isLeader: () => true, peerAllowed: () => true,
-    publish: async () => {}, remote: { get: async () => 'queued', claim: async () => { claims += 1; return true; }, finish: async () => {} },
-    deliver: async () => 'accepted' });
+    publish: async () => {}, remote, deliver: async () => 'accepted' });
   const now = Date.now();
   const job: TaskDispatch = { type: 'task.dispatch', jobId: 'arrival-job-01', token: 'a'.repeat(64), sessionId: 'arrival-chat',
     notBefore: now + 60_000, expiresAt: now + 120_000, createdAt: now,
     operation: { type: 'user.message', messageId: 'arrival-message-01', sessionId: 'arrival-chat', text: 'Synthetic task', createdAt: now } };
   incoming(job, peer.publicKey);
   incoming(job, peer.publicKey);
-  await new Promise(next => setTimeout(next, 50));
+  await new Promise(next => setImmediate(next));
+  incoming(job, peer.publicKey);
+  await new Promise(next => setImmediate(next));
+  assert.equal(reads, 1, 'a repeated offer cannot force a fresh HTTP request during overload');
   const arrivals = sent.filter(item => (item.payload as { type: string }).type === 'delivery.arrival');
   assert.equal(arrivals.length, 1, 'the relay repeats offers; the phone hears about the first');
   assert.equal(arrivals[0]?.peer, peer.publicKey);
