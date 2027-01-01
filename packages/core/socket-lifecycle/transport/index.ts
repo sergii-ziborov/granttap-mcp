@@ -8,6 +8,13 @@ import { RelayConnectionNotifications } from "../connection-notifications";
 import { relayUpgradeHeaders } from "../upgrade-headers";
 import { RelayLinkWatch, type LinkStuckReport } from "../link-watch";
 
+/** The hosted directory has no data socket. Check the destination before any admission request. */
+function directSocketAddress(address: string): URL | undefined {
+  const url = URL.parse(address);
+  if (!url || url.hostname.replace(/\.+$/, "") === "relay.granttap.com") return undefined;
+  return url;
+}
+
 /** One socket generation owns its frame queue, health checks, lease and retry timing. */
 export abstract class RelayTransport {
   protected ws?: WebSocket;
@@ -37,6 +44,8 @@ export abstract class RelayTransport {
   connect(timeoutMs = 10_000): Promise<void> {
     if (this.isConnected) return Promise.resolve();
     if (this.connectPromise) return this.connectPromise;
+    const url = directSocketAddress(this.cfg.relayUrl);
+    if (!url) return Promise.reject(new Error("GrantTap needs a reachable direct address for this computer."));
     if (this.reconnectTimer) return Promise.reject(new Error('Relay reconnect is waiting for its retry window.'));
 
     this.intentionalClose = false;
@@ -46,7 +55,6 @@ export abstract class RelayTransport {
       .then(headers => new Promise<void>((resolve, reject) => {
       // The room rides in the URL: the Cloudflare relay must pick a Durable
       // Object before the socket upgrades. The Node relay simply ignores it.
-      const url = new URL(this.cfg.relayUrl);
       url.searchParams.set("room", this.cfg.room);
       const ws = new WebSocket(
         url.toString(),
@@ -177,6 +185,7 @@ export abstract class RelayTransport {
 
   private scheduleReconnect(): void {
     if (!this.opts.autoReconnect || this.intentionalClose || this.reconnectTimer) return;
+    if (!directSocketAddress(this.cfg.relayUrl)) return;
     const delay = this.reconnect.delay();
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;

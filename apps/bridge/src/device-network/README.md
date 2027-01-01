@@ -18,7 +18,7 @@ expiry and room/recipient routing identifiers. It does not proxy direct traffic.
 
 | `mode` | Monitor connects to | Phones learn the address from | `endpoint` |
 | --- | --- | --- | --- |
-| `managed` (default) | GrantTap's relay | the pairing | ignored |
+| `managed` (legacy settings default) | pairing address, blocked for the public directory | requires direct route migration | ignored |
 | `direct` | `endpoint` | sealed v1 record | required, a reachable TLS endpoint the person provides |
 | `selfHosted` | `endpoint` | the pairing (no directory) | required |
 | `directLocal` | the own relay on `ws://127.0.0.1:<port + 1>` | sealed v2 record (v1 for older phones) | optional, added as the `explicit` candidate |
@@ -28,8 +28,8 @@ the own relay on loopback at `port + 1` and a TLS listener on every interface at
 `port` (default 3201), and announces the addresses it finds. It is enabled
 through the desktop surface (`desktop.network_configure` with
 `{ mode: "directLocal", port, endpoint? }`, which needs the own relay installed)
-and read through `desktop.network_status` (`localEndpoint`). The managed default
-is unchanged. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
+and read through `desktop.network_status` (`localEndpoint`). Before upgrading a legacy managed installation, verify a reachable direct endpoint.
+The public directory has no task socket. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
 
 `direct` still does not create NAT forwarding; `directLocal` gathers LAN, global
 IPv6 and Tailscale addresses but maps no router port yet (phase 2). Neither
