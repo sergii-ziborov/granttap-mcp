@@ -40,6 +40,15 @@ the original task or an idle Codex chat held by the desktop writer. The writer s
 of the original task ends that wait. An absent relay job is checked again after
 the grace period for older sends.
 
+Desktop queue actions and the first message after a move resolve the monitor's network
+route before submission. Each native operation stores a digest of that endpoint's
+origin in a separate file alongside the private intent. After a route switch, pending
+uploads wait for their original endpoint and status and cancellation refuse to query
+a different one. The per-room storage budget still includes these pending uploads.
+Before route bindings, desktop and move jobs used the pairing address. Legacy monitor
+continuations used the configured route and bind to the route active on first use after
+the upgrade. Existing encrypted records and pairing data stay unchanged.
+
 The native sender cancels an uploaded operation with DELETE directly, without
 waiting for a metadata GET. A claim conflict is reconciled by a subsequent read.
 An ambiguous upload is still reconciled using the same encrypted reservation;

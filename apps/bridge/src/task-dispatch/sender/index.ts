@@ -1,3 +1,7 @@
+import { join } from 'node:path';
+import { configDir, machineConfigPath } from '../../config/runtime/paths';
+import { loadConfig } from '../../config/access/pairing';
+import { applyNetworkRoute } from '../../device-network/settings';
 import { admittedRoomFetch } from '../../managed-admission';
 import { createHash, randomBytes } from 'node:crypto';
 import type { PeerConfig } from '../../../../../packages/core/relay-client';
@@ -13,8 +17,15 @@ export class NativeTaskQueueSender {
   private readonly store: NativeTaskQueueStore;
   private replaying = false;
   private readonly transport: typeof fetch;
-  constructor(private readonly options: { root: string; config: PeerConfig; request?: typeof fetch }) {
-    this.store = new NativeTaskQueueStore(options.root, options.config);
+  /** Native commands run outside the monitor. Resolve the same active endpoint before touching its queue. */
+  static local(): NativeTaskQueueSender {
+    const pairing = loadConfig(machineConfigPath());
+    return new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'),
+      config: applyNetworkRoute(pairing), pairingRelayUrl: pairing.relayUrl });
+  }
+
+  constructor(private readonly options: { root: string; config: PeerConfig; pairingRelayUrl?: string; request?: typeof fetch }) {
+    this.store = new NativeTaskQueueStore(options.root, options.config, options.pairingRelayUrl);
     this.transport = admittedRoomFetch(options.config, options.request);
   }
 

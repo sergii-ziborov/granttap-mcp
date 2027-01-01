@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { z } from 'zod';
-import { configDir, loadConfig, loadRuntimeConfig, machineConfigPath } from '../../../../bridge/src/config';
+import { configDir, loadRuntimeConfig } from '../../../../bridge/src/config';
 import { computerId } from '../../../../bridge/src/mesh/identity/computer';
 import { readStoreState } from '../../../../bridge/src/mesh/store/state';
 import { NativeTaskQueueSender } from '../../../../bridge/src/task-dispatch';
@@ -35,8 +35,7 @@ export async function desktopTaskQueue(input: unknown, options: {
   if (!task || !execution?.workspace || !provider.success) return undefined;
   const scope = { projectId: task.projectId, taskId: task.taskId, sessionId: execution.sessionId, provider: provider.data };
   try {
-    const sender = options.sender ?? new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'),
-      config: loadConfig(machineConfigPath()) });
+    const sender = options.sender ?? NativeTaskQueueSender.local();
     let job;
     if (query.action === 'put') {
       if ((options.providerEnabled?.(provider.data)

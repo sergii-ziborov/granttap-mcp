@@ -69,7 +69,8 @@ releaseInheritedAccountFolder();
 publishStableNode();
 
 try {
-  const cfg = applyNetworkRoute(loadConfig(machineConfigPath()));
+  const pairing = loadConfig(machineConfigPath());
+  const cfg = applyNetworkRoute(pairing);
   client = new RelayClient(cfg, {
     ...managedAdmissionOptions(cfg),
     autoReconnect: true,
@@ -81,7 +82,7 @@ try {
   registerLateResults(client);
   stopAdoption = adoptSurvivingRuns({ connected: () => client.isConnected,
     log: line => process.stderr.write(`[monitor] ${line}\n`) });
-  stopTaskDispatch = startTaskDispatchMonitor({ config: cfg, client,
+  stopTaskDispatch = startTaskDispatchMonitor({ config: cfg, pairingRelayUrl: pairing.relayUrl, client,
     isLeader: monitor.isLeader, peerAllowed: controllerPeerGate(cfg), publish: monitor.publish,
     held: () => updateDrain.holding(), track: monitor.track });
   stopTaskNetwork = startTaskNetworkMonitor({ config: cfg, client,

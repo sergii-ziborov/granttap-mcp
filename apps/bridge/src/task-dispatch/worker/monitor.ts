@@ -84,6 +84,7 @@ function refusalCode(input: { client: RelayClient; room: string; orphans: Orphan
 }
 
 type DispatchMonitorInput = {
+  pairingRelayUrl?: string;
   config: PeerConfig; client: RelayClient; isLeader: () => boolean;
   peerAllowed: (peer: string) => boolean; publish: () => Promise<void>;
   remote?: TaskJobRemote; deliver?: WorkerOptions['deliver'];
@@ -129,7 +130,8 @@ export function startTaskDispatchMonitor(input: DispatchMonitorInput): () => voi
   const waitingSince = new Map<string, number>();
   const reportWait = queueWaitNotices(input.client, input.config.myPublicKey);
   const announceArrival = arrivalNotices(input.client, inbox, input.config.myPublicKey);
-  const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: input.config });
+  const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'),
+    config: input.config, pairingRelayUrl: input.pairingRelayUrl });
   const peerAllowed = (peer: string) => peer === input.config.myPublicKey || input.peerAllowed(peer);
   registerLimitContinuationQueue({ submit: (scope, message, notBefore, createdAt) => sender.submit(scope, message, notBefore, createdAt),
     cancel: (scope, id) => sender.cancel(scope, id), status: (scope, id) => sender.lookup(scope, id) });

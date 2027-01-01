@@ -1,7 +1,5 @@
-import { join } from 'node:path';
 import { CodingAgent, UserMessage } from '../../../../../packages/protocol/schema';
 import type { PeerTaskTransfer } from '../../../../../packages/protocol/task-network';
-import { configDir, loadConfig, machineConfigPath } from '../../config';
 import type { NativeQueueScope } from '../../task-dispatch';
 import { transferDigest } from '../persistence';
 import type { PreparedTransfer } from '../records';
@@ -35,7 +33,7 @@ export function firstMessageId(kind: 'peer' | 'move', request: string): string {
 
 async function submitDurably(...input: Parameters<FirstMessageQueue>): Promise<unknown> {
   const { NativeTaskQueueSender } = await import('../../task-dispatch');
-  const sender = new NativeTaskQueueSender({ root: join(configDir(), 'native-task-queue'), config: loadConfig(machineConfigPath()) });
+  const sender = NativeTaskQueueSender.local();
   try { return await sender.submit(...input); }
   catch (error) {
     if (!sender.hasStaged(...input)) throw error;
