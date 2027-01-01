@@ -19,7 +19,9 @@ export type SignInRequestSeen = Extract<Payload, { type: "signin.request" }>;
 
 function isolate(t: TestContext, root: string): void {
   // The fixture's chats are the chats: an id inherited from the shell must not speak for them.
-  delete process.env.CLAUDE_CODE_SESSION_ID;
+  const inherited = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "GROK_SESSION_ID"]
+    .map(name => [name, process.env[name]] as const);
+  for (const [name] of inherited) delete process.env[name];
   process.env.GRANTTAP_CONFIG_DIR = root;
   resetRelay();
   resetLocalMeshStore();
@@ -27,6 +29,10 @@ function isolate(t: TestContext, root: string): void {
     resetRelay();
     resetLocalMeshStore();
     delete process.env.GRANTTAP_CONFIG_DIR;
+    for (const [name, value] of inherited) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   });
 }
 
