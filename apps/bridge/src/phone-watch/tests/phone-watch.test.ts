@@ -11,14 +11,14 @@ function beats(watch: PhoneWatch, clock: { now: number }, minutes: number): numb
   return sent;
 }
 
-test('a closed app is looked for ten times every 30 seconds and ten times every five minutes, then never', () => {
+test('a closed app is looked for five times every 30 seconds and ten times every five minutes, then never', () => {
   const clock = { now: 1_000_000_000 };
   const watch = new PhoneWatch(() => clock.now, () => null);
   watch.heard('iphone', true);
   const sent = beats(watch, clock, 24 * 60), after = sent.filter(at => at >= ASKING_AWAKE_MS / MINUTE);
-  assert.equal(after.length, 20, 'twenty looks in a whole day');
+  assert.equal(after.length, 15, 'fifteen looks in a whole day');
   const gaps = after.slice(1).map((at, index) => at - after[index]!);
-  assert.deepEqual(gaps, [...Array(9).fill(0.5), 0.5, ...Array(9).fill(5)]);
+  assert.deepEqual(gaps, [...Array(5).fill(0.5), ...Array(9).fill(5)]);
   assert.equal(watch.state().phase, 'quiet');
 });
 
@@ -85,4 +85,44 @@ test('without a phone the chat list is read every minute for a working agent and
   assert.equal(due(true, true, MINUTE), true);
   assert.equal(due(true, false, 5 * MINUTE - 1), false);
   assert.equal(due(true, false, 5 * MINUTE), true);
+});
+
+test('one address lookup reopens five probes without treating the phone as connected', () => {
+  const clock = { now: 1_000_000_000 };
+  const watch = new PhoneWatch(() => clock.now, () => null);
+  watch.heard('phone', true);
+  let returned = 0;
+  watch.onReturn(() => { returned++; });
+  clock.now += 2 * 60 * MINUTE;
+  assert.equal(watch.state().phase, 'quiet');
+  watch.addressRequested();
+  assert.equal(watch.away, true);
+  const probe = heartbeatGate(watch), start = clock.now;
+  const sent: number[] = [];
+  for (; clock.now < start + 60 * MINUTE; clock.now += 10_000) {
+    if (clock.now === start + 60_000) watch.addressRequested();
+    if (probe()) sent.push(clock.now - start);
+  }
+  assert.deepEqual(sent, [0, 30_000, 60_000, 90_000, 120_000]);
+  assert.equal(watch.state().phase, 'quiet');
+  assert.equal(returned, 0);
+  watch.addressRequested();
+  watch.heard('phone', true);
+  assert.equal(watch.away, false);
+  assert.equal(returned, 1);
+});
+
+test('an address lookup cannot postpone absence or reset an ongoing search', () => {
+  const clock = { now: 1_000_000_000 };
+  const watch = new PhoneWatch(() => clock.now, () => null);
+  watch.heard('phone', true);
+  clock.now += ASKING_AWAKE_MS - 1;
+  watch.addressRequested();
+  clock.now++;
+  assert.deepEqual(watch.state(), { phase: 'looking', look: 1 });
+  clock.now += 5 * 30_000;
+  watch.addressRequested();
+  assert.deepEqual(watch.state(), { phase: 'looking', look: 6 });
+  clock.now += 10 * 5 * MINUTE;
+  assert.equal(watch.state().phase, 'quiet');
 });

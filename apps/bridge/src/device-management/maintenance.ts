@@ -8,7 +8,7 @@ import { WorkstationSnapshot, type CodingAgent, type DeviceManagementSnapshot } 
 import { configDir } from '../config/runtime/paths';
 import { observedComputerId } from '../mesh/identity/computer';
 import { automaticUpdatesAllowed } from '../runtime-updates/preferences/storage.mjs';
-import { newerVersion, readState, runtimeVersion } from '../runtime-updates/selection.mjs';
+import { newerVersion, readState, runtimeVersion, validRuntime } from '../runtime-updates/selection.mjs';
 import { latestRelease, trustedRelease } from '../runtime-updates/registry';
 import { checkForRuntimeUpdate } from '../runtime-updates';
 import { holdSentence, readHoldState } from '../runtime-updates/drain/state';
@@ -83,7 +83,7 @@ function runtimeStatus(observedAt: number) {
     runtimeVersion: runtimeVersion(runtimeRoot), runtimeEpoch, selectedRuntimeVersion: selected.version,
     ...(hold ? { runtimeUpdateHold: { ...hold, summary: holdSentence(hold).slice(0, 1_000) } } : {}),
     automaticUpdatesEnabled: automaticUpdatesAllowed(directory),
-    runtimeUpdateSupported: installedRuntime(), runtimeRestartSupported: runtimeRestartSupported() };
+    runtimeUpdateSupported: installedRuntime() && !selectionDisabled(), runtimeRestartSupported: runtimeRestartSupported() };
 }
 
 /** Answer from local installation facts before starting CLI, network or disk usage checks. */
@@ -142,12 +142,36 @@ function readPhones(requester: string): DeviceManagementSnapshot['phones'] {
   try { return phonesFor(requester); } catch { return []; }
 }
 
-export async function updateRuntime(): Promise<string> {
-  if (!installedRuntime()) throw Error('This is a development checkout. Update the installed MCP instead.');
-  const candidate = await checkForRuntimeUpdate({ root: runtimeRoot, stateDirectory: join(configDir(), 'runtime-updates'),
-    idle: maintenanceIdle, manual: true });
-  return candidate ? 'MCP update verified and selected. Restart MCP to activate it.'
-    : 'No newer published MCP is available, or another update is still installing. The current MCP is retained.';
+function selectionDisabled(): boolean {
+  return process.env.GRANTTAP_DISABLE_AUTO_UPDATE === '1' || process.env.GRANTTAP_LOCAL === '1';
+}
+
+export async function updateRuntime(options: {
+  root?: string; stateDirectory?: string; latest?: typeof latestRelease;
+} = {}): Promise<string> {
+  const root = options.root ?? runtimeRoot;
+  if (!installedRuntime(root)) throw Error('This MCP runs from a development checkout. After active tasks finish, '
+    + 'open a terminal on this computer and run npm install -g granttap-mcp@latest then granttap setup. '
+    + 'Keep the existing phone pairing.');
+  if (selectionDisabled()) throw Error('MCP updates are disabled by the service configuration on this computer.');
+  const stateDirectory = options.stateDirectory ?? join(configDir(), 'runtime-updates');
+  const current = runtimeVersion(root);
+  let checked: string | undefined;
+  await checkForRuntimeUpdate({ root, stateDirectory, idle: maintenanceIdle, manual: true,
+    latest: async () => {
+      const release = await (options.latest ?? latestRelease)();
+      if (!trustedRelease(release)) throw Error('Could not verify the published MCP release.');
+      checked = release.version;
+      return release;
+    } });
+  if (!checked) throw Error('An MCP update is in progress or the installer is unavailable. Try again later.');
+  if (!newerVersion(checked, current)) return `No newer published MCP is available. Running ${current}.`;
+  const state = readState(stateDirectory);
+  if (state.rejectedVersion === checked) throw Error(`MCP ${checked} failed to start previously. The current version is retained.`);
+  if (!state.version || newerVersion(checked, state.version) || !validRuntime(state.root, stateDirectory, state.version)) {
+    throw Error('No MCP update was selected. Check the installation on this computer.');
+  }
+  return `MCP ${state.version} is selected. Running ${current}. Restart MCP after active tasks finish to switch versions.`;
 }
 
 const ownedRuns = () => agents.flatMap(agent => ownedProviderProcesses(providerCommand(agent)));

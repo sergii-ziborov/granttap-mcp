@@ -3,6 +3,16 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
+## 0.8.264
+
+- The queue limits status reads, backs off after errors and records Windows journal updates without
+  truncating an intact file. Waiting tasks keep their original route when a computer changes networks.
+- Managed requests use a signed computer ticket. Existing paired phones can keep their current route.
+  Computers with direct connections refresh an unchanged address every five minutes while active and
+  every eight minutes while away.
+- If the running helper comes from a development checkout, the update message explains how to switch
+  to the packaged helper after active tasks finish.
+
 ## 0.8.263
 
 - **A deleted folder leaves the choice.** The computer checks that the folders of its Meshes are still

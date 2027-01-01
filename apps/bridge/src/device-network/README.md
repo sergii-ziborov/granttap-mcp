@@ -55,11 +55,26 @@ room credential, a 10-minute expiry, and a body of at most 12 000 bytes.
   characters, in race order `lan`, `ipv6`, `tailscale`, `explicit`.
   `tlsSha256` is the lowercase hex SHA-256 of the certificate's DER bytes.
 
-A process without its own announcement never publishes a loopback route. With
-a local endpoint the publisher checks every 10 s and announces when the
-candidates or certificate change, and at least every minute; without one it
-announces every minute as before. Two records per controller count against the
-directory's 32 records per room.
+Only the process serving a local endpoint publishes it. Interface checks run
+locally every ten seconds. A new address, certificate or controller set is
+announced promptly. Unchanged records refresh after five minutes while a phone
+is present and eight minutes while away. A local endpoint can publish two
+records per controller against the directory's 32 records per room.
+
+`directory-refresh.ts` coordinates the monitor and MCP publishers with a
+short, private reservation. The file holds digests, timestamps, a random
+request identifier and a failure count. It contains no addresses, credentials
+or pairing keys. A stalled reservation expires after two minutes. A failed
+batch waits 30, 60, 120, 240 and then 300 seconds between attempts, even
+during network changes. If storage is read-only, pacing continues in memory
+for each process.
+
+A successful authenticated PUT to the hosted directory can carry
+`X-GrantTap-Address-Lookup: 1`. The publisher passes one hint per batch to
+PhoneWatch and shares it with running publishers for the same pairing. The
+hint expires after a minute. A fresh process ignores pre-existing hints.
+This only opens a bounded period of direct checks. A phone message is
+required to resume live reports.
 
 Behavior tests live in `tests/` and `local-endpoint/tests/`. The separately
 installed relay follows its own license and customer terms.

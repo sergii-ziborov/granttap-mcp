@@ -19,3 +19,13 @@ mutation still waits for the original operation. The [first status test](tests/s
 holds the update registry open and checks both answers without a live pairing.
 
 Licensed under the GrantTap Commercial Source License. See LICENSE and NOTICE.
+
+## Updating the computer helper
+
+A development checkout cannot update itself from the phone. After active tasks finish, run
+`npm install -g granttap-mcp@latest` followed by `granttap setup` on the computer under
+the same user account. Setup can restart the helper. Keep the existing phone pairing.
+
+The phone distinguishes an already current release from a verified selection that
+still needs activation. A busy installer, a service restriction or a rejected release
+returns a failure. Turning off automatic updates in preferences still permits manual checks.

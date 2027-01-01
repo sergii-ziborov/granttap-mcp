@@ -81,7 +81,12 @@ service need a durable path, not npm's temporary `npx` cache.
 
 ## What's new
 
-GrantTap MCP 0.8.263 is on npm. The latest changes, in short:
+GrantTap MCP 0.8.264
+
+- **Fewer checks while tasks wait.** The monitor limits simultaneous status reads and waits before
+  retrying failed checks. Active work keeps its original route when the connection changes.
+- **Updating a development copy.** When active tasks finish, run `npm install -g granttap-mcp@latest`
+  and then `granttap setup` under the same account to switch the background service.
 
 - **ZIP archives open on the phone.** An archive in a chat opens like a folder; pictures, PDF and
   documents open too, and any of them can be saved.
