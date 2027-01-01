@@ -4,8 +4,8 @@ import { readPhoneLastSeenAt } from "../pairing/presence";
 export const ASKING_AWAKE_MS = 90_000;
 /** An earlier app says nothing while it only shows chats, so its silence means little for an hour. */
 export const WAITING_AWAKE_MS = 60 * 60_000;
-/** Then the phone is looked for: ten times every 30 seconds, ten times every five minutes, and no more. */
-export const LOOKS = [{ times: 10, everyMs: 30_000 }, { times: 10, everyMs: 5 * 60_000 }] as const;
+/** Then the phone is looked for: five times every 30 seconds, ten times every five minutes, and no more. */
+export const LOOKS = [{ times: 5, everyMs: 30_000 }, { times: 10, everyMs: 5 * 60_000 }] as const;
 
 export type WatchState = { phase: "awake" } | { phase: "looking"; look: number } | { phase: "quiet" };
 
@@ -38,6 +38,7 @@ export class PhoneWatch {
     private readonly lastSeenAt: () => number | null = readPhoneLastSeenAt) { this.startedAt = now(); }
 
   private earlier?: number;
+  private probeFrom?: number;
 
   private awakeUntil(): number {
     // A computer that has just started looks for its phones once more; one seen shortly before may be an earlier app.
@@ -51,7 +52,23 @@ export class PhoneWatch {
     return Math.max(...[...this.phones.values()].map(({ at, asks }) => at + (asks ? ASKING_AWAKE_MS : WAITING_AWAKE_MS)));
   }
 
-  state(): WatchState { return watchState(this.awakeUntil(), this.now()); }
+  state(): WatchState {
+    const now = this.now();
+    const regular = watchState(this.awakeUntil(), now);
+    if (regular.phase !== "quiet" || this.probeFrom === undefined) return regular;
+    const since = now - this.probeFrom;
+    const fast = LOOKS[0];
+    if (since < 0 || since >= fast.times * fast.everyMs) {
+      this.probeFrom = undefined;
+      return regular;
+    }
+    return { phase: "looking", look: 1 + Math.floor(since / fast.everyMs) };
+  }
+
+  /** The directory saw a signed lookup. Only a real phone message can resume live reporting. */
+  addressRequested(): void {
+    if (this.state().phase === "quiet") this.probeFrom = this.now();
+  }
 
   /** No phone is known to be reading: nothing replaceable is worth sending or building. */
   get away(): boolean { return this.state().phase !== "awake"; }
@@ -59,6 +76,7 @@ export class PhoneWatch {
   /** A phone spoke. `asks` when the message shows an app that asks for what it needs by itself. */
   heard(phone: string, asks: boolean): void {
     const wasAway = this.away;
+    this.probeFrom = undefined;
     this.phones.set(phone, { at: this.now(), asks: asks || this.phones.get(phone)?.asks === true });
     if (this.phones.size > 32) this.phones.delete(this.phones.keys().next().value!);
     if (wasAway) for (const listener of this.listeners) { try { listener(); } catch { /* one loop never holds another */ } }

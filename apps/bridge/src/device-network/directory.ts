@@ -1,6 +1,7 @@
 import { admittedRoomFetch } from '../managed-admission';
 import { createHash } from "node:crypto";
 import { seal, peerPublicKeys } from "../../../../packages/core/crypto";
+import { directoryRefresh } from "./directory-refresh";
 import { phoneWatch } from "../phone-watch";
 import { controllerPeerGate } from "../pairing/controllers";
 import type { PeerConfig } from "../../../../packages/core/relay-client";
@@ -61,7 +62,7 @@ function sealedBody(payload: unknown, peer: string, config: PeerConfig, expiresA
  * endpoint) that is a v2 record and a v1 record for older phones; otherwise the v1 record for `relayUrl`.
  */
 export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch = fetch, now = Date.now(),
-  local?: LocalAnnouncement | null): Promise<void> {
+  local?: LocalAnnouncement | null, requested = () => phoneWatch.addressRequested()): Promise<void> {
   if (!config.directoryUrl || config.role !== "machine" || !config.pushAuth) return;
   // Without an announcement a loopback route belongs to a process that does not own the endpoint.
   if (!local && loopback(config.relayUrl)) return;
@@ -70,6 +71,7 @@ export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch 
   if (base.protocol === "wss:") base.protocol = "https:";
   if (base.protocol === "ws:") base.protocol = "http:";
   base.pathname = "/endpoint";
+  let notified = false;
   const expiresAt = now + RECORD_TTL_MS;
   const v2 = local ? directEndpointRecordV2(config.room, expiresAt, local) : null;
   const relayUrl = v2 ? legacyRelayUrl(v2.candidates) : config.relayUrl;
@@ -86,39 +88,33 @@ export async function publishEndpoint(config: PeerConfig, fetcher: typeof fetch 
         headers: { Authorization: `Bearer ${config.pushAuth}`, "Content-Type": "application/json" },
         body: sealedBody(payload, peer, config, expiresAt) });
       if (!response.ok) throw new Error("Endpoint directory refused the announcement");
+      if (!notified && url.origin === "https://relay.granttap.com"
+        && response.headers?.get?.("X-GrantTap-Address-Lookup") === "1") {
+        notified = true;
+        requested();
+      }
     }
   }
 }
 
-type Publish = (config: PeerConfig, local?: LocalAnnouncement | null) => Promise<void>;
-const REFRESH_MS = 60_000;
-/** A record lives ten minutes. Without a phone it is only kept alive, so that the phone finds this computer again. */
-const AWAY_REFRESH_MS = 8 * 60_000;
+type Publish = (config: PeerConfig, local: LocalAnnouncement | null | undefined, requested: () => void) => Promise<void>;
 
-/**
- * One check: announce when the addresses or certificate changed, or a minute after the last announcement.
- * Returns whether it announced. A source that answers null (not listening) announces nothing.
- */
+/** Local interface checks never imply a directory request. Only changes or a due renewal trigger one. */
 export function endpointPublishCycle(config: PeerConfig, local?: () => Promise<LocalAnnouncement | null>,
-  publish: Publish = (cfg, announcement) => publishEndpoint(cfg, fetch, Date.now(), announcement),
-  away: () => boolean = () => phoneWatch.away) {
-  let lastKey = "", lastAt = Number.NEGATIVE_INFINITY;
+  publish: Publish = (cfg, announcement, requested) => publishEndpoint(cfg, fetch, Date.now(), announcement, requested),
+  away: () => boolean = () => phoneWatch.away, notify = () => phoneWatch.addressRequested()) {
+  const refresh = directoryRefresh(config, notify);
   return async (now = Date.now()): Promise<boolean> => {
     const announcement = local ? await local() : undefined;
     if (local && !announcement) return false;
-    const key = JSON.stringify(announcement ?? null);
-    // A little early, so timer drift never skips a minute.
-    if (key === lastKey && now - lastAt < (away() ? AWAY_REFRESH_MS : REFRESH_MS) - 5_000) return false;
-    try { await publish(config, announcement); } catch { return false; }
-    lastKey = key;
-    lastAt = now;
-    return true;
+    return refresh(now, announcement, away(), requested => publish(config, announcement, requested));
   };
 }
 
-/** Checks every 10 s with a local endpoint (network changes), otherwise every 60 s as before. */
+/** Check interfaces locally every 10 s and shared refresh status every 30 s for an explicit address. */
 export function startEndpointPublisher(config: PeerConfig, local?: () => Promise<LocalAnnouncement | null>): () => void {
-  if (!config.directoryUrl) return () => {};
+  if (!config.directoryUrl || config.role !== "machine" || !config.pushAuth
+    || (!local && loopback(config.relayUrl))) return () => {};
   const tick = endpointPublishCycle(config, local);
   let stopped = false;
   let busy = false;
@@ -128,7 +124,7 @@ export function startEndpointPublisher(config: PeerConfig, local?: () => Promise
     try { await tick(); } catch { /* retry without changing transport */ } finally { busy = false; }
   };
   void run();
-  const timer = setInterval(() => void run(), local ? 10_000 : REFRESH_MS);
+  const timer = setInterval(() => void run(), local ? 10_000 : 30_000);
   timer.unref();
   return () => { stopped = true; clearInterval(timer); };
 }

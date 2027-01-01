@@ -13,7 +13,7 @@ import { relayTaskJobRemote } from "../../task-dispatch/worker/remote";
 import { networkRequest, peerJobRequest } from "../../task-network/transport/http";
 import { networkFixture } from "../../task-network/tests/fixture";
 import { readPeerResources } from "../../task-routing/resources/transport";
-import { AccountAdmissionError, usesManagedRelay, managedAdmissionOptions } from "../index";
+import { AccountAdmissionError, admittedRoomFetch, usesManagedRelay, managedAdmissionOptions } from "../index";
 
 const account = { accountId: "12345678-1234-4123-8123-123456789012",
   machineId: "22345678-1234-4123-8123-123456789012", machineToken: "A".repeat(43) };
@@ -57,34 +57,79 @@ function fixture(t: TestContext) {
   return Object.assign(f, { request });
 }
 
-test("all own-room reads and writes share one short managed HTTP lease", async t => {
+const declined = /only accepts authenticated address discovery/;
+const recipient = "ef".repeat(32);
+
+function endpoint(config: PeerConfig) {
+  return "https://relay.granttap.com/endpoint?room=" + config.room + "&recipient=" + recipient;
+}
+
+async function directory(f: ReturnType<typeof fixture>, override: Partial<PeerConfig> = {}, method = "GET") {
+  const config = { ...f.config, ...override };
+  const response = await admittedRoomFetch(config, f.request)(endpoint(config),
+    { method, headers: { Authorization: "Bearer " + config.pushAuth } });
+  if (!response.ok) throw new Error("Address unavailable");
+}
+
+test("stale hosted tasks and activity requests stop before both account and relay traffic", async t => {
   const f = fixture(t), { config, request } = f;
   saveAccountLink(account);
   const remote = relayTaskJobRemote(config, request);
   const activity = activityHTTP(config, request);
-  await Promise.all([remote.get(job), activity("subscriptions"), activity("update", {}),
-    networkRequest({ ...config, credential: config.pushAuth!, path: "/task-resources/test", method: "PUT" }, request)]);
-  await remote.claim(job, "claim-1");
-  await remote.finish(job, "completed", undefined, "claim-1");
+  await assert.rejects(remote.get(job), declined);
+  await assert.rejects(remote.claim(job, "claim-1"), declined);
+  await assert.rejects(remote.finish(job, "completed", undefined, "claim-1"), declined);
+  await assert.rejects(activity("subscriptions"), declined);
+  await assert.rejects(activity("update", {}), declined);
+  await assert.rejects(networkRequest({ ...config, credential: config.pushAuth!,
+    path: "/task-resources/test", method: "PUT" }, request), declined);
   const sender = new NativeTaskQueueSender({ root: f.root, config, request });
   const scope = { sessionId: "chat", provider: "codex" as const }, now = Date.now();
-  await sender.submit(scope, { type: "user.message", messageId: id, sessionId: "chat", agent: "codex",
-    text: "Synthetic", createdAt: now }, now, now);
-  await sender.status(scope, id);
-  await sender.cancel(scope, id);
+  const operation = { type: "user.message" as const, messageId: id, sessionId: "chat", agent: "codex" as const,
+    text: "Synthetic", createdAt: now };
+  await assert.rejects(sender.submit(scope, operation, now, now), declined);
+  await assert.rejects(sender.status(scope, id), declined);
+  await sender.retryPending();
+  assert.ok(sender.hasStaged(scope, operation, now, now));
+  assert.equal(f.leases, 0);
+  assert.equal(f.requests.length, 0);
+});
+
+test("only canonical owner address requests reach hosted admission", async t => {
+  const f = fixture(t), { config, request } = f;
+  saveAccountLink(account);
+  const root = endpoint(config);
+  const headers = { Authorization: "Bearer " + config.pushAuth };
+  const transport = admittedRoomFetch(config, request);
+  for (const url of [root.replace("https:", "http:"), root.replace(".com/", ".com:444/"),
+    root.replace(".com/", ".com./"), root.replace("/endpoint", "/push/status"),
+    root.replace("/endpoint", "/task-jobs/" + id), root.replace("/endpoint", "/endpoint/"),
+    root.replace("https://", "https://user@"), root + "&extra=1", root + "&room=" + config.room,
+    root.split("&")[0]!, root + "&recipient=" + recipient, root.replace(recipient, "bad"),
+    root.replace(config.room, "de".repeat(16))]) {
+    await assert.rejects(transport(url, { headers }), declined);
+  }
+  await assert.rejects(transport(root, { method: "POST", headers }), declined);
+  await assert.rejects(transport(new Request(root, { method: "POST", headers })), declined);
+  await assert.rejects(directory(f, { pushAuth: "writer:fixture:" + "a".repeat(64) }), declined);
+  await assert.rejects(transport(root, { headers: { ...headers, "X-GrantTap-Source-Room": config.room } }), declined);
+  await assert.rejects(transport(root, { headers: { Authorization: "Bearer writer:test:fixture" } }), declined);
+  await assert.rejects(transport(root, { headers: { Authorization: "Bearer other" } }), declined);
+  assert.equal(f.leases, 0);
+  assert.equal(f.requests.length, 0);
+  await Promise.all(["GET", "PUT", "DELETE"].map(method => directory(f, {}, method)));
   assert.equal(f.leases, 1);
-  assert.equal(f.requests.length, 9);
-  assert.deepEqual(new Set(f.requests.map(r => r.method)), new Set(["GET", "POST", "PUT", "DELETE"]));
-  assert.ok(f.requests.every(r => r.ticket === "fixture-1" && r.grant === "Bearer " + config.pushAuth));
+  assert.equal(f.requests.length, 3);
+  assert.ok(f.requests.every(r => r.ticket === "fixture-1" && r.grant === headers.Authorization && !r.source));
 });
 
 test("changing keys, room, account credentials or lease age requires new admission", async t => {
   const f = fixture(t);
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   saveAccountLink(account);
-  const read = (override: Partial<PeerConfig> = {}) => relayTaskJobRemote({ ...f.config, ...override }, f.request).get(job);
+  const read = (override: Partial<PeerConfig> = {}) => directory(f, override);
   await read();
-  await read({ room: "second" });
+  await read({ room: "ce".repeat(16) });
   await read({ myPublicKey: generateKeyPair().publicKey });
   saveAccountLink({ ...account, machineToken: "B".repeat(43) });
   await read();
@@ -101,19 +146,19 @@ test("changing keys, room, account credentials or lease age requires new admissi
 });
 
 test("missing sign-in and an account switch during admission withhold room requests", async t => {
-  const f = fixture(t), remote = relayTaskJobRemote(f.config, f.request);
-  await assert.rejects(remote.get(job), AccountAdmissionError);
+  const f = fixture(t);
+  await assert.rejects(directory(f), AccountAdmissionError);
   saveAccountLink(account);
   f.onLease = () => { saveAccountLink({ ...account, machineToken: "C".repeat(43) }); };
-  await assert.rejects(remote.get(job));
+  await assert.rejects(directory(f));
   assert.equal(f.requests.length, 0);
-  await remote.get(job);
+  await directory(f);
   assert.equal(f.leases, 2);
 });
 
 test("self-hosted relay traffic never uses machine admission", async t => {
   const f = fixture(t);
-  for (const relayUrl of ["wss://own.example", "wss://relay.granttap.com:8443", "wss://relay.granttap.com.example"]) {
+  for (const relayUrl of ["wss://own.example", "ws://127.0.0.1:3202", "wss://relay.granttap.com.example"]) {
     assert.equal(usesManagedRelay(relayUrl), false);
     await relayTaskJobRemote({ ...f.config, relayUrl }, f.request).get(job);
   }
@@ -124,41 +169,64 @@ test("self-hosted relay traffic never uses machine admission", async t => {
   assert.equal(f.leases, 0);
 });
 
+test("a local endpoint can still carry jobs, activities and direct queue writes", async t => {
+  const f = fixture(t), { request } = f;
+  const config = { ...f.config, relayUrl: "ws://127.0.0.1:3202" };
+  const remote = relayTaskJobRemote(config, request);
+  const activity = activityHTTP(config, request);
+  await Promise.all([remote.get(job), activity("subscriptions"), activity("update", {}),
+    networkRequest({ ...config, credential: config.pushAuth!, path: "/task-resources/test", method: "PUT" }, request)]);
+  await remote.claim(job, "claim-1");
+  await remote.finish(job, "completed", undefined, "claim-1");
+  const sender = new NativeTaskQueueSender({ root: f.root, config, request });
+  const scope = { sessionId: "chat", provider: "codex" as const }, now = Date.now();
+  await sender.submit(scope, { type: "user.message", messageId: id, sessionId: "chat", agent: "codex",
+    text: "Synthetic", createdAt: now }, now, now);
+  await sender.status(scope, id);
+  await sender.cancel(scope, id);
+  assert.equal(f.leases, 0);
+  assert.equal(f.requests.length, 9);
+  assert.deepEqual(new Set(f.requests.map(r => r.method)), new Set(["GET", "POST", "PUT", "DELETE"]));
+  assert.ok(f.requests.every(r => !r.ticket && !r.source && r.grant === "Bearer " + config.pushAuth));
+});
+
 test("an admission outage cannot cause a second burst of requests to the account service", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const f = fixture(t), remote = relayTaskJobRemote(f.config, f.request);
+  const f = fixture(t);
   saveAccountLink(account);
   f.unavailable = true;
-  await Promise.all(Array.from({ length: 15 }, () => assert.rejects(remote.get(job))));
+  await Promise.all(Array.from({ length: 15 }, () => assert.rejects(directory(f))));
   t.mock.timers.tick(1_300);
-  await assert.rejects(remote.get(job));
+  await assert.rejects(directory(f));
   assert.equal(f.leases, 1);
   assert.equal(f.requests.length, 0);
   f.unavailable = false;
   t.mock.timers.tick(30_000);
-  assert.equal(await remote.get(job), "queued");
+  await directory(f);
   assert.equal(f.leases, 2);
 });
 
-test("managed writer tickets identify the source independently of the destination grant", async t => {
+test("stale Mesh grants cannot send data to the hosted directory even when the caller has an active ticket", async t => {
   const f = fixture(t), { peer, cleanup } = networkFixture();
   t.after(cleanup);
   saveAccountLink(account);
   peer.outgoing.relayUrl = f.config.relayUrl;
   const source = { room: f.config.room, myPublicKey: f.config.myPublicKey, role: f.config.role };
   assert.notEqual(source.room, peer.outgoing.room);
-  f.onLease = body => assert.deepEqual(body, { room: source.room, publicKey: source.myPublicKey });
-  await managedAdmissionOptions(f.config, f.request).upgradeHeaders!();
-  await peerJobRequest(peer, id, "GET", undefined, f.request, source);
-  await readPeerResources(f.config, peer, { projectId: "project", revision: 1 }, input => networkRequest(input, f.request));
+  await assert.rejects(peerJobRequest(peer, id, "GET", undefined, f.request, source), declined);
+  assert.equal(f.leases, 0);
+  await directory(f);
+  await assert.rejects(peerJobRequest(peer, id, "PUT", {}, f.request, source), declined);
+  await assert.rejects(readPeerResources(f.config, peer, { projectId: "project", revision: 1 },
+    input => networkRequest(input, f.request)), declined);
+  await assert.rejects(peerJobRequest(peer, id, "GET", undefined, f.request), declined);
   assert.equal(f.leases, 1);
-  assert.equal(f.requests.length, 2);
-  assert.ok(f.requests.every(r => r.grant?.startsWith("Bearer writer:") && r.ticket === "fixture-1" && r.source === source.room));
-  await assert.rejects(peerJobRequest(peer, id, "GET", undefined, f.request));
+  assert.equal(f.requests.length, 1);
   peer.outgoing.relayUrl = "wss://selfhost.example";
   await peerJobRequest(peer, id, "GET", undefined, f.request, source);
-  assert.equal(f.requests[2]!.source, null);
-  assert.equal(f.requests[2]!.ticket, null);
+  assert.equal(f.requests[1]!.source, null);
+  assert.equal(f.requests[1]!.ticket, null);
+  assert.ok(f.requests[1]!.grant?.startsWith("Bearer writer:"));
   assert.equal(f.leases, 1);
 });
 
@@ -166,16 +234,15 @@ test("fresh WebSocket checks feed HTTP and a revoked lease immediately stops roo
   const f = fixture(t);
   saveAccountLink(account);
   const socket = managedAdmissionOptions(f.config, f.request);
-  const remote = relayTaskJobRemote(f.config, f.request);
   await socket.upgradeHeaders!();
-  await remote.get(job);
+  await directory(f);
   await socket.upgradeHeaders!();
-  await remote.get(job);
+  await directory(f);
   assert.equal(f.leases, 2);
   assert.deepEqual(f.requests.map(r => r.ticket), ["fixture-1", "fixture-2"]);
   f.revoked = true;
   await assert.rejects(socket.upgradeHeaders!(), AccountAdmissionError);
-  await assert.rejects(remote.get(job), AccountAdmissionError);
+  await assert.rejects(directory(f), AccountAdmissionError);
   assert.equal(f.leases, 3);
   assert.equal(f.requests.length, 2);
 });
@@ -183,9 +250,8 @@ test("fresh WebSocket checks feed HTTP and a revoked lease immediately stops roo
 test("a concurrent socket check cannot cancel a valid HTTP request or another socket check", async t => {
   const f = fixture(t);
   saveAccountLink(account);
-  const remote = relayTaskJobRemote(f.config, f.request);
   const socket = managedAdmissionOptions(f.config, f.request);
-  await Promise.all([remote.get(job), socket.upgradeHeaders!(), socket.upgradeHeaders!()]);
+  await Promise.all([directory(f), socket.upgradeHeaders!(), socket.upgradeHeaders!()]);
   assert.equal(f.leases, 1);
   await socket.upgradeHeaders!();
   assert.equal(f.leases, 2, "a later socket upgrade always performs a fresh account check");

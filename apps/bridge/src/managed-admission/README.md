@@ -1,29 +1,26 @@
 # Managed relay admission
 
-`managedAdmissionOptions` obtains a fresh short-lived relay lease using the
-saved account machine credential at each socket upgrade. The account service
-chooses the stable computer identity and enforces Personal seats; QR rooms and
-native agent sessions do not take additional seats. Own-relay connections never
-call billing. Tickets are transport headers and are not prompt content.
+The public GrantTap host provides authenticated address discovery. The socket
+transport blocks that hostname before calling the legacy upgrade-header hook,
+so a missing direct address generates no socket retries or account traffic.
+Private sockets require no GrantTap admission ticket. Computer identity belongs
+to the saved machine credential, independent of agent sessions or QR rooms.
 
-The background monitor, MCP tool connection, desktop Task handoff, agent hooks
-and machine-role Mesh connections all use this entry point. Their leases renew
-on the existing socket; the provider conversation and task keys remain intact.
+`admittedRoomFetch` permits only signed address reads, publications and withdrawals
+at `https://relay.granttap.com/endpoint`. It requires exactly one matching room,
+a recipient digest and the owner's room credential. A Task, Mesh, resource or
+push request targeting that host fails locally before acquiring a ticket or
+contacting any server. This includes old destinations stored with writer grants.
+The phone and computer use separate sign-in and pairing flows. HTTP redirects
+are disabled. Loopback and self-hosted transports continue to accept direct
+traffic without sending GrantTap admission tickets.
 
-`admittedRoomFetch` adds that ticket to room-owner HTTP requests at the exact origin
-`https://relay.granttap.com`. This includes task jobs, network configuration, resource
-publishing, activity pushes and the managed endpoint directory. Requests keep the room
-credential and refuse redirects. A delegated writer keeps its destination grant
-and identifies the source computer with its own admission ticket and source room. Local and
-self-hosted destinations receive no GrantTap admission ticket.
-
-Concurrent reads and writes share a single account check. Each socket upgrade still asks
-for a fresh lease. HTTP can use that lease for up to four minutes and renews it thirty
+Concurrent address reads and writes share a single account check. HTTP can use that lease for up to four minutes and renews it thirty
 seconds before expiry (earlier in its lifetime for short leases). A change of account,
 sign-in token, account service, source room or machine public key requires a new ticket.
 The room credential is checked on every owner request. Failed checks pause HTTP admission
 for five seconds, or thirty seconds on an account refusal. A relay 401 discards a ticket
-at least thirty seconds old. A resource 403 does not trigger another account check.
+at least thirty seconds old. A directory 403 does not trigger another account check.
 Neither response replays the request.
 
 Missing account links and unavailable admission endpoints fail closed. An HTTP
@@ -47,7 +44,7 @@ client reports it to its link watch and logs it once per ten minutes
 (`[relay] admission refused: …`), and the monitor does not restart for it. Official TestFlight access is
 issued by the account service from verified beta evidence. Commercial relay mode
 also requires a valid signed lease independently of the client.
-Expiry/refund stops hosted delivery; local provider approval remains available,
+Expiry or refund stops hosted address discovery. Local provider approval remains available,
 and history, pairing keys and pending decisions are retained.
 
 Copyright (c) 2026 Sergii Ziborov. Licensed under the GrantTap Commercial Source License in the repository root.

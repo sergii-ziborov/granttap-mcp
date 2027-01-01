@@ -123,7 +123,7 @@ async function roomTicket(config: Room, request: typeof fetch, socket = false) {
   }
   const invalidate = () => { if (entries.get(key) === entry) entries.delete(key); };
   const lease = await entry.lease.catch(error => {
-    // A burst of queue reads must not turn a single outage into repeated account checks.
+    // A burst of address lookups must not turn a single outage into repeated account checks.
     entry.until ??= Date.now() + (error instanceof AccountAdmissionError ? 30_000 : 5_000);
     throw error;
   });
@@ -140,27 +140,37 @@ async function roomTicket(config: Room, request: typeof fetch, socket = false) {
 
 /** A delegated writer carries public source identity, never a copy of the machine configuration. */
 export type WriterSource = Pick<PeerConfig, "room" | "role" | "myPublicKey">;
-/** Tickets go only to the managed origin. The writer grant belongs to its destination room. */
+
+/** Signed address discovery is the only hosted operation for this transport. */
+function directoryRequest(url: URL, method: string, config: Room, headers: Headers): boolean {
+  if (url.origin !== "https://relay.granttap.com" || url.username || url.password || url.hash
+    || url.pathname !== "/endpoint" || !["GET", "PUT", "DELETE"].includes(method)) return false;
+  const recipient = url.searchParams.get("recipient");
+  if (!recipient || !/^[a-f0-9]{64}$/.test(recipient) || !/^[a-f0-9]{16,64}$/.test(config.room)) return false;
+  const room = "room=" + config.room, peer = "recipient=" + recipient;
+  if (url.search !== "?" + room + "&" + peer && url.search !== "?" + peer + "&" + room) return false;
+  return /^[a-f0-9]{64}$/.test(config.pushAuth ?? "") && headers.get("authorization") === "Bearer " + config.pushAuth
+    && !headers.has("X-GrantTap-Source-Room");
+}
+
+/** Refuse obsolete queue, push and Mesh destinations before requesting a lease or contacting the relay. */
 export function admittedRoomFetch(config: Room, request: typeof fetch = fetch, source?: WriterSource): typeof fetch {
   return async (input, init) => {
-    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-    if (url.protocol !== "https:" || url.origin !== "https://relay.granttap.com") {
+    const original = typeof input === "string" || input instanceof URL ? undefined : input;
+    const url = new URL(original ? original.url : String(input));
+    if (url.hostname.replace(/\.+$/, "") !== "relay.granttap.com") {
       return request(input, { ...init, redirect: "error" });
     }
-    const headers = new Headers(init?.headers);
-    const grant = headers.get("authorization");
-    const writer = grant?.startsWith("Bearer writer:");
-    const rooms = url.searchParams.getAll("room");
-    if (url.username || url.password || rooms.length !== 1 || rooms[0] !== config.room) throw new Error(UNVERIFIED);
-    if (!writer && (!config.pushAuth || grant !== "Bearer " + config.pushAuth)) throw new Error(UNVERIFIED);
-    const identity = writer ? source : config;
-    if (!identity?.room) throw new Error(UNVERIFIED);
-    const lease = await roomTicket(identity, request);
-    if (writer) headers.set("X-GrantTap-Source-Room", identity.room);
-    else if (grant !== "Bearer " + config.pushAuth) throw new Error(UNVERIFIED);
+    const method = (init?.method ?? original?.method ?? "GET").toUpperCase();
+    const headers = new Headers(init?.headers ?? original?.headers);
+    if (source || !directoryRequest(url, method, config, headers)) {
+      throw new Error("The GrantTap directory only accepts authenticated address discovery.");
+    }
+    const lease = await roomTicket(config, request);
+    if (!directoryRequest(url, method, config, headers)) throw new Error(UNVERIFIED);
     headers.set("X-GrantTap-Admission", lease.ticket);
-    const response = await request(url, { ...init, headers, redirect: "error" });
-    // A 403 can deny one resource or writer grant. Rechecking the account cannot lift it.
+    const response = await request(original ?? url, { ...init, method, headers, redirect: "error" });
+    // A 403 can deny one address. Rechecking the account cannot lift it.
     if (response.status === 401) lease.invalidateIfStale();
     return response;
   };
