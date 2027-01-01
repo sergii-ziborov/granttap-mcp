@@ -45,7 +45,7 @@ const recipient = (text: string) => createHash("sha256").update(text).digest("he
 test("a local endpoint publishes a sealed v2 record and a v1 record for each controller", async () => {
   const { config, machine, controllers } = pairedMachine();
   const local: LocalAnnouncement = { tlsSha256: pin, candidates: [
-    { url: "wss://192.168.1.20:3201", kind: "lan" }, { url: "wss://100.100.1.1:3201", kind: "tailscale" },
+    { url: "wss://192.168.1.20:3201", kind: "lan" }, { url: "wss://[2001:4860::1]:3201", kind: "ipv6" },
     { url: "wss://mac.example", kind: "explicit" }] };
   const sent: Sent[] = [];
   await publishEndpoint(config, recorder(sent), 1_000_000, local);

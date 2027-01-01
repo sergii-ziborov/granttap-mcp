@@ -8,8 +8,8 @@ The newest changes come first. Versions of the app itself are in the
 - **Messages go directly between your phone and your computer.** GrantTap's server keeps sign-in and the
   computer's sealed address, and no longer carries chats, tasks, Mesh updates or notifications. A computer
   paired through GrantTap starts serving its phones itself after the update, also on Windows.
-- **Away from home needs a way in.** On the same network nothing is needed. Elsewhere use Tailscale on both
-  devices, open the port `granttap relay` names on your router, or run your own relay. A closed app is no
+- **Away from home needs a way in.** On the same network nothing is needed. Elsewhere
+  open the port `granttap relay` names on your router, or run your own relay. A closed app is no
   longer woken; it catches up when you open it.
 - A computer with its own relay, or any other connection you chose, stays as it is.
 

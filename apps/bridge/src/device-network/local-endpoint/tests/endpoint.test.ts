@@ -20,7 +20,7 @@ function harness(overrides: { relayFails?: boolean; hosts?: string[]; credential
   const relayPorts: number[] = [];
   let installs = 0, installed = overrides.installed ?? true;
   const fronts: TlsFrontOptions[] = [];
-  let closed = 0, tailscaleCalls = 0, clock = 1_000;
+  let closed = 0, clock = 1_000;
   let table: InterfaceTable = lan;
   const logs: string[] = [];
   const endpoint = startLocalEndpoint(settings, { room: access.room, credential: overrides.credential ?? access.credential }, {
@@ -35,10 +35,9 @@ function harness(overrides: { relayFails?: boolean; hosts?: string[]; credential
       return { port: options.port, close: async () => { closed += 1; } };
     },
     interfaces: () => table,
-    tailscale: async () => { tailscaleCalls += 1; return "mac.tail1.ts.net"; },
   });
   return { endpoint, identity, statusPath, relayPorts, installs: () => installs, fronts, logs, closed: () => closed,
-    tailscaleCalls: () => tailscaleCalls, setTable: (next: InterfaceTable) => { table = next; },
+    setTable: (next: InterfaceTable) => { table = next; },
     advance: (ms: number) => { clock += ms; } };
 }
 
@@ -52,7 +51,6 @@ test("the local endpoint starts the relay on loopback, fronts it on every interf
   assert.equal(run.fronts[0]!.key, run.identity.key);
   const first = await run.endpoint.announcement();
   assert.deepEqual(first, { tlsSha256: run.identity.tlsSha256, candidates: [{ url: "wss://192.168.1.20:3201", kind: "lan" }] });
-  assert.equal(run.tailscaleCalls(), 0, "no Tailscale address, no Tailscale command");
   const status = readLocalEndpointStatus(settings, run.statusPath);
   assert.equal(status.listening, true);
   assert.equal(status.tlsSha256, run.identity.tlsSha256);
@@ -60,16 +58,11 @@ test("the local endpoint starts the relay on loopback, fronts it on every interf
   assert.equal(readFileSync(run.statusPath, "utf8").includes("PRIVATE KEY"), false);
   assert.equal(run.logs.join("\n").includes("PRIVATE KEY"), false);
 
-  run.setTable({ ...lan, utun3: [{ address: "100.88.1.2", family: "IPv4", internal: false }] });
+  run.setTable({ ...lan, en1: [{ address: "10.0.0.7", family: "IPv4", internal: false }] });
   const second = await run.endpoint.announcement();
   assert.deepEqual(second!.candidates.map((item) => item.url),
-    ["wss://192.168.1.20:3201", "wss://mac.tail1.ts.net:3201", "wss://100.88.1.2:3201"]);
-  await run.endpoint.announcement();
-  assert.equal(run.tailscaleCalls(), 1, "the MagicDNS name is cached");
-  run.advance(5 * 60_000);
-  await run.endpoint.announcement();
-  assert.equal(run.tailscaleCalls(), 2);
-  assert.equal(readLocalEndpointStatus(settings, run.statusPath).candidates.length, 3);
+    ["wss://10.0.0.7:3201", "wss://192.168.1.20:3201"]);
+  assert.equal(readLocalEndpointStatus(settings, run.statusPath).candidates.length, 2);
 
   await run.endpoint.stop();
   assert.equal(run.closed(), 1);

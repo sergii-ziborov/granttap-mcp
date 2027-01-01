@@ -90,7 +90,7 @@ From 0.8.265 a computer paired through GrantTap serves its phones itself, on por
 | The phone is | What it takes |
 | --- | --- |
 | on the same network | nothing |
-| away from home | [Tailscale](https://tailscale.com) on the computer and the phone, or the port opened on your router, or [your own server](#what-you-pay-for-and-the-limit-of-our-server) |
+| away from home | the port opened on your router, or [your own server](#what-you-pay-for-and-the-limit-of-our-server) |
 
 A closed app is not woken: it receives its messages when you open it. Messages you
 write while the computer cannot be reached wait on the phone.
@@ -187,7 +187,7 @@ phone and the computer find and trust each other, and you choose which one does 
 | Computers with agents | up to 2 per account | not limited by an account |
 | Account | GrantTap account | none, a QR code pairs |
 | Carries messages | no, the phone and the computer talk directly | yes, encrypted |
-| Away from home | Tailscale or an opened router port | works anywhere your server is reachable |
+| Away from home | an opened router port | works anywhere your server is reachable |
 | Wakes a closed app | no, messages arrive when you open GrantTap | no, messages arrive when you open GrantTap |
 
 A computer running several supported agents counts once. To move to your own

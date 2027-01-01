@@ -3,7 +3,7 @@ import type { PeerConfig } from "../../../../../packages/core/relay-client";
 import { OwnRelay } from "../own-relay";
 import { localRelayPort, readNetworkSettings, type NetworkSettings } from "../settings";
 import { startEndpointPublisher, type LocalAnnouncement } from "../directory";
-import { gatherCandidates, tailscaleDnsName, type EndpointCandidate, type InterfaceTable } from "./candidates";
+import { gatherCandidates, type EndpointCandidate, type InterfaceTable } from "./candidates";
 import { loadEndpointIdentity, type EndpointIdentity } from "./certificate";
 import { startTlsFront, type TlsFront, type TlsFrontOptions } from "./tls-front";
 import { validRoomAccess, type RoomAccess } from "./room-gate";
@@ -14,7 +14,6 @@ export type LocalEndpointDeps = {
   identity?: () => EndpointIdentity;
   front?: (options: TlsFrontOptions) => Promise<TlsFront>;
   interfaces?: () => InterfaceTable;
-  tailscale?: () => Promise<string | null>;
   statusPath?: string;
   log?: (line: string) => void;
   now?: () => number;
@@ -26,8 +25,6 @@ export type LocalEndpoint = {
   announcement(): Promise<LocalAnnouncement | null>;
   stop(): Promise<void>;
 };
-
-const TAILSCALE_TTL_MS = 5 * 60_000;
 
 function safeMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -55,12 +52,10 @@ export function startLocalEndpoint(settings: NetworkSettings, access: Partial<Ro
   const statusPath = deps.statusPath ?? localEndpointStatusPath();
   const relayPort = localRelayPort(settings);
   const interfaces = deps.interfaces ?? (() => networkInterfaces() as InterfaceTable);
-  const tailscale = deps.tailscale ?? (() => tailscaleDnsName());
   let front: TlsFront | null = null;
   let tlsSha256: string | null = null;
   let stopped = false;
   let reported = "";
-  let tailscaleName: { value: string | null; at: number } | null = null;
 
   const report = (listening: boolean, candidates: EndpointCandidate[], error?: string) => {
     writeLocalEndpointRecord({ pid: process.pid, listening, port: settings.port, relayPort, tlsSha256, candidates,
@@ -89,20 +84,11 @@ export function startLocalEndpoint(settings: NetworkSettings, access: Partial<Ro
     }
   })();
 
-  const magicDns = async (candidates: EndpointCandidate[]): Promise<string | null> => {
-    if (!candidates.some((item) => item.kind === "tailscale")) return null;
-    if (!tailscaleName || now() - tailscaleName.at >= TAILSCALE_TTL_MS) {
-      tailscaleName = { value: await tailscale().catch(() => null), at: now() };
-    }
-    return tailscaleName.value;
-  };
-
   return {
     ready,
     async announcement() {
       if (!front || !tlsSha256 || stopped) return null;
-      const input = { interfaces: interfaces(), port: settings.port, explicit: settings.endpoint };
-      const candidates = gatherCandidates({ ...input, tailscaleName: await magicDns(gatherCandidates(input)) });
+      const candidates = gatherCandidates({ interfaces: interfaces(), port: settings.port, explicit: settings.endpoint });
       const key = JSON.stringify(candidates);
       if (key !== reported) { report(true, candidates); reported = key; }
       return { candidates, tlsSha256 };

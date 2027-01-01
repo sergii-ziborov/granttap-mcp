@@ -25,7 +25,7 @@ function directAccess(relay: RelayAddress): string[] {
     ...(relay.kind === "direct"
       ? [`On the same network a phone connects by itself, to port ${readNetworkSettings().port}.`]
       : ["The GrantTap helper on this computer starts serving phones itself when it runs next."]),
-    "Away from home: Tailscale on this computer and the phone, or that port opened on your router.",
+    "Away from home: open that port on your router, or run a relay of your own.",
     "GrantTap's server takes up to 2 devices and 2 computers per account.",
     "For more, run your own and enter it here: granttap relay set wss://relay.example.com",
     "How to: https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost",

@@ -19,7 +19,7 @@ const MAX_URL_LENGTH = 512;
 // The directory accepts at most 12 000 bytes of JSON and phones open at most 8 192 bytes of box.
 const MAX_BODY_BYTES = 12_000;
 const MAX_BOX_BYTES = 8_192;
-const KINDS = new Set(["lan", "ipv6", "tailscale", "explicit"]);
+const KINDS = new Set(["lan", "ipv6", "explicit"]);
 
 /** v1 keeps its original recipient id; v2 sits beside it so old phones keep reading v1. */
 export function endpointRecipient(controllerPublicKey: string, machinePublicKey: string, version: 1 | 2): string {

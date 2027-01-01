@@ -34,7 +34,7 @@ port pair from 3201; an own relay and any other chosen mode stay as they are.
 The public directory has no task socket. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
 
 `direct` still does not create NAT forwarding; `directLocal` gathers LAN, global
-IPv6 and Tailscale addresses but maps no router port yet (phase 2). Neither
+IPv6 addresses but maps no router port yet (phase 2). Neither
 promises background iPhone delivery. Self-hosted mode has no managed directory
 announcement. Settings never contain pairing secret keys.
 
@@ -54,7 +54,7 @@ room credential, a 10-minute expiry, and a body of at most 12 000 bytes.
   tlsSha256 }` at `recipient = sha256hex("<controller key>:<machine key>:v2")`,
   only in `directLocal`. It sits beside v1 because the directory keeps one
   record per room and recipient. At most 8 `wss://` candidates of at most 512
-  characters, in race order `lan`, `ipv6`, `tailscale`, `explicit`.
+  characters, in race order `lan`, `ipv6`, `explicit`.
   `tlsSha256` is the lowercase hex SHA-256 of the certificate's DER bytes.
 
 Only the process serving a local endpoint publishes it. Interface checks run

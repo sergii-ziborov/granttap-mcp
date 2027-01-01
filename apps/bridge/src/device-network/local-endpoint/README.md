@@ -36,12 +36,10 @@ hosted relay. GrantTap's directory only stores the sealed address records.
 - `candidates.ts`: pure `gatherCandidates` from an `os.networkInterfaces()`
   table: private IPv4 (10/8, 172.16/12, 192.168/16; never link-local, loopback
   or public), global IPv6 (2000::/3; never link-local, ULA, multicast or
-  documentation), Tailscale 100.64/10 plus its MagicDNS name, and the explicit
-  endpoint from settings. At most 3 LAN, 2 IPv6, 2 Tailscale and 1 explicit
-  (8 in all). The MagicDNS name comes from `tailscale status --json` (2 s,
-  2 MB), run only when a Tailscale address exists and cached for 5 minutes.
-  Router port mapping (NAT-PMP / PCP / UPnP-IGD) is phase 2: its candidates
-  slot in before Tailscale as kind `mapped`.
+  documentation), and the explicit endpoint from settings. At most 3 LAN, 2 IPv6
+  and 1 explicit. Addresses in the shared 100.64/10 space are not offered: no
+  VPN or other third-party service is used or needed. Router port mapping
+  (NAT-PMP / PCP / UPnP-IGD) would add candidates of kind `mapped`.
 - `status.ts`: the monitor writes `device-network/local-endpoint.json`
   (`pid, listening, port, relayPort, tlsSha256, candidates, error?, updatedAt`);
   `readLocalEndpointStatus(settings)` reports `listening` only while that
@@ -56,8 +54,8 @@ accepts only a server certificate whose SHA-256 over its DER bytes, as 64
 lowercase hex characters, equals `tlsSha256`. The room credential and the
 end-to-end envelopes are unchanged.
 
-Not verified yet: a real iPhone on the same network, Windows and Linux
-listeners, and Tailscale's CLI output on a computer that runs it.
+Not verified yet: a real iPhone on the same network, and Windows and Linux
+listeners.
 
 Behavior tests live in `tests/`.
 
