@@ -23,9 +23,12 @@ if (requested.some((file) => !allFiles.includes(file))) {
 const files = requested.length ? [...new Set(requested)].sort() : allFiles;
 if (files.length === 0) throw new Error("No test files found");
 // Keep test workers bounded when Apple simulators share the development host.
+// A test server has no parent chat. Only the individual fixture may bind it to one.
+const env = { ...process.env };
+for (const name of ["CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID", "CODEX_THREAD_ID"]) delete env[name];
 const result = spawnSync(process.execPath, ["--import", "tsx", "--test", `--test-concurrency=${concurrency}`, ...files], {
   stdio: "inherit",
-  env: process.env,
+  env,
 });
 if (result.error) throw result.error;
 process.exit(result.status ?? 1);
