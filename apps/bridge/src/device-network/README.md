@@ -18,7 +18,7 @@ expiry and room/recipient routing identifiers. It does not proxy direct traffic.
 
 | `mode` | Monitor connects to | Phones learn the address from | `endpoint` |
 | --- | --- | --- | --- |
-| `managed` (legacy settings default) | pairing address, blocked for the public directory | requires direct route migration | ignored |
+| `managed` (default until the monitor starts) | nothing at GrantTap: its server carries no messages | becomes `directLocal`, see below | ignored |
 | `direct` | `endpoint` | sealed v1 record | required, a reachable TLS endpoint the person provides |
 | `selfHosted` | `endpoint` | the pairing (no directory) | required |
 | `directLocal` | the own relay on `ws://127.0.0.1:<port + 1>` | sealed v2 record (v1 for older phones) | optional, added as the `explicit` candidate |
@@ -28,7 +28,9 @@ the own relay on loopback at `port + 1` and a TLS listener on every interface at
 `port` (default 3201), and announces the addresses it finds. It is enabled
 through the desktop surface (`desktop.network_configure` with
 `{ mode: "directLocal", port, endpoint? }`, which needs the own relay installed)
-and read through `desktop.network_status` (`localEndpoint`). Before upgrading a legacy managed installation, verify a reachable direct endpoint.
+and read through `desktop.network_status` (`localEndpoint`). [`serve-directly.ts`](serve-directly.ts) moves the installed monitor of a computer
+paired through GrantTap from `managed` to `directLocal` at its next start, on a free
+port pair from 3201; an own relay and any other chosen mode stay as they are.
 The public directory has no task socket. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
 
 `direct` still does not create NAT forwarding; `directLocal` gathers LAN, global

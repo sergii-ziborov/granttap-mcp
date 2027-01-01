@@ -56,7 +56,6 @@ function fixture(t: TestContext) {
 }
 
 for (const [mode, endpoint, expected] of [
-  ['managed', '', 'https://relay.granttap.com'],
   ['directLocal', '', 'http://127.0.0.1:3202'],
   ['direct', 'wss://direct.example/ws', 'https://direct.example'],
   ['selfHosted', 'wss://own.example', 'https://own.example'],
@@ -66,19 +65,26 @@ for (const [mode, endpoint, expected] of [
     writeNetworkSettings({ mode, port: 3201, endpoint });
     for (const action of ['put', 'status', 'cancel']) assert.equal(await f.desktop(action), true);
     await f.transfer();
-    const managed = mode === 'managed';
-    assert.deepEqual(f.calls, [...(managed ? ['POST https://granttap.com false'] : []),
-      ...['PUT', 'GET', 'DELETE', 'PUT'].map(method => [method, expected, managed].join(' '))]);
+    assert.deepEqual(f.calls, ['PUT', 'GET', 'DELETE', 'PUT'].map(method => [method, expected, false].join(' ')));
   });
 }
 
+test('the GrantTap server is asked to carry neither a desktop request nor a first message', async t => {
+  const f = fixture(t);
+  writeNetworkSettings({ mode: 'managed', port: 3201, endpoint: '' });
+  for (const action of ['put', 'status', 'cancel']) assert.equal(await f.desktop(action), false);
+  await f.transfer(); // Kept on this computer until it has a route.
+  assert.deepEqual(f.calls, []);
+});
+
 test('a route switch cannot redirect a confirmed desktop operation to a different relay', async t => {
   const f = fixture(t);
+  writeNetworkSettings({ mode: 'direct', port: 3201, endpoint: 'wss://direct.example/ws' });
   assert.equal(await f.desktop('put'), true);
   f.calls.length = 0;
   writeNetworkSettings({ mode: 'directLocal', port: 3201, endpoint: '' });
   for (const action of ['put', 'status', 'cancel']) assert.equal(await f.desktop(action), false);
   assert.deepEqual(f.calls, []);
-  writeNetworkSettings({ mode: 'managed', port: 3201, endpoint: '' });
+  writeNetworkSettings({ mode: 'direct', port: 3201, endpoint: 'wss://direct.example/ws' });
   assert.equal(await f.desktop('status'), true);
 });

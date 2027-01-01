@@ -21,6 +21,7 @@ import { isPrimaryRuntimeMonitor } from "../../monitor/support/leadership";
 import { controllerPeerGate, controllerRelayOptions } from "../../pairing/controllers";
 import { applyNetworkRoute } from "../../device-network/settings";
 import { startDeviceNetwork } from "../../device-network/local-endpoint";
+import { serveDirectly } from "../../device-network/serve-directly";
 import { managedAdmissionOptions } from "../../managed-admission";
 import { publishStableNode } from "../../install/stable-node/index";
 import { startRuntimeWatchdog } from "../../runtime-watchdog";
@@ -70,6 +71,7 @@ publishStableNode();
 
 try {
   const pairing = loadConfig(machineConfigPath());
+  await serveDirectly(pairing, isPrimaryRuntimeMonitor(), line => process.stderr.write(`[monitor] ${line}\n`));
   const cfg = applyNetworkRoute(pairing);
   client = new RelayClient(cfg, {
     ...managedAdmissionOptions(cfg),

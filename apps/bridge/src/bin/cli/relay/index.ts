@@ -1,6 +1,7 @@
 import {
   chooseGrantTapRelay, chooseOwnRelay, currentRelay, isLoopbackRelay, type RelayAddress,
 } from "../../../device-network/relay-address";
+import { readNetworkSettings } from "../../../device-network/settings";
 import { reloadMonitorHelper } from "../../../install";
 import { isMachineConfigured } from "../../../../../mcp/src/status/pairing-status";
 import { installHttpMcpService } from "../../../../../mcp/src/http-service";
@@ -8,20 +9,24 @@ import { installHttpMcpService } from "../../../../../mcp/src/http-service";
 const USAGE = "Usage: granttap relay [set <wss-url> | default]\n";
 
 const NAMES = {
-  granttap: "GrantTap's relay",
+  granttap: "GrantTap's server: sign-in and sealed addresses, no messages",
   own: "your own relay",
-  direct: "this computer itself; the relay only keeps its sealed address",
+  direct: "phones connect to this computer itself; the server only keeps its sealed address",
 } as const;
 
 function describe(relay: RelayAddress): string {
   return `Relay               ${relay.address} (${NAMES[relay.kind]})`;
 }
 
-/** What GrantTap's own relay is for, and the way past it. */
-function hostedLimits(relay: RelayAddress): string[] {
-  if (relay.kind !== "granttap") return [];
+/** How a phone gets here without a relay in between, the server's limit, and the way past both. */
+function directAccess(relay: RelayAddress): string[] {
+  if (relay.kind === "own") return [];
   return [
-    "A test server: up to 2 devices and 2 computers per account, and it can be slow.",
+    ...(relay.kind === "direct"
+      ? [`On the same network a phone connects by itself, to port ${readNetworkSettings().port}.`]
+      : ["The GrantTap helper on this computer starts serving phones itself when it runs next."]),
+    "Away from home: Tailscale on this computer and the phone, or that port opened on your router.",
+    "GrantTap's server takes up to 2 devices and 2 computers per account.",
     "For more, run your own and enter it here: granttap relay set wss://relay.example.com",
     "How to: https://github.com/sergii-ziborov/granttap-relay/tree/main/selfhost",
   ];
@@ -53,7 +58,7 @@ async function main(args: string[]): Promise<number> {
   if (args.length === 1 && ["--help", "-h"].includes(action!)) { process.stdout.write(USAGE); return 0; }
   if (args.length === 0) {
     const relay = currentRelay();
-    process.stdout.write(`${[describe(relay), ...hostedLimits(relay)].join("\n")}\n`);
+    process.stdout.write(`${[describe(relay), ...directAccess(relay)].join("\n")}\n`);
     return 0;
   }
   if (!(action === "set" && address && args.length === 2) && !(action === "default" && args.length === 1)) {

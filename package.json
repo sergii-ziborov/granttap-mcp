@@ -1,6 +1,6 @@
 {
   "name": "granttap-mcp",
-  "version": "0.8.264",
+  "version": "0.8.265",
   "description": "Remote control for AI coding agents: approve, answer and steer Claude Code, Codex, Cursor and Grok Build from iPhone, iPad and Apple Watch. The local runtime, CLI and MCP server for GrantTap.",
   "type": "module",
   "bin": {

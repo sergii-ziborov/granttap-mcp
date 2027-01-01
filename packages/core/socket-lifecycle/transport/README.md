@@ -9,3 +9,5 @@ does not affect that connection.
 
 Run the [address checks](tests/direct-address.test.ts) and the
 [loopback reconnect checks](../tests/reconnect.test.ts) together.
+
+This runtime module is covered by the [GrantTap Commercial Source License](../../../../LICENSE).

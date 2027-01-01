@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import test from "node:test";
-import { OwnRelay, RELAY_SOURCE_COMMIT } from "../own-relay";
+import { OwnRelay, RELAY_SOURCE_COMMIT, startedAs } from "../own-relay";
 
 test("own relay install pins an exact revision, suppresses install scripts and keeps existing files", async () => {
   const root = mkdtempSync(join(tmpdir(), "granttap-own-relay-"));
@@ -105,4 +105,11 @@ test("own relay upgrades an earlier revision it installed itself and keeps forei
   mkdirSync(join(foreign, "source"), { recursive: true });
   writeFileSync(join(foreign, "installation.json"), JSON.stringify({ commit: "b".repeat(40), repository: "elsewhere" }));
   await assert.rejects(new OwnRelay(foreign, async () => "").install(), /retained/);
+});
+
+test("the relay's process is recognized by its script, quoted or not", () => {
+  const entry = "C:\\Users\\A B\\own-relay\\source\\src\\node\\server.js";
+  assert.equal(startedAs(`"C:\\node.exe" "${entry}"\r\n`, entry), true);
+  assert.equal(startedAs(`/usr/bin/node /r/server.js`, "/r/server.js"), true);
+  assert.equal(startedAs(`/usr/bin/node /other/server.js`, "/r/server.js"), false);
 });

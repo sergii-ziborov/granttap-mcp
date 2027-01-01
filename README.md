@@ -63,9 +63,10 @@ service need a durable path, not npm's temporary `npx` cache.
 ## How the pieces fit
 
 ```text
- Your computer                         GrantTap Relay              Your devices
- coding agents + granttap-mcp    <=>   ciphertext only:     <=>    GrantTap for iPhone, iPad, Mac
-                                       routes, queues, wakes        Apple Watch through iPhone
+ Your computer                                                     Your devices
+ coding agents + granttap-mcp    <==  direct, encrypted  ==>       GrantTap for iPhone, iPad, Mac
+              \                                                    Apple Watch through iPhone
+               \--->  GrantTap's server: sign-in and sealed addresses  <---/
 ```
 
 - **GrantTap app** — where you see the work and decide: Now, Tasks, chats,
@@ -74,14 +75,29 @@ service need a durable path, not npm's temporary `npx` cache.
 - **GrantTap MCP** (this package) — runs beside your agents. It reads their
   native sessions, enforces approvals in their hooks, delivers your messages and
   answers, and serves the MCP tools and connection card.
-- **[GrantTap Relay](https://github.com/sergii-ziborov/granttap-relay)** —
-  carries end-to-end encrypted traffic between the two and keeps it while a
-  device is asleep or offline. It sees routing metadata and ciphertext, never the
-  content. Its source is public.
+- **GrantTap's server** — signs both in and keeps the computer's current address,
+  sealed for each of your phones. No message, chat or decision goes through it.
+- **[GrantTap Relay](https://github.com/sergii-ziborov/granttap-relay)** — runs on
+  your own computer and holds the encrypted queue your phones connect to; the
+  monitor installs and starts it. You can also run it on a server of yours. Its
+  source is public.
+
+### Where the phone reaches the computer
+
+From 0.8.265 a computer paired through GrantTap serves its phones itself, on port
+3201 or the next free one.
+
+| The phone is | What it takes |
+| --- | --- |
+| on the same network | nothing |
+| away from home | [Tailscale](https://tailscale.com) on the computer and the phone, or the port opened on your router, or [your own server](#what-you-pay-for-and-the-limit-of-our-server) |
+
+A closed app is not woken: it receives its messages when you open it. Messages you
+write while the computer cannot be reached wait on the phone.
 
 ## What's new
 
-GrantTap MCP 0.8.264
+GrantTap MCP 0.8.265
 
 - **Fewer checks while tasks wait.** The monitor limits simultaneous status reads and waits before
   retrying failed checks. Active work keeps its original route when the connection changes.
@@ -170,8 +186,9 @@ phone and the computer find and trust each other, and you choose which one does 
 | Devices with the app | up to 2 per account (a paired Apple Watch is not counted) | not limited by an account |
 | Computers with agents | up to 2 per account | not limited by an account |
 | Account | GrantTap account | none, a QR code pairs |
-| Speed | a test server: it can be slow or briefly unavailable | your server's |
-| Wakes a closed app | yes | no, messages arrive when you open GrantTap |
+| Carries messages | no, the phone and the computer talk directly | yes, encrypted |
+| Away from home | Tailscale or an opened router port | works anywhere your server is reachable |
+| Wakes a closed app | no, messages arrive when you open GrantTap | no, messages arrive when you open GrantTap |
 
 A computer running several supported agents counts once. To move to your own
 server, start it on any machine with Docker:
@@ -198,9 +215,10 @@ See [current pricing](https://granttap.com/pricing),
 
 ## Messages, queues and decisions
 
-1. The controller encrypts the message or decision and submits it to the relay.
-2. A **relay storage receipt** confirms that the relay saved it durably. The
-   computer can be asleep or offline at this point.
+1. The controller encrypts the message or decision and submits it to the relay on
+   your computer, or to your own server.
+2. A **relay storage receipt** confirms that the relay saved it durably. Until
+   then the message waits on the phone.
 3. The computer receives the packet when connected, routes it to the intended
    Task/execution and reports provider acceptance, failure or a required decision.
 4. The provider's answer returns through the existing conversation.
@@ -828,9 +846,8 @@ phones stay, and nothing goes to GrantTap's relay or address directory any more.
 Each phone then needs the same address, in Computers → this computer → Details →
 Relay or by scanning `granttap phone reconnect`. `granttap relay default` goes
 back to GrantTap's relay. An own relay has no Apple push key, so a closed app
-receives its messages when it is opened. GrantTap's relay is a test server for up
-to 2 devices and 2 computers per account and can be slow; your own has no account
-limit ([comparison](#what-you-pay-for-and-the-limit-of-our-server)).
+receives its messages when it is opened. GrantTap's server takes up
+to 2 devices and 2 computers per account; your own relay has no account limit ([comparison](#what-you-pay-for-and-the-limit-of-our-server)).
 
 `granttap sign-in` is optional. It prints a one-time granttap.com page, opens it
 in the browser (on macOS, Windows and Linux) unless `--no-open`, and waits. On
@@ -1174,10 +1191,12 @@ menu on a tool's call history, to allow, ask, or deny it for the Project.
 
 ## Relay boundary
 
-Pairing and task keys are generated locally. The relay receives opaque routing
-metadata and ciphertext, not provider credentials or task plaintext. Pairing
+Pairing and task keys are generated locally. GrantTap's server accepts sign-in,
+the one-time pairing mailbox and sealed computer addresses; this package sends it
+no task, chat or push request. A relay, on your computer or your own server,
+receives opaque routing metadata and ciphertext. Pairing
 handoff uses a relay-visible random mailbox ID plus an independent transfer key
-that stays in the QR. On GrantTap's relay the sealed mailbox also carries a
+that stays in the QR. On GrantTap's server the sealed mailbox also carries a
 one-time account grant (15 minutes, single use), never the visible QR link; the
 phone redeems it with granttap.com over HTTPS. No account hand-off goes through
 the relay room, and the relay never sees the grant.

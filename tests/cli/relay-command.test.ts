@@ -36,7 +36,7 @@ test("granttap relay shows, changes and restores the relay", async (t) => {
     granttap(["relay"], root), granttap(["relay", "--help"], root), granttap(["relay", "set"], root),
     granttap(["relay", "set", "ws://127.0.0.1:9"], root),
   ]);
-  assert.match(shown.stdout, /wss:\/\/relay\.granttap\.com \(GrantTap's relay\)/);
+  assert.match(shown.stdout, /wss:\/\/relay\.granttap\.com \(GrantTap's server/);
   assert.match(shown.stdout, /up to 2 devices and 2 computers per account[\s\S]*granttap relay set wss:\/\/relay\.example\.com/);
   assert.match(help.stdout, /Usage: granttap relay/);
   assert.equal(wrong.code, 1);
@@ -51,5 +51,5 @@ test("granttap relay shows, changes and restores the relay", async (t) => {
   assert.match(changed.stdout, /no Apple push key/);
   assert.match(changed.stdout, /granttap phone add/);
   assert.match((await granttap(["relay", "set", own], root)).stdout, /Nothing changed/);
-  assert.match((await granttap(["relay", "default"], root)).stdout, /relay\.granttap\.com \(GrantTap's relay\)/);
+  assert.match((await granttap(["relay", "default"], root)).stdout, /relay\.granttap\.com \(GrantTap's server/);
 });

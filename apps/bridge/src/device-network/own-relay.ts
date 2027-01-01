@@ -1,21 +1,41 @@
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, openSync, closeSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { configDir } from "../config/runtime/paths";
 import { writePrivateFile } from "../config/access/write-private";
+import { npmCli } from "../runtime-updates/registry";
 
 // Updated only after the exact relay revision passes its release checks.
 export const RELAY_SOURCE_COMMIT = "b573d3d86a79558bcf05a688269ea27cb7de3dfb";
 const RELAY_REPOSITORY = "https://github.com/sergii-ziborov/granttap-relay.git";
 const runFile = promisify(execFile);
+
+/** npm is run as its own script: on Windows `npm` is a shell file that cannot be started by name. */
+function command(file: string, args: string[]): [string, string[]] {
+  return file === "npm" ? [process.execPath, [npmCli(), ...args]] : [file, args];
+}
+
+/** What a process was started as; Windows has no `ps`. */
+function commandLineOf(pid: number, platform: NodeJS.Platform = process.platform): [string, string[]] {
+  if (platform !== "win32") return ["ps", ["-p", String(pid), "-o", "command="]];
+  const shell = win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  return [shell, ["-NoProfile", "-NonInteractive", "-Command",
+    `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]];
+}
+
+/** Node quotes a path with spaces on Windows. */
+export function startedAs(commandLine: string, entry: string): boolean {
+  const line = commandLine.trim();
+  return line.endsWith(` ${entry}`) || line.endsWith(` "${entry}"`);
+}
 type Runner = (file: string, args: string[], cwd: string) => Promise<string>;
 
 export class OwnRelay {
   constructor(private readonly root = join(configDir(), "own-relay"),
     private readonly run: Runner = async (file, args, cwd) =>
-      (await runFile(file, args, { cwd, timeout: 120_000, maxBuffer: 256_000 })).stdout.trim()) {}
+      (await runFile(...command(file, args), { cwd, timeout: 120_000, maxBuffer: 256_000, windowsHide: true })).stdout.trim()) {}
 
   private get source(): string { return join(this.root, "source"); }
   private get receipt(): string { return join(this.root, "installation.json"); }
@@ -76,9 +96,9 @@ export class OwnRelay {
     try {
       const { pid } = JSON.parse(readFileSync(this.runtime, "utf8"));
       if (!Number.isSafeInteger(pid) || pid < 2) return null;
-      const command = await this.run("ps", ["-p", String(pid), "-o", "command="], this.root);
+      const line = await this.run(...commandLineOf(pid), this.root);
       const entry = realpathSync(join(this.source, "src/node/server.js"));
-      return command.endsWith(` ${entry}`) ? pid : null;
+      return startedAs(line, entry) ? pid : null;
     } catch { return null; }
   }
 
@@ -100,7 +120,7 @@ export class OwnRelay {
     const instanceId = randomUUID();
     try {
       const child = spawn(process.execPath, [realpathSync(join(this.source, "src/node/server.js"))], {
-        cwd: this.source, detached: true, stdio: ["ignore", log, log],
+        cwd: this.source, detached: true, windowsHide: true, stdio: ["ignore", log, log],
         env: { ...process.env, PORT: String(port), HOST: "127.0.0.1",
           RELAY_INSTANCE_ID: instanceId, DATABASE_PATH: join(this.root, "relay.sqlite3"),
           APNS_TEAM_ID: "", APNS_KEY_ID: "", APNS_PRIVATE_KEY: "" },
