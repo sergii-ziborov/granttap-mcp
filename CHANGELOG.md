@@ -3,6 +3,16 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
+## 0.8.266
+
+- **Your computer is reachable away from home.** The phone and the computer connect to each other at the
+  same moment, straight through both routers. There is nothing to set up: no VPN, no opened port, no other
+  service. GrantTap's server only passes on the phone's sealed address; messages never go through it. The
+  GrantTap app needs its next version for this.
+- Some company networks and mobile carriers refuse such connections. There, open the port `granttap relay`
+  names on your router or run your own relay, as before.
+- Addresses of VPN interfaces are no longer offered to phones, and the instructions ask for no other service.
+
 ## 0.8.265
 
 - **Messages go directly between your phone and your computer.** GrantTap's server keeps sign-in and the

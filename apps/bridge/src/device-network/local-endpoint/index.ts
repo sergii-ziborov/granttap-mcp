@@ -8,12 +8,16 @@ import { loadEndpointIdentity, type EndpointIdentity } from "./certificate";
 import { startTlsFront, type TlsFront, type TlsFrontOptions } from "./tls-front";
 import { validRoomAccess, type RoomAccess } from "./room-gate";
 import { localEndpointStatusPath, writeLocalEndpointRecord } from "./status";
+import { listenForCalls } from "../calls";
+import { outsideIPv4 } from "../calls/outside";
 
 export type LocalEndpointDeps = {
   relay?: { installed(): boolean; install(): Promise<void>; start(port: number): Promise<void> };
   identity?: () => EndpointIdentity;
   front?: (options: TlsFrontOptions) => Promise<TlsFront>;
   interfaces?: () => InterfaceTable;
+  /** This computer's IPv4 address on the Internet, asked again when `network` changes; absent: not offered. */
+  outside?: (network: string) => Promise<string | null>;
   statusPath?: string;
   log?: (line: string) => void;
   now?: () => number;
@@ -91,7 +95,10 @@ export function startLocalEndpoint(settings: NetworkSettings, access: Partial<Ro
       const candidates = gatherCandidates({ interfaces: interfaces(), port: settings.port, explicit: settings.endpoint });
       const key = JSON.stringify(candidates);
       if (key !== reported) { report(true, candidates); reported = key; }
-      return { candidates, tlsSha256 };
+      const v4 = await deps.outside?.(key).catch(() => null);
+      const six = deps.outside && candidates.find((item) => item.kind === "ipv6");
+      const v6 = six ? new URL(six.url).hostname.slice(1, -1) : undefined;
+      return { candidates, tlsSha256, ...(v4 || v6 ? { outside: { ...(v4 ? { v4 } : {}), ...(v6 ? { v6 } : {}) } } : {}) };
     },
     async stop() {
       stopped = true;
@@ -110,8 +117,11 @@ export function startLocalEndpoint(settings: NetworkSettings, access: Partial<Ro
  */
 export function startDeviceNetwork(config: PeerConfig, primary: boolean, log: (line: string) => void): () => void {
   const settings = readNetworkSettings();
-  const endpoint = settings.mode === "directLocal" && primary ? startLocalEndpoint(settings,
-    { room: config.room, credential: config.pushAuth }, { log }) : null;
+  const serves = settings.mode === "directLocal" && primary;
+  const directory = serves && config.directoryUrl ? new URL(config.directoryUrl).hostname : null;
+  const endpoint = serves ? startLocalEndpoint(settings, { room: config.room, credential: config.pushAuth },
+    { log, ...(directory ? { outside: outsideIPv4(directory) } : {}) }) : null;
   const stopPublisher = startEndpointPublisher(config, endpoint ? () => endpoint.announcement() : undefined);
-  return () => { stopPublisher(); void endpoint?.stop(); };
+  const stopCalls = directory ? listenForCalls(config, { listener: settings.port, log }) : () => {};
+  return () => { stopCalls(); stopPublisher(); void endpoint?.stop(); };
 }

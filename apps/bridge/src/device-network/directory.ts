@@ -8,10 +8,12 @@ import type { PeerConfig } from "../../../../packages/core/relay-client";
 import { MAX_CANDIDATES, type EndpointCandidate } from "./local-endpoint/candidates";
 
 /** What this computer's own endpoint announces: its addresses and the SHA-256 of its TLS certificate. */
-export type LocalAnnouncement = { candidates: EndpointCandidate[]; tlsSha256: string };
+export type LocalAnnouncement = { candidates: EndpointCandidate[]; tlsSha256: string;
+  /** Where a device on another network connects while this computer connects to it (`calls/`). */
+  outside?: { v4?: string; v6?: string } };
 export type DirectEndpointRecordV2 = {
   schema: "granttap.direct-endpoint.v2"; room: string; expiresAt: number;
-  candidates: EndpointCandidate[]; tlsSha256: string;
+  candidates: EndpointCandidate[]; tlsSha256: string; outside?: { v4?: string; v6?: string };
 };
 
 const RECORD_TTL_MS = 10 * 60 * 1_000;
@@ -36,7 +38,8 @@ export function directEndpointRecordV2(room: string, expiresAt: number, local: L
   if (!/^[0-9a-f]{64}$/.test(local.tlsSha256)) throw new Error("Invalid TLS certificate fingerprint");
   const candidates = local.candidates.filter(boundedCandidate).slice(0, MAX_CANDIDATES)
     .map(({ url, kind }) => ({ url, kind }));
-  return { schema: "granttap.direct-endpoint.v2", room, expiresAt, candidates, tlsSha256: local.tlsSha256 };
+  return { schema: "granttap.direct-endpoint.v2", room, expiresAt, candidates, tlsSha256: local.tlsSha256,
+    ...(local.outside?.v4 || local.outside?.v6 ? { outside: local.outside } : {}) };
 }
 
 /** Old phones read one `relayUrl`: the configured endpoint when there is one, else the first candidate. */

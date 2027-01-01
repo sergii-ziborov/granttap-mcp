@@ -141,16 +141,18 @@ async function roomTicket(config: Room, request: typeof fetch, socket = false) {
 /** A delegated writer carries public source identity, never a copy of the machine configuration. */
 export type WriterSource = Pick<PeerConfig, "room" | "role" | "myPublicKey">;
 
-/** Signed address discovery is the only hosted operation for this transport. */
+/** Signed address discovery, and the line on which a device's sealed addresses arrive, are the only hosted operations. */
 function directoryRequest(url: URL, method: string, config: Room, headers: Headers): boolean {
-  if (url.origin !== "https://relay.granttap.com" || url.username || url.password || url.hash
-    || url.pathname !== "/endpoint" || !["GET", "PUT", "DELETE"].includes(method)) return false;
+  if (url.origin !== "https://relay.granttap.com" || url.username || url.password || url.hash) return false;
+  const owned = /^[a-f0-9]{64}$/.test(config.pushAuth ?? "") && headers.get("authorization") === "Bearer " + config.pushAuth
+    && !headers.has("X-GrantTap-Source-Room") && /^[a-f0-9]{16,64}$/.test(config.room);
+  if (!owned) return false;
+  if (url.pathname === "/endpoint/calls") return method === "GET" && url.search === "?room=" + config.room;
+  if (url.pathname !== "/endpoint" || !["GET", "PUT", "DELETE"].includes(method)) return false;
   const recipient = url.searchParams.get("recipient");
-  if (!recipient || !/^[a-f0-9]{64}$/.test(recipient) || !/^[a-f0-9]{16,64}$/.test(config.room)) return false;
+  if (!recipient || !/^[a-f0-9]{64}$/.test(recipient)) return false;
   const room = "room=" + config.room, peer = "recipient=" + recipient;
-  if (url.search !== "?" + room + "&" + peer && url.search !== "?" + peer + "&" + room) return false;
-  return /^[a-f0-9]{64}$/.test(config.pushAuth ?? "") && headers.get("authorization") === "Bearer " + config.pushAuth
-    && !headers.has("X-GrantTap-Source-Room");
+  return url.search === "?" + room + "&" + peer || url.search === "?" + peer + "&" + room;
 }
 
 /** Refuse obsolete queue, push and Mesh destinations before requesting a lease or contacting the relay. */

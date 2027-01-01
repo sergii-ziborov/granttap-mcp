@@ -8,7 +8,9 @@ authenticated encrypted endpoint announcements for each approved controller;
 `own-relay.ts` installs and runs one pinned `granttap-relay` revision on
 loopback; `local-endpoint/` lets this computer serve that relay to phones
 itself (TLS listener that admits only room-authenticated upgrades, certificate,
-address candidates, status).
+address candidates, status);
+`calls/` connects this computer and a device on another network straight through
+both routers.
 
 Direct routing overlays the pairing address without replacing its room, keys,
 Task IDs, or delivery IDs. The managed directory receives opaque ciphertext,
@@ -34,7 +36,8 @@ port pair from 3201; an own relay and any other chosen mode stay as they are.
 The public directory has no task socket. Details and limits: [`local-endpoint/README.md`](local-endpoint/README.md).
 
 `direct` still does not create NAT forwarding; `directLocal` gathers LAN, global
-IPv6 addresses but maps no router port yet (phase 2). Neither
+IPv6 addresses but maps no router port yet (phase 2); other networks are reached
+through `calls/`. Neither
 promises background iPhone delivery. Self-hosted mode has no managed directory
 announcement. Settings never contain pairing secret keys.
 
@@ -54,7 +57,8 @@ room credential, a 10-minute expiry, and a body of at most 12 000 bytes.
   tlsSha256 }` at `recipient = sha256hex("<controller key>:<machine key>:v2")`,
   only in `directLocal`. It sits beside v1 because the directory keeps one
   record per room and recipient. At most 8 `wss://` candidates of at most 512
-  characters, in race order `lan`, `ipv6`, `explicit`.
+  characters, in race order `lan`, `ipv6`, `explicit`. An optional
+  `outside: { v4?, v6? }` tells a device that it can call ([`calls/`](calls/README.md)).
   `tlsSha256` is the lowercase hex SHA-256 of the certificate's DER bytes.
 
 Only the process serving a local endpoint publishes it. Interface checks run

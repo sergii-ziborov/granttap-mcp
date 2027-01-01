@@ -11,6 +11,8 @@ at `https://relay.granttap.com/endpoint`. It requires exactly one matching room,
 a recipient digest and the owner's room credential. A Task, Mesh, resource or
 push request targeting that host fails locally before acquiring a ticket or
 contacting any server. This includes old destinations stored with writer grants.
+It also permits the one quiet `GET /endpoint/calls` of a directly served computer
+([calls](../device-network/calls/README.md)).
 The phone and computer use separate sign-in and pairing flows. HTTP redirects
 are disabled. Loopback and self-hosted transports continue to accept direct
 traffic without sending GrantTap admission tickets.

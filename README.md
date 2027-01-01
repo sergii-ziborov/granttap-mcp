@@ -90,15 +90,18 @@ From 0.8.265 a computer paired through GrantTap serves its phones itself, on por
 | The phone is | What it takes |
 | --- | --- |
 | on the same network | nothing |
-| away from home | the port opened on your router, or [your own server](#what-you-pay-for-and-the-limit-of-our-server) |
+| on another network | nothing with most home and mobile networks: from 0.8.266 the phone and the computer connect to each other straight through both routers |
+| on a network that refuses such connections (some companies and carriers) | the port opened on your router, or [your own server](#what-you-pay-for-and-the-limit-of-our-server) |
 
 A closed app is not woken: it receives its messages when you open it. Messages you
 write while the computer cannot be reached wait on the phone.
 
 ## What's new
 
-GrantTap MCP 0.8.265
+GrantTap MCP 0.8.266
 
+- **Your computer is reachable away from home.** The phone and the computer now connect to each other
+  straight through both routers, with no VPN, no opened port and no server in between. Both need the update.
 - **Fewer checks while tasks wait.** The monitor limits simultaneous status reads and waits before
   retrying failed checks. Active work keeps its original route when the connection changes.
 - **Updating a development copy.** When active tasks finish, run `npm install -g granttap-mcp@latest`
@@ -187,7 +190,7 @@ phone and the computer find and trust each other, and you choose which one does 
 | Computers with agents | up to 2 per account | not limited by an account |
 | Account | GrantTap account | none, a QR code pairs |
 | Carries messages | no, the phone and the computer talk directly | yes, encrypted |
-| Away from home | an opened router port | works anywhere your server is reachable |
+| Away from home | most networks with nothing to set up, else an opened router port | works anywhere your server is reachable |
 | Wakes a closed app | no, messages arrive when you open GrantTap | no, messages arrive when you open GrantTap |
 
 A computer running several supported agents counts once. To move to your own
