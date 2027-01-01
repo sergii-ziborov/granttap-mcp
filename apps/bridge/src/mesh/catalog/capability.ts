@@ -30,7 +30,7 @@ const MAX_CAPABILITIES = 64;
  * there, so a request comes only from the person, through the phone. An
  * agent that wants one says so in a status or a question.
  */
-const PUBLISHABLE_EVENT_TYPES = MeshEventType.options.filter((type) =>
+export const PUBLISHABLE_EVENT_TYPES = MeshEventType.options.filter((type) =>
   type !== "HANDOFF_REQUEST" && type !== "HANDOFF_ACCEPTED" && type !== "HANDOFF_REJECTED");
 
 const ExecutionCapability = z.object({

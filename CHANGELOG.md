@@ -11,6 +11,11 @@ The newest changes come first. Versions of the app itself are in the
   GrantTap app needs its next version for this.
 - Some company networks and mobile carriers refuse such connections. There, open the port `granttap relay`
   names on your router or run your own relay, as before.
+- **Less work for the computer.** A commit no longer starts a full repository analysis: background analysis rests
+  thirty times as long as it took. Cursor's database is read again only after it changed, and the relay on this
+  computer no longer reads every stored chat on each update.
+- **Fewer tokens.** The description of `notify` is almost half as long, an answer about a Project says everything once,
+  and Cortex Loom shortens it only where long texts repeat (by about a third in our measurement).
 - Addresses of VPN interfaces are no longer offered to phones, and the instructions ask for no other service.
 
 ## 0.8.265

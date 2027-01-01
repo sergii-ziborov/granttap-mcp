@@ -8,7 +8,7 @@ import { writePrivateFile } from "../config/access/write-private";
 import { npmCli } from "../runtime-updates/registry";
 
 // Updated only after the exact relay revision passes its release checks.
-export const RELAY_SOURCE_COMMIT = "b573d3d86a79558bcf05a688269ea27cb7de3dfb";
+export const RELAY_SOURCE_COMMIT = "aa12e6a1cd3af90fb962a6cb1e190e0a567a149f";
 const RELAY_REPOSITORY = "https://github.com/sergii-ziborov/granttap-relay.git";
 const runFile = promisify(execFile);
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { selectCompactContext } from "../../apps/bridge/src/mesh/context/selection";
-import { compileMeshContext } from "../../apps/bridge/src/mesh/context/packet";
+import { compileCompactContext, compileMeshContext } from "../../apps/bridge/src/mesh/context/packet";
 import { parseProjectContextMode, renderCompactProjectContext, renderProjectContext } from "../../apps/bridge/src/mesh/context/project";
 import { planBroadcast, retryable } from "../../apps/bridge/src/mesh/delivery";
 import type { ScopedMeshView } from "../../apps/bridge/src/mesh/snapshot/scoped-view";
@@ -158,4 +158,27 @@ test("Cortex can replace repeated evidence only with complete coverage and a sma
   assert.ok(JSON.stringify(selected).length < JSON.stringify(baseline).length);
   assert.equal(selectCompactContext(baseline, { ...packet, included: [] }).schema, baseline.schema);
   assert.equal(selectCompactContext(baseline, { ...packet, content: undefined }).schema, baseline.schema);
+});
+
+test("a compact answer asks Cortex only when its texts repeat, and then gives it plain lines", async () => {
+  const calls: { evidence: { content: string }[]; targetRepositoryId?: string }[] = [];
+  const compile = async (input: (typeof calls)[number]) => { calls.push(input); return undefined; };
+  const quiet = view();
+  assert.equal((await compileCompactContext(quiet, renderCompactProjectContext(quiet), compile as never)).state, "disabled");
+  assert.equal(calls.length, 0, "nothing repeats: no request to the Engine");
+  const lines = Array.from({ length: 12 }, (_, i) => `The same long line of a report, number ${i}`).join("\n");
+  const loud = view({ events: Array.from({ length: 6 }, (_, i) => ({
+    ...view().events[0]!, eventId: `event-${i}`, payload: { summary: lines } })) });
+  assert.equal((await compileCompactContext(loud, renderCompactProjectContext(loud), compile as never)).state, "unavailable");
+  assert.equal(calls[0]!.evidence[0]!.content, lines);
+  assert.equal(calls[0]!.targetRepositoryId, undefined, "a compact read never scans a repository");
+});
+
+test("a compact answer says everything once", () => {
+  const answers = view({ events: Array.from({ length: 10 }, (_, i) => ({ ...view().events[0]!, eventId: `event-${i}`,
+    eventType: "AGENT_ANSWER" as const, payload: { answer: `Decision ${i}` } })) });
+  const compact = renderCompactProjectContext(answers);
+  const text = JSON.stringify(compact);
+  for (let i = 2; i < 10; i++) assert.equal(text.split(`"Decision ${i}"`).length, 2);
+  assert.deepEqual(compact.decisions.map(event => event.eventId), compact.events.map(event => event.eventId));
 });

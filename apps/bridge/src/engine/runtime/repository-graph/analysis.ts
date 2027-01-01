@@ -19,7 +19,8 @@ export const BACKGROUND_ANALYSIS_MS = 120_000;
  * Graph build and a code file's sections all join the same repository revision's job.
  */
 export const repositoryGraphJobs = new RepositoryGraphJobs<ProjectRepositoryGraph>(Date.now, 120_000, 300_000, 32,
-  new RepositoryGraphCache(() => join(configDir(), "repository-graph-cache")), wasUnfinished);
+  new RepositoryGraphCache(() => join(configDir(), "repository-graph-cache")), wasUnfinished,
+  key => JSON.stringify((JSON.parse(key) as string[]).slice(0, 2)));
 
 export type RepositoryObservation = {
   fingerprint: string; reusable: (graph: ProjectRepositoryGraph) => boolean;

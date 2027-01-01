@@ -84,7 +84,7 @@ export function loadSidebarTitles(db = cursorSidebarDb()): Map<string, string> {
   return out;
 }
 
-let composerCache: { at: number; path: string; rows: ComposerRow[] } | undefined;
+let composerCache: { at: number; path: string; fingerprint: string; rows: ComposerRow[] } | undefined;
 const COMPOSER_CACHE_MS = Number(process.env.GRANTTAP_COMPOSER_CACHE_MS ?? 15_000);
 export const CURSOR_COMPOSER_KEY_RANGE_SQL =
   "key >= 'composerData:' AND key < 'composerData;'";
@@ -151,6 +151,12 @@ export function loadComposerCatalog(dbPath = cursorStateDb()): ComposerRow[] {
   if (composerCache?.path === dbPath && Date.now() - composerCache.at < COMPOSER_CACHE_MS) {
     return composerCache.rows;
   }
+  // Cursor closed, or open and quiet: reading its whole database again would say the same.
+  const fingerprint = `${fileFingerprint(dbPath)}:${fileFingerprint(`${dbPath}-wal`)}`;
+  if (composerCache?.path === dbPath && composerCache.fingerprint === fingerprint) {
+    composerCache.at = Date.now();
+    return composerCache.rows;
+  }
   try {
     const raw = execFileSync("sqlite3", ["-json", dbPath, `SELECT
       coalesce(json_extract(value,'$.composerId'), substr(key, 14)) AS id,
@@ -179,7 +185,7 @@ export function loadComposerCatalog(dbPath = cursorStateDb()): ComposerRow[] {
       stdio: SQLITE_STDIO,
     });
     const rows = composerRows(raw);
-    composerCache = { at: Date.now(), path: dbPath, rows };
+    composerCache = { at: Date.now(), path: dbPath, fingerprint, rows };
     return rows;
   } catch {
     return composerCache?.path === dbPath ? composerCache.rows : [];

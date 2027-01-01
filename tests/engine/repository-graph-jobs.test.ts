@@ -78,3 +78,34 @@ test("an active Project can enter a full queue ahead of stale background Project
   assert.deepEqual(started, ["active"]);
   assert.equal(jobs.read("active", async () => "wrong"), "active");
 });
+
+test("background analysis rests in proportion to its work, and a commit does not make it due again", async () => {
+  let now = 0, runs = 0;
+  const jobs = new RepositoryGraphJobs<string>(() => now, 100, 500, 32, undefined, () => false, key => key.split("@")[0]!);
+  const slow = async () => { runs++; now += 1_000; return `graph-${runs}`; };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  jobs.read("repo@a", slow);
+  await settle();
+  now += 29_999;
+  assert.equal(jobs.read("repo@b", slow), "graph-1", "the earlier revision's map stays visible meanwhile");
+  assert.equal(jobs.read("other@a", async () => "other"), undefined);
+  await settle();
+  assert.equal(runs, 1);
+  assert.equal(await jobs.refresh("repo@b", slow), "graph-2", "a person's build never waits");
+  now += 30_000;
+  jobs.read("repo@c", slow);
+  await settle();
+  assert.equal(runs, 3);
+});
+
+test("a repository that never finishes keeps its growing wait through new commits", async () => {
+  let now = 0, runs = 0;
+  const jobs = new RepositoryGraphJobs<string>(() => now, 100, 500, 32, undefined, value => value === "lost", key => key.split("@")[0]!);
+  const lost = async () => { runs++; return "lost"; };
+  for (const [at, expected] of [[0, 1], [499, 1], [500, 2], [1_499, 2], [1_500, 3], [3_499, 3], [3_500, 4]] as const) {
+    now = at;
+    jobs.read(`repo@${at}`, lost);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(runs, expected, `at ${at}`);
+  }
+});

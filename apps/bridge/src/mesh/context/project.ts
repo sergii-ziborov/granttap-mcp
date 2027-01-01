@@ -4,7 +4,7 @@
  */
 import type { ScopedMeshView } from "../snapshot/scoped-view";
 import { selectCompactContext } from "./selection";
-import { compileMeshContext } from "./packet";
+import { compileCompactContext, compileMeshContext } from "./packet";
 import { projectKnowledge } from "../../engine/runtime/engine-memory";
 import {
   activeScopedKnowledge, supersededScopedKnowledgeIds, unrecordedKnowledgeEvents,
@@ -23,7 +23,6 @@ export type ContextCut = {
 export type CompactContextEvent = {
   eventId: string;
   eventType: string;
-  source: string;
   sourceSessionId: string;
   question?: string;
   answer?: string;
@@ -79,7 +78,6 @@ export function renderCompactProjectContext(
   const events = view.events.map((event) => ({
     eventId: event.eventId,
     eventType: event.eventType,
-    source: event.sourceSessionId,
     sourceSessionId: event.sourceSessionId,
     question: event.payload.question,
     answer: event.payload.answer,
@@ -87,8 +85,11 @@ export function renderCompactProjectContext(
     summary: event.payload.summary,
   }));
   const shownEvents = events.slice(-COMPACT_LIMIT);
+  const shown = new Set(shownEvents.map((event) => event.eventId));
+  // A decision among the shown events is named here and said in full there.
   const decisions = events.filter((event) =>
-    event.eventType === "AGENT_ANSWER" || event.eventType === "TASK_COMPLETED");
+    event.eventType === "AGENT_ANSWER" || event.eventType === "TASK_COMPLETED").map((event) => shown.has(event.eventId)
+    ? { eventId: event.eventId, eventType: event.eventType, sourceSessionId: event.sourceSessionId } : event);
   const claims = view.claims.map((claim) => ({
     resource: claim.resource,
     owner: claim.ownerSessionId,
@@ -155,8 +156,11 @@ export async function renderProjectContext(
       .sort((a, b) => b.recordedAt - a.recordedAt).slice(0, 32),
     supersededKnowledgeRecordIds,
     events: unrecordedKnowledgeEvents(view.events, all, supersededKnowledgeRecordIds) };
+  if (mode === "compact") {
+    const base = renderCompactProjectContext(scoped);
+    return selectCompactContext(base, await compileCompactContext(scoped, base));
+  }
   const contextPacket = await compileMeshContext(scoped);
-  if (mode === "compact") return selectCompactContext(renderCompactProjectContext(scoped), contextPacket);
   if (mode === "legacy") {
     return { schema: "granttap.mesh-scope.legacy.v2", mode: "legacy", view: scoped, contextPacket };
   }

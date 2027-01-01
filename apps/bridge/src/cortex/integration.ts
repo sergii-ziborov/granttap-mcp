@@ -47,7 +47,7 @@ export async function projectCortexIntegration(
   }
   const task = snapshot.tasks.find((value) => value.state === "working") ?? snapshot.tasks[0];
   if (!task) return { ...loaded, state: "loaded", detail: "No Task is available to compile" };
-  const compilation = await (dependencies.compile ?? compileProjectContext)({
+  const compilation = await statusCompilation(JSON.stringify([projectId, task.taskId, config.maxTokens]), dependencies.compile, {
     projectId, taskId: task.taskId, maxTokens: config.maxTokens,
     evidence: cortexSnapshotEvidence(snapshot, task.taskId),
     targetRepositoryId: snapshot.bindings?.find((binding) => binding.endpointId === endpointId
@@ -70,6 +70,22 @@ export async function projectCortexIntegration(
       : repositoryEvidencePartial ? "Weavatrix repository analysis incomplete" : undefined,
     packet: packetStatus(compilation.packet),
   };
+}
+
+const STATUS_FRESH_MS = 5 * 60_000;
+const statuses = new Map<string, { at: number; compilation: EngineContextCompilation | undefined }>();
+
+/** The phone shows a packet's numbers; gathering a repository's evidence for them on every publication is not worth it. */
+async function statusCompilation(key: string, supplied: typeof compileProjectContext | undefined,
+  input: Parameters<typeof compileProjectContext>[0]): Promise<EngineContextCompilation | undefined> {
+  if (supplied) return supplied(input);
+  const known = statuses.get(key);
+  if (known && Date.now() - known.at < STATUS_FRESH_MS) return known.compilation;
+  const compilation = await compileProjectContext(input);
+  statuses.delete(key);
+  if (statuses.size >= 64) statuses.delete(statuses.keys().next().value!);
+  statuses.set(key, { at: Date.now(), compilation });
+  return compilation;
 }
 
 export async function cortexContextForView(

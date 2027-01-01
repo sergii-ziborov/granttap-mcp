@@ -3,11 +3,11 @@ import { z } from "zod";
 import {
   MeshEvent,
   MeshEventPayload,
-  MeshEventType,
 } from "../../../../../packages/protocol/schema";
 import { classifyHumanAttention } from "../../../../bridge/src/mesh/tasks/attention";
 import {
   executionCapabilityFor,
+  PUBLISHABLE_EVENT_TYPES,
   liveExecutionScope,
   resolveExecutionCapability,
   type ExecutionCapability,
@@ -24,14 +24,19 @@ import {
   type TaskInteractionScope,
 } from "../connect/relay";
 
+type PublishableEventType = (typeof PUBLISHABLE_EVENT_TYPES)[number];
+
 export const meshEventInput = z.object({
   capability: z.string().trim().min(1).max(128).optional(),
   projectId: z.string().trim().min(1).max(128),
   taskId: z.string().trim().min(1).max(128),
   sourceSessionId: z.string().trim().min(1).max(128).optional(),
   targetSessionId: z.string().trim().min(1).max(128).optional(),
-  eventType: MeshEventType,
-  payload: MeshEventPayload,
+  eventType: z.enum(PUBLISHABLE_EVENT_TYPES as [PublishableEventType, ...PublishableEventType[]], {
+    error: ({ input }) => `${String(input).slice(0, 64)} is decided by GrantTap, not by a tool call`,
+  }),
+  // Every chat pays for this description; what belongs to a transfer is GrantTap's own and is left out.
+  payload: MeshEventPayload.omit({ capsule: true, transferContext: true, receipt: true }),
   expiresInSeconds: z.number().int().min(30).max(86_400).optional(),
 }).strict();
 

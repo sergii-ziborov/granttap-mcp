@@ -16,7 +16,8 @@ boundary, matching Rust's `u64` contract. The original Project and provider
 observations retain their precision; invalid epochs cannot update a binding.
 Mesh snapshot enrichment queues Weavatrix repository analysis through
 `repository-graph-jobs.ts`. One analysis runs at a time, repeated snapshot
-ticks reuse a fresh bounded report, and failed analyses back off. An absent
+ticks reuse a fresh bounded report, and failed analyses back off. Background analysis of a changed
+repository rests thirty times as long as the last one took, across commits; a person's Graph build never waits. An absent
 report leaves the graph unavailable and Cortex degraded; it does not block
 policy IPC: repository analysis owns a separate bounded-lifetime socket, while
 policy and Backbone requests keep their control connection. It does not turn a repository label into an architecture result.
