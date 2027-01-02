@@ -82,6 +82,29 @@ export class TaskDispatchInbox {
     });
   }
 
+  /** Whose job this is, held or finished; nothing when the id is new here. */
+  ownerOf(id: string): string | undefined {
+    const receipt = this.receipts.read(id);
+    if (receipt) return receipt.peerPublicKey;
+    const path = join(this.directory, id, 'request.json');
+    return safeId.test(id) && existsSync(path) ? this.readImmutableRequest(path).peerPublicKey : undefined;
+  }
+
+  /**
+   * The person's Send now, kept beside the request, which never changes: the job reads as immediate and due
+   * from then on, here and after a restart. False once it started.
+   */
+  release(id: string): boolean {
+    const paths = this.paths(id);
+    return withStoreLock(paths.request, () => {
+      if (!existsSync(paths.request)) return false;
+      const current = this.load(id);
+      if (current.phase !== 'staged' || current.claimId) return false;
+      if (!existsSync(paths.released)) writeRequest(paths.released, { releasedAt: Date.now() });
+      return true;
+    });
+  }
+
   records(): StoredTaskDispatch[] {
     return readdirSync(this.directory, { withFileTypes: true })
       .filter(entry => entry.isDirectory() && safeId.test(entry.name))
@@ -115,7 +138,7 @@ export class TaskDispatchInbox {
       const current = this.load(id);
       if (!['completed', 'cancelled'].includes(current.phase)) return false;
       const { phase, updatedAt, claimId, nativeAttemptId, nativeSessionId, code } = current;
-      this.receipts.write({ room: this.room, jobId: id, jobDigest: digest(current.job),
+      this.receipts.write({ room: this.room, jobId: id, jobDigest: digest(this.readImmutableRequest(paths.request).job),
         peerPublicKey: current.peerPublicKey,
         retainUntil: Math.max(current.job.expiresAt, updatedAt) + 7 * 86_400_000,
         state: { phase, updatedAt, claimId, nativeAttemptId, nativeSessionId, code } });
@@ -181,7 +204,9 @@ export class TaskDispatchInbox {
     const request = this.readImmutableRequest(paths.request);
     if (request.room !== this.room || request.job.jobId !== id) throw new Error('Task queue scope mismatch');
     const current = readJournal(paths.journal, { phase: 'staged', updatedAt: request.stagedAt });
-    return { ...request, ...current.state };
+    const job: TaskDispatch = existsSync(paths.released)
+      ? { ...request.job, deliveryMode: 'immediate', notBefore: Math.min(request.job.notBefore, request.job.createdAt) } : request.job;
+    return { ...request, job, ...current.state };
   }
 
   private readImmutableRequest(path: string): RequestRecord {
@@ -199,6 +224,7 @@ export class TaskDispatchInbox {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       syncDirectory(this.directory);
     }
-    return { directory, request: join(directory, 'request.json'), journal: join(directory, 'events.jsonl') };
+    return { directory, request: join(directory, 'request.json'), journal: join(directory, 'events.jsonl'),
+      released: join(directory, 'released.json') };
   }
 }

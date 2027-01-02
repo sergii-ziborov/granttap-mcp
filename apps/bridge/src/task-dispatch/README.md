@@ -79,6 +79,26 @@ continuation is not stuck behind an older message, and it is looked up on the re
 a cancellation from the phone still retires it. Send now, new tasks and continuations are never held.
 Regression cases: `../limit-queue-hold/tests/queue.test.ts`.
 
+## Messages a phone leaves here directly
+
+A phone that reaches this computer without a hosted relay has no relay queue to put a waiting message in, so it
+used to keep the message itself and send it once it saw the chat idle: nothing ran while the phone was away, and
+one lost answer held the rest. `direct/` takes such a message straight into this queue. It is an ordinary
+`user.message` with `queue` (`place`, and `notBefore` when scheduled); computers that take it say
+`taskQueueDirect: true` in `machine.heartbeat`.
+
+- `direct/job.ts` makes the job. Its id is the message's own, so a message sent again is the same job, and its token
+  is derived from that id: the mark of a job no relay holds. `direct/admission.ts` writes it to disk before the phone
+  gets `delivery.arrival`, answers a repeat with what is known by now, and asks for files that did not come.
+- `direct/outcomes.ts` stands in for the relay: this computer's journal admits the job, and its outcome is saved in
+  the delivery ledger and sent as an ordinary `delivery.receipt`, so a phone that was away asks and hears the same.
+- A refused direct job leaves the queue once the phone is told, and the chat's next message goes on. One scheduled
+  for later does not hold the chat's turn.
+- `task.queue.control` cancels a job that has not started or releases it (Send now), under the order's lock. The
+  request on disk never changes: a release is a file beside it (`released.json`). Reorders and edits work as above.
+
+Tests: `direct/tests/queue.test.ts`.
+
 ## Order of a chat's queued messages
 
 The relay offers every queued job to this computer at once; `inbox.ts` keeps each one (`request.json` and

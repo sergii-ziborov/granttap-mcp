@@ -152,7 +152,8 @@ export class OutboundFrameQueue {
  */
 const PHONE_ANSWERS = new Set<Payload["type"]>(["session.image.chunk", "session.changes.result", "session.commit.result",
   "device.manage.result", "session.workspace.result", "task.schedules.result", "task.automations.result",
-  "project.code_file.result", "task.queue.reorder.result", "task.queue.edit.result", "voice.inbox.result",
+  "project.code_file.result", "task.queue.reorder.result", "task.queue.edit.result", "task.queue.control.result",
+  "voice.inbox.result",
   "computer.check.result", "chats.read.result"]);
 
 export const priorityControlPayload = (type: Payload["type"]) => type === "hello" || PHONE_ANSWERS.has(type)

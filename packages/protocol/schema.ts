@@ -17,6 +17,8 @@ import { TaskQueueReorder, TaskQueueReorderResult } from "./task-dispatch/reorde
 export * from "./task-dispatch/reorder";
 import { TaskQueueEdit, TaskQueueEditResult } from "./task-dispatch/edit";
 export * from "./task-dispatch/edit";
+import { TaskQueueControl, TaskQueueControlResult } from "./task-dispatch/control";
+export * from "./task-dispatch/control";
 import { VoiceInboxChanged, VoiceInboxDecide, VoiceInboxDelivery, VoiceInboxDetail, VoiceInboxEdit, VoiceInboxList,
   VoiceInboxResult, VoiceInboxSettingsSet, VoiceSourceManage, VoiceSourceStatus } from "./voice-inbox";
 export * from "./voice-inbox";
@@ -163,6 +165,9 @@ export const MachineHeartbeat = z.object({
   taskQueueReorder: z.boolean().optional(),
   /** Changes the text of a chat's queued message it holds and has not started, and answers `task.queue.edit`. */
   taskQueueEdit: z.boolean().optional(),
+  /** Keeps a chat's waiting messages in its own queue when they come straight from the phone (`user.message` with
+   * `queue`), runs them without it, and takes `task.queue.control`. */
+  taskQueueDirect: z.boolean().optional(),
   /** Makes a repository's Skill one every project here can use, or writes a new one (`skill.share`). */
   skillShare: z.boolean().optional(),
   /** Turns a Skill off for every agent here and back on, removes or edits a personal one (`skill.manage`). */
@@ -308,6 +313,8 @@ export const Payload = z.union([
   TaskQueueReorderResult,
   TaskQueueEdit,
   TaskQueueEditResult,
+  TaskQueueControl,
+  TaskQueueControlResult,
 ]).superRefine((payload, ctx) => {
   if (payload.type !== "user.message") return;
   const encodedCharacters = payload.attachments?.reduce(

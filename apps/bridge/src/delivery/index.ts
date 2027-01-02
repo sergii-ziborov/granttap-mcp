@@ -127,6 +127,14 @@ export function rejectCompletedDelivery(messageId: string, error: string, now = 
   save(records, now);
 }
 
+/** The outcome of a message the computer's own queue ran, kept for the phone that wrote it. */
+export function settleDelivery(messageId: string, scope: DeliveryScope, error?: string, now = Date.now()): void {
+  const records = load();
+  records[messageId] = { ...records[messageId], state: 'completed', updatedAt: now, scope,
+    ...(error ? { rejectedError: error.slice(0, 500) } : {}) };
+  save(records, now);
+}
+
 export function completedDeliveryFailure(messageId: string): string | undefined {
   const record = load()[messageId];
   return record?.state === 'completed' && typeof record.rejectedError === 'string'

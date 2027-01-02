@@ -39,6 +39,12 @@ export type UserAttachmentRef = z.infer<typeof UserAttachmentRef>;
 /** The receipt error a phone reads as "send the attachments again, inline". */
 export const ATTACHMENT_MISSING_ERROR = "attachment-missing";
 
+/** A waiting message's place among its chat's others (a creation time), and the time it was scheduled for. */
+const QueuedPlace = z.object({
+  place: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  notBefore: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+}).strict();
+
 export const UserMessage = z.object({
   type: z.literal("user.message"),
   messageId: z.string().min(1).max(180).optional(),
@@ -82,6 +88,11 @@ export const UserMessage = z.object({
     "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan",
   ]).optional(),
   effort: z.enum(["low", "medium", "high", "xhigh", "max", "ultra"]).optional(),
+  /**
+   * The message waits its turn: the computer keeps it in its durable queue and hands it over once the chat is
+   * free, with or without the phone. Sent only to computers whose heartbeat says `taskQueueDirect`.
+   */
+  queue: QueuedPlace.optional(),
   createdAt: z.number(),
 });
 export type UserMessage = z.infer<typeof UserMessage>;

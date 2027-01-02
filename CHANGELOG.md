@@ -3,6 +3,16 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
+## 0.8.268
+
+- **A chat's queue lives on your computer.** Messages waiting for a busy chat used to stay on the phone and went
+  out one by one only while the app saw the chat. The phone now leaves them with the computer at once: they are
+  saved on its disk, start in order as the chat becomes free, with the app closed or the phone away, and survive a
+  restart. Deliver now, cancel, hold, move and edit keep working from the phone, which shows what the computer
+  answered. Without a connection messages wait on the phone until it returns. The GrantTap app does this from
+  build 434.
+- A message the agent refuses says why on the phone and no longer stops the ones behind it.
+
 ## 0.8.267
 
 - **Background work has names.** A chat that waited on a background task said only how many there were. The

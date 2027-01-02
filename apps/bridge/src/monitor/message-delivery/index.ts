@@ -47,8 +47,8 @@ export async function handleInboundUserMessage(
       if (!payload.messageId) return;
       acknowledgeProcessingDelivery(payload.messageId);
       void sendDeliveryReceipt(client, payload.messageId, "accepted", undefined, payload.sessionId, peerPublicKey);
-    }, peerPublicKey, native, async error => {
-      if (!payload.messageId) return;
+    }, peerPublicKey, native, async (error, afterStart) => {
+      if (!payload.messageId || afterStart) return;
       rejectCompletedDelivery(payload.messageId, error);
       await sendDeliveryReceipt(client, payload.messageId, 'rejected', error, payload.sessionId, peerPublicKey);
     }, () => queuedForMessage(client.room, { sessionId: payload.sessionId, taskOriginId: payload.taskOriginId,

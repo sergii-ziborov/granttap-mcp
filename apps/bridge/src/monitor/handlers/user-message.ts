@@ -199,7 +199,8 @@ export async function handleUserMessage(
   onProcessing?: () => Promise<void>,
   peerPublicKey?: string,
   native?: { messageId: string; questionReply: true },
-  onRefusal?: (error: string) => Promise<void>,
+  /** `afterStart`: the agent's run was started and failed at once. */
+  onRefusal?: (error: string, afterStart?: boolean) => Promise<void>,
   /** Phone messages queued for the same chat behind this one; the prompt says how many. */
   queuedBehind?: () => number,
   onTaskAdmissionRefusal?: (code: TaskAdmissionRefusalCode) => void,
@@ -268,6 +269,7 @@ export async function handleUserMessage(
   const early = await acceptWhenStarted(run, (result) => settle(result, true), ACCEPTANCE_WINDOW_MS, handle);
   if (early === "started") return "accepted";
   await settle(early, false);
+  if (!early.ok && early.delivery !== 'native') await onRefusal?.(early.error, true);
   return early.ok || early.delivery === 'native' ? "accepted" : "rejected";
 }
 

@@ -36,6 +36,12 @@ export type WorkerOptions = {
    */
   deliver: (job: TaskDispatch, beforeStart: () => Promise<void>, peer: string,
     queued: () => number) => Promise<'accepted' | 'rejected' | TaskAdmissionRefusalCode>;
+  /**
+   * True for a job no relay holds (`../direct`). Nobody cancels its refusal there, so a refused one leaves the
+   * queue once the phone is told, and the chat's next message goes on. One scheduled for later does not take
+   * its chat's turn: the relay used to keep it back until its time.
+   */
+  local?: (job: TaskDispatch) => boolean;
   /** The places the person gave queued jobs from the phone (`../order`). Without it, creation order. */
   order?: TaskQueueOrder;
 };
@@ -80,6 +86,7 @@ export class TaskDispatchWorker {
         launched.push(this.settleWaiting(record, now)); continue;
       }
       if (this.conversations.has(key) || resting.has(key)) continue;
+      if (record.job.notBefore > Date.now() && this.options.local?.(record.job)) continue;
       // One that keeps failing on the relay rests, and keeps its chat's turn so the order holds.
       if (this.lookups.resting(record.job.jobId, now)) { resting.add(key); continue; }
       this.conversations.add(key);
@@ -109,12 +116,12 @@ export class TaskDispatchWorker {
       if (attemptOwnerAlive(record)) return;
       inbox.transition(job.jobId, 'uncertain', { code: 'confirmation_required' });
       await remote.finish(job, 'failed', 'confirmation_required', claimId);
-      inbox.transition(job.jobId, 'rejected');
+      this.refused(job);
       this.options.onTerminal?.(job); return;
     }
     if (record.phase === 'uncertain') {
       await remote.finish(job, 'failed', 'confirmation_required', claimId);
-      inbox.transition(job.jobId, 'rejected');
+      this.refused(job);
       this.options.onTerminal?.(job); return;
     }
     if (!await this.stillQueued(record, this.options.away?.() ? AWAY_LOOKUP_MS : WAITING_LOOKUP_MS, now)) return;
@@ -150,7 +157,7 @@ export class TaskDispatchWorker {
       if (!started) throw error;
       inbox.transition(job.jobId, 'uncertain', { code: 'confirmation_required' });
       await remote.finish(job, 'failed', 'confirmation_required', claimId);
-      inbox.transition(job.jobId, 'rejected');
+      this.refused(job);
       this.options.onTerminal?.(job); return;
     }
     await this.finish(inbox.get(job.jobId));
@@ -215,10 +222,16 @@ export class TaskDispatchWorker {
     await this.finish({ ...record, phase: 'failed', code, claimId });
   }
 
+  private refused(job: TaskDispatch): void {
+    const { inbox } = this.options;
+    inbox.transition(job.jobId, 'rejected');
+    if (this.options.local?.(job) && inbox.transition(job.jobId, 'cancelled')) inbox.retire(job.jobId);
+  }
+
   private async finish(record: StoredTaskDispatch): Promise<void> {
     await this.options.remote.finish(record.job, record.phase === 'delivered' ? 'completed' : 'failed', record.code, record.claimId);
-    this.options.inbox.transition(record.job.jobId, record.phase === 'delivered' ? 'completed' : 'rejected');
-    if (record.phase === 'delivered') this.options.inbox.retire(record.job.jobId);
+    if (record.phase !== 'delivered') this.refused(record.job);
+    else if (this.options.inbox.transition(record.job.jobId, 'completed')) this.options.inbox.retire(record.job.jobId);
     this.options.onTerminal?.(record.job);
   }
 }

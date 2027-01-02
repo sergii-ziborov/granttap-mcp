@@ -37,3 +37,8 @@ its attachments and everything else stay. `task.queue.edit.result` answers only 
 with the job and its new text, or `refused` with a `reason` (`started`, `missing`, `unavailable`,
 `invalid`) and, while the computer still holds the job, the job with the text it keeps. Computers that
 take it advertise `taskQueueEdit: true`. Tests: `tests/edit.test.ts`.
+
+`control.ts`: `task.queue.control` cancels one job the computer has not started, or releases it (Send now).
+`task.queue.control.result` answers only that phone: `completed`, or `refused` with `started`, `missing` or
+`unavailable`. Computers that take it, and `user.message` with `queue`, advertise `taskQueueDirect: true`.
+Tests: `tests/control.test.ts`.
