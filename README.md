@@ -209,9 +209,10 @@ then add it to GrantTap MCP on every computer:
 granttap relay set wss://relay.example.com
 ```
 
-and enter the same address on every phone in **Computers → the computer →
+and enter the same address on every phone in **Devices → the computer →
 Details → Relay**. Pairings, keys and history stay as they are, and
-`granttap relay default` goes back to our server.
+`granttap relay default` goes back to our server. When everything is connected,
+`RELAY_NEW_ROOMS=0` in the server's `.env` keeps strangers out.
 
 See [current pricing](https://granttap.com/pricing),
 [terms](https://granttap.com/terms) and [Help / FAQ](https://granttap.com/support).
@@ -846,7 +847,7 @@ pairs.
 wss://relay.example.com` moves it to [your own](https://github.com/sergii-ziborov/granttap-relay):
 the address must answer as a GrantTap relay first, the pairing, keys and paired
 phones stay, and nothing goes to GrantTap's relay or address directory any more.
-Each phone then needs the same address, in Computers → this computer → Details →
+Each phone then needs the same address, in Devices → this computer → Details →
 Relay or by scanning `granttap phone reconnect`. `granttap relay default` goes
 back to GrantTap's relay. An own relay has no Apple push key, so a closed app
 receives its messages when it is opened. GrantTap's server takes up

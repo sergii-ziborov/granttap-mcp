@@ -16,6 +16,9 @@ The newest changes come first. Versions of the app itself are in the
   computer no longer reads every stored chat on each update.
 - **Fewer tokens.** The description of `notify` is almost half as long, an answer about a Project says everything once,
   and Cortex Loom shortens it only where long texts repeat (by about a third in our measurement).
+- **Your own relay can refuse strangers.** Its version 0.3.0 keeps the computers it knows and takes no others
+  with `RELAY_NEW_ROOMS=0`, and brings fixes of the WebSocket library. Update it with
+  `git pull && docker compose pull && docker compose up -d`.
 - Addresses of VPN interfaces are no longer offered to phones, and the instructions ask for no other service.
 
 ## 0.8.265

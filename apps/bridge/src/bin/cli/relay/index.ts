@@ -49,7 +49,7 @@ function nextSteps(relay: RelayAddress): string[] {
   if (!isMachineConfigured()) return ["Pair a phone on it: granttap phone add"];
   return [
     "Phones and other computers paired with this one stay on the earlier relay until they are changed too:",
-    `  - on the phone: Computers → this computer → Details → Relay, enter ${relay.address}`,
+    `  - on the phone: Devices → this computer → Details → Relay, enter ${relay.address}`,
     "  - or show a new QR for the same phone: granttap phone reconnect",
   ];
 }
