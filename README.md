@@ -98,7 +98,7 @@ write while the computer cannot be reached wait on the phone.
 
 ## What's new
 
-GrantTap MCP 0.8.266
+GrantTap MCP 0.8.267
 
 - **Your computer is reachable away from home.** The phone and the computer now connect to each other
   straight through both routers, with no VPN, no opened port and no server in between. Both need the update.

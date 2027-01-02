@@ -75,7 +75,7 @@ export function claudeTurnState(clock: ClaudeTurnClock, lastActivityAt: number,
 }
 
 /** Replaces what an older reading said the chat was waiting on with what this one says. */
-export function withClaudeWaits(session: SessionInfo, waits: Pick<SessionInfo, 'backgroundTasks' | 'usageLimit'>): SessionInfo {
-  const {backgroundTasks: _background, usageLimit: _limit, ...rest} = session;
+export function withClaudeWaits(session: SessionInfo, waits: Pick<SessionInfo, 'backgroundTasks' | 'backgroundWork' | 'usageLimit'>): SessionInfo {
+  const {backgroundTasks: _background, backgroundWork: _work, usageLimit: _limit, ...rest} = session;
   return {...rest, ...waits};
 }

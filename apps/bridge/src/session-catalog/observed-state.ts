@@ -99,6 +99,6 @@ function observeNativeTail(input:SessionInfo,native:SessionInfo):SessionObservat
     }
     const waits=claudeWaits(clock!.claude,clock!.claude.turnEnded);
     return {session:withClaudeWaits({...input,state,lastActivityAt:at},waits),
-      revision:`${revision}:${state}:${waits.backgroundTasks??0}:${waits.usageLimit?.resetsAt??0}`};
+      revision:`${revision}:${state}:${waits.backgroundTasks??0}:${(waits.backgroundWork??[]).map(work=>work.id).join(',')}:${waits.usageLimit?.resetsAt??0}`};
   }catch{return;}
 }

@@ -3,6 +3,14 @@
 The newest changes come first. Versions of the app itself are in the
 [version history](https://granttap.com/support#version-history).
 
+## 0.8.267
+
+- **Background work has names.** A chat that waited on a background task said only how many there were. The
+  computer now sends what runs: the command, agent, monitor or workflow by the agent's own description, and since
+  when. Secrets in a command are removed. The GrantTap app lists it from build 431.
+- Monitors and workflows a chat left running count as background work too, and a command without its own limit
+  counts for half an hour, as Claude Code runs it, instead of ten minutes.
+
 ## 0.8.266
 
 - **Your computer is reachable away from home.** The phone and the computer connect to each other at the

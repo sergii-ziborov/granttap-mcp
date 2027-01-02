@@ -6,10 +6,12 @@ import { ActivityEntry, McpServerInfo, SkillInfo } from "../capabilities";
 import { SessionContextUsage } from "./context";
 import { SessionCompaction } from "./compaction";
 import { SessionWorkingTree } from "./working-tree";
+import { SessionBackgroundWork, SessionQueueHold, SessionUsageLimit } from "./waits";
 import { ClaudePermissionMode } from "./configuration";
 import { AgentAccountId, AgentAccountSummary, MAX_AGENT_ACCOUNTS } from "../device/agent-accounts";
 export { SessionContextUsage } from "./context";
 export * from "./compaction";
+export * from "./waits";
 import {
   AgentId,
   AutoAcceptLevel,
@@ -88,24 +90,6 @@ export const SessionSealed = z.object({
 });
 export type SessionSealed = z.infer<typeof SessionSealed>;
 
-export const SessionUsageLimit = z.object({
-  resetsAt: z.number().int().positive(),
-  window: z.string().max(40).optional(),
-  /** Whether this computer will continue the chat itself once the limit resets; on unless turned off. */
-  autoContinue: z.boolean().optional(),
-});
-export type SessionUsageLimit = z.infer<typeof SessionUsageLimit>;
-
-/**
- * The chat's queued phone messages wait on this computer for its usage limit (`usage_limit`) until about
- * `until`: the reset, or the computer's next try after a refusal. Send now still goes at once.
- */
-export const SessionQueueHold = z.object({
-  reason: z.literal('usage_limit'),
-  until: z.number().int().positive(),
-}).strict();
-export type SessionQueueHold = z.infer<typeof SessionQueueHold>;
-
 /**
  * The chat's last turn ended on the provider's error instead of an answer. `reason` is for the phone
  * to word and may take values this reader does not know: `usage_limit`, `rate_limit`,
@@ -176,6 +160,8 @@ export const SessionInfo = z.object({
   paused: z.boolean().optional(),
   /** The turn ended while background work it started still runs; the chat resumes itself when it finishes. */
   backgroundTasks: z.number().int().min(1).max(32).optional(),
+  /** What runs in the background by name, also while the turn still works (`./waits`). */
+  backgroundWork: z.array(SessionBackgroundWork).max(32).optional(),
   /** The subscription refused the chat's last request until `resetsAt`. */
   usageLimit: SessionUsageLimit.optional(),
   stopped: SessionStopped.optional(),

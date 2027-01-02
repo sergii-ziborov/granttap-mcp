@@ -74,8 +74,8 @@ test("a stopped task, a foreground agent, a failed launch and an expired command
     result(-18_000, "toolu_sync", "The subagent finished: synthetic answer."),
     launch(-17_000, "toolu_broken"),
     result(-16_000, "toolu_broken", "Command running in background with ID: bbroken.", { is_error: true }),
-    launch(-11 * 60_000, "toolu_old"),
-    result(-11 * 60_000 + 500, "toolu_old", "Command running in background with ID: bold."),
+    launch(-31 * 60_000, "toolu_old"),
+    result(-31 * 60_000 + 500, "toolu_old", "Command running in background with ID: bold."),
     launch(-15_000, "toolu_side"),
     result(-14_000, "toolu_side", "Command running in background with ID: bside.", {}),
     ended(-1_000),
@@ -167,4 +167,31 @@ test("a wakeup that has fired no longer holds the chat", () => {
     ended(-28 * 60_000),
   ]);
   try { assert.equal(parseClaudeFile(log.file)?.session?.backgroundTasks, undefined); } finally { log.done(); }
+});
+
+test("background work is named: what it is, since when, and while the turn still runs", () => {
+  const log = transcript([
+    launch(-50_000, "toolu_build", "Bash", { run_in_background: true, description: "Upload the build" }),
+    result(-49_000, "toolu_build", "Command running in background with ID: bbuild1. Output is being written to: /tmp/x"),
+    launch(-48_000, "toolu_bare", "Bash", { run_in_background: true, command: "\n  API_TOKEN=abc123 npm   test\n" }),
+    result(-47_000, "toolu_bare", "Command running in background with ID: bbare1."),
+    launch(-46_000, "toolu_watch", "Monitor", { description: "errors in the log", timeout_ms: 600_000 }),
+    result(-45_000, "toolu_watch", "Monitor started (task bwatch1, expires in 10m unless the source ends first)."),
+    launch(-44_000, "toolu_flow", "Workflow", {}),
+    result(-43_000, "toolu_flow", "Workflow launched in background. Task ID: wflow1\nSummary: Review the change\nTranscript dir: /tmp"),
+    notification(-42_000, "<task-id>bwatch1</task-id>\n<summary>Monitor event</summary>\n<event>one line</event>"),
+  ]);
+  try {
+    const working = parseClaudeFile(log.file)?.session;
+    assert.equal(working?.backgroundTasks, undefined, "the turn still works");
+    assert.deepEqual(working?.backgroundWork?.map(work => [work.kind, work.title]), [["command", "Upload the build"],
+      ["command", "API_TOKEN=[REDACTED] npm test"], ["monitor", "errors in the log"], ["workflow", "Review the change"]]);
+    assert.ok(Math.abs(working!.backgroundWork![0]!.startedAt! - (Date.now() - 49_000)) < 5_000);
+    appendFileSync(log.file, launch(-41_000, "toolu_stop", "TaskStop", { task_id: "bbuild1" }) + "\n"
+      + result(-40_000, "toolu_stop", '{"message":"Successfully stopped task: bbuild1","task_id":"bbuild1"}') + "\n"
+      + notification(-39_000, "<task-id>bwatch1</task-id>\n<status>killed</status>") + "\n" + ended(-38_000) + "\n");
+    const waiting = parseClaudeFile(log.file)?.session;
+    assert.deepEqual(waiting?.backgroundWork?.map(work => work.id), ["toolu_bare", "toolu_flow"]);
+    assert.equal(waiting?.backgroundTasks, 2);
+  } finally { log.done(); }
 });
